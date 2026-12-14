@@ -68,17 +68,13 @@ prek run --all-files
 
 Keep the Biome hook revision aligned with `@biomejs/biome` in `package.json` and the schema version in `biome.json`. When updating Biome, migrate its configuration with `npm exec -- biome migrate --write`.
 
-GitHub Actions use commit-pinned actions and job-scoped permissions. CI checks the game and tests which pull requests qualify for a Pages preview. CI cancels superseded runs. Dependabot waits at least seven days before proposing new dependency versions; security updates are not delayed.
+GitHub Actions use commit-pinned actions and job-scoped permissions. CI cancels superseded runs. Dependabot waits at least seven days before proposing new dependency versions; security updates are not delayed.
 
 Audit the GitHub Actions and Dependabot configuration:
 
 ```sh
 prek run zizmor --all-files
 ```
-
-## GitHub Pages previews
-
-Pages must be configured to use **GitHub Actions**. A passing CI run can deploy the current commit of an open, non-draft pull request from this repository. Forks and the Changesets version branch are excluded. A push to `main` or a manual deployment selects the newest eligible passing pull request. The Pages run summary links to `dev-<short-sha>/` when a preview was included.
 
 ## Release workflow
 
@@ -89,8 +85,3 @@ npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change fo
 ```
 
 Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests.
-
-The release workflow prefers `PAT_TOKEN` and falls back to the repository's
-`GITHUB_TOKEN`. If using the fallback, enable **Allow GitHub Actions to create
-and approve pull requests** in repository settings so Changesets can open the
-version PR. No npm publishing credential is needed for this private package.
