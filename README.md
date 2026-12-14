@@ -56,7 +56,9 @@ To check the [Lean proofs for straight-line braking and direction changes](lean/
 npm run ci
 ```
 
-The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build.
+The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh).
+
+[GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
 
 [`prek.toml`](prek.toml) uses the official [Biome hooks](https://github.com/biomejs/pre-commit) to format, organize imports, lint, and apply safe fixes to staged files before each commit. It also uses the official [zizmor hook](https://github.com/zizmorcore/zizmor-pre-commit) with `--pedantic` to audit supported staged YAML files. If a hook changes files, review and stage the changes before retrying the commit.
 
@@ -84,4 +86,4 @@ This game is a private npm package. Do not publish it to npm. Add a changeset fo
 npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change for players."
 ```
 
-Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests.
+Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests. It uses `PAT_TOKEN` if set. Otherwise, it uses the built-in `GITHUB_TOKEN`. For the built-in token, enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings.
