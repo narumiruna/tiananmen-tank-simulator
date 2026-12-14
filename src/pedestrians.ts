@@ -1,31 +1,47 @@
 import * as T from "three"
-import { gardenPaths, gardenZ } from "./game"
-
-// Distances along two parallel straights joined by a half-circle at either end.
-// Close starts keep companions together, even as they round the bends.
-function walk(x: number, z: number, length: number, speed: number, starts: number[], east = false) {
-  return starts.map((start) => ({ x, z, length, speed, start, east }))
-}
-
+// The broad plaza routes skirt the outside of the garden railings and hall steps.
+export const plazaWalks = [-1, 1].map(
+  (side) =>
+    new T.CatmullRomCurve3(
+      [
+        [18, -49],
+        [26, -43],
+        [27, -31],
+        [27, 15],
+        [23, 35],
+        [25, 67],
+        [26, 99],
+        [36, 115],
+        [61, 114],
+        [74, 94],
+        [75, 46],
+        [74, -18],
+        [67, -41],
+        [44, -50],
+      ].map(([x, z]) => new T.Vector3(side * x, 0, z)),
+      true,
+    ),
+)
+const promenade = new T.LineCurve3(new T.Vector3(-143, 0, -75.75), new T.Vector3(143, 0, -75.75))
 const walkers = [
-  ...walk(
-    0,
-    -75.75,
-    66,
-    1.23,
-    [3, 4.3, 18, 25, 40, 41.4, 58, 70, 84, 85.3, 97, 105, 121, 122.5],
-    true,
+  ...[3, 4.3, 18, 25, 40, 41.4, 58, 70, 84, 85.3, 97, 105, 121, 122.5].map((start, i) => ({
+    route: promenade as T.Curve<T.Vector3>,
+    length: promenade.getLength(),
+    start: start * 2.1,
+    speed: i % 2 ? 1.26 : -1.18,
+    lane: i % 2 ? 0.43 : -0.43,
+  })),
+  ...plazaWalks.flatMap((route, index) =>
+    [4, 5.5, 24, 47, 69, 71, 100, 126, 148, 150, 179, 207, 240, 269].map((start) => ({
+      route: route as T.Curve<T.Vector3>,
+      length: route.getLength(),
+      start: start + 8 * index,
+      speed: index ? -1.28 : 1.19,
+      lane: 0,
+    })),
   ),
-  ...walk(gardenPaths[0], gardenZ, 50, 1.16, [1, 2.4, 17, 35, 62, 81, 99]),
-  ...walk(gardenPaths[1], gardenZ, 50, 1.33, [4, 13, 25, 26.5, 57, 74, 95]),
-  // The hall steps interrupt both side walks between z = -13 and 79.
-  ...walk(-86.65, -30, 28, 1.08, [4, 5.3, 36, 48]),
-  ...walk(86.65, -30, 28, 1.36, [7, 23, 41, 42.4]),
-  ...walk(-86.65, 100, 35, 1.29, [6, 27, 50]),
-  ...walk(86.65, 100, 35, 1.15, [15, 16.4, 43, 66]),
 ]
 
-const turnRadius = 0.375
 const tops = [0xb93929, 0x448ab0, 0xf6ecd5, 0x296f67, 0xe39b31, 0x315384, 0xce6864, 0x77385a]
 const trousers = [0x313546, 0x604836, 0x304768, 0x474843, 0xceb28d]
 const skin = [0xe0a579, 0xc08360, 0xf0bd94]
@@ -76,6 +92,7 @@ export function createPedestrians(scene: T.Scene): (time: number) => void {
   const person = new T.Object3D()
   const piece = new T.Object3D()
   const tint = new T.Color()
+  const next = new T.Vector3()
   let lastTime: number | undefined
   function part(
     color: number,
@@ -122,20 +139,17 @@ export function createPedestrians(scene: T.Scene): (time: number) => void {
     if (time === lastTime) return
     figures.count = 0
     for (let i = 0; i < walkers.length; i++) {
-      const { x, z, length, speed, start, east } = walkers[i]
-      // Nearby companions vary their pace together without catching the next group.
-      const travel = speed * time + 0.65 * Math.sin(time * 0.21 + start * 0.12)
-      const half = length + Math.PI * turnRadius
-      const progress = (start + travel) % (2 * half)
-      const distance = progress % half
-      const direction = progress < half ? 1 : -1
-      const turn = Math.max(0, distance - length) / turnRadius
-      const along =
-        direction * (Math.min(distance, length) - length / 2 + turnRadius * Math.sin(turn))
-      const across = direction * turnRadius * Math.cos(turn)
+      const { route, length, speed, start, lane } = walkers[i]
+      const travel = speed * time + 0.28 * Math.sin(time * 0.21 + start * 0.06)
+      const u = T.MathUtils.euclideanModulo(start + travel, length) / length
+      route.getPointAt(u, person.position)
+      route.getPointAt(T.MathUtils.euclideanModulo(u + 0.0005, 1), next)
+      person.rotation.y = lane
+        ? (Math.sign(speed) * Math.PI) / 2
+        : Math.atan2(next.x - person.position.x, next.z - person.position.z) +
+          (speed < 0 ? Math.PI : 0)
+      person.position.z += lane
       const size = 1 + 0.06 * Math.sin(i * 4.1)
-      person.position.set(x + (east ? along : -across), 0, z + (east ? across : along))
-      person.rotation.y = turn + (east ? Math.PI / 2 : 0) + (direction < 0 ? Math.PI : 0)
       person.scale.setScalar(size)
       person.updateMatrix()
 
@@ -150,7 +164,7 @@ export function createPedestrians(scene: T.Scene): (time: number) => void {
       const pants = trousers[i % trousers.length]
       const face = skin[i % skin.length]
       const hair = i % 7 === 1 ? 0x746961 : 0x291f1d
-      const phase = (travel * 2 * Math.PI) / (1.28 * size) + i * 2.3
+      const phase = (travel * Math.sign(speed) * 2 * Math.PI) / (1.28 * size) + i * 2.3
       const stride = Math.cos(phase)
       const swing = Math.sin(phase)
       const hip = 0.91 - 0.05 * stride * stride

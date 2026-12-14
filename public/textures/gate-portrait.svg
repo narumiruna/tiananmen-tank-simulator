@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="300" viewBox="0 0 240 300">
+  <title>Stylized portrait of Mao Zedong</title>
+  <defs>
+    <radialGradient id="bg" cx=".48" cy=".32" r=".82">
+      <stop stop-color="#e3e5cf"/>
+      <stop offset="1" stop-color="#879ca4"/>
+    </radialGradient>
+    <linearGradient id="face" x2="1" y2=".6">
+      <stop stop-color="#f5c5a4"/>
+      <stop offset=".56" stop-color="#e1a285"/>
+      <stop offset="1" stop-color="#b97160"/>
+    </linearGradient>
+    <linearGradient id="jacket" x2=".12" y2="1">
+      <stop stop-color="#596269"/>
+      <stop offset="1" stop-color="#303f4b"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h240v300H0z"/>
+  <path fill="url(#jacket)" d="M-4 300l9-36c6-23 36-32 64-44l32-12h38l36 12c27 10 56 20 62 43l7 37z"/>
+  <path fill="#bf826c" d="m95 182-3 33c7 22 47 23 56 0l-4-34z"/>
+  <path fill="#c78c73" d="M69 114c-13-10-17 6-11 24 2 10 8 19 16 17l96 1c9 2 15-9 17-22 4-15-2-25-13-22z"/>
+  <path fill="url(#face)" d="M68 89c4-28 22-49 50-49 31-1 52 21 57 52l-1 34c-1 24-9 50-24 64-14 13-45 16-61 1-14-13-22-32-24-59z"/>
+  <path fill="#25292a" d="M65 125c-7-10-9-29-7-48C61 49 81 31 109 27c27-5 47 5 58 18 14 15 19 33 15 60l-9 21-4-18 2-23c-11-4-21-16-24-27-14-18-49-11-65 3-8 8-13 20-14 37l2 21z"/>
+  <path fill="#434448" d="M62 75c8-25 32-43 57-42 22-1 38 11 44 19-21-9-41-13-61-7-16 5-26 14-40 30z"/>
+  <path fill="#574143" d="M78 109c8-5 19-6 29 0l-1 4c-10-4-19-3-28 0zm54 0c11-6 21-4 30 1l-1 4c-9-4-19-5-28-1z"/>
+  <path fill="#654546" d="M79 123q13-9 27 0-14 6-27 0zm53 0q13-9 27 0-12 6-27 0z"/>
+  <ellipse cx="93" cy="122" rx="3.5" ry="3" fill="#302c30"/>
+  <ellipse cx="145" cy="122" rx="3.5" ry="3" fill="#302c30"/>
+  <path fill="#bb7867" d="M117 116c-1 13-7 23-8 30 1 5 14 8 22 3l-4-5-7 1c-2-8 1-19-3-29z"/>
+  <path fill="#91524f" d="M103 168c11-3 24-5 35 1-10 5-23 6-35-1z"/>
+  <path fill="#a66e61" d="M107 181c8 4 18 4 25 0-4 8-20 9-25 0z"/>
+  <circle cx="130" cy="184" r="1.55" fill="#57423d"/>
+  <path fill="#424e55" d="M87 209l-15 12 26 32 22-20-26-23zm62 0 18 12-26 32-21-20 25-23z"/>
+  <path d="M120 234v66m-77-38h42v17H46m110-17h41l-4 17h-37" fill="none" stroke="#778088" opacity=".59"/>
+  <path d="M2 2h236v296H2z" fill="none" stroke="#404b4e" stroke-opacity=".24" stroke-width="4"/>
+</svg>

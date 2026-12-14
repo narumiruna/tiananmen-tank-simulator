@@ -45,6 +45,7 @@ async function play() {
   const input = controls(canvas, car, sound, () => {
     props.reset()
     pulse.reset()
+    world.resetWalkers()
     time = last = pitch = settleUntil = 0
     dirty = true
   })
@@ -120,10 +121,12 @@ async function play() {
       const index = props.pick(camera)
       const hit = car.breakProp(index)
       if (hit) {
+        sound.impact(car.props[index].kind === "crate")
         props.crush(index)
         settleUntil = time + 1.15
       }
       sound.burst()
+      if (!reduced.matches) world.react(time)
       pulse.start(time, car, hit ? car.props[index] : undefined)
     }
     pulse.update(time, reduced.matches)
