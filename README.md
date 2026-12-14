@@ -47,6 +47,8 @@ Install [prek](https://prek.j178.dev/installation/) and run `prek install` to en
 
 For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
 
+To check the [Lean proofs for straight-line braking and direction changes](lean/Verifier/SquareMotion83fde9c.lean), run `cd lean && lake build` from the repository root. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
+
 ## Automation
 
 ```sh
