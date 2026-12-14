@@ -34,5 +34,5 @@ jobs:
       - run: npm ci
       - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2
         with:
-          github-token: ${{ secrets.PAT_TOKEN }}
+          github-token: ${{ secrets.PAT_TOKEN || github.token }}
           publish-script: npm run release

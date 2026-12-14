@@ -30,4 +30,6 @@ jobs:
         with:
           node-version: 26
           cache: npm
+      - run: bash -n .github/scripts/select-pages-preview.sh
       - run: npm ci
+      - run: npm run ci
