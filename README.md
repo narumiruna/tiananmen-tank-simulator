@@ -13,7 +13,7 @@ npm run dev
 
 開啟 Vite 顯示的網址。要預覽正式版本，先執行 `npm run build`，再執行 `npm start`。
 
-**第一次試駕**：按住 `W` 直行，右履帶會先壓碎木箱，接著左履帶會壓倒交通錐。按空白鍵煞停後，用 `S` 倒車查看碎片。按 `R` 即可重新試駕。
+**第一次試駕**：按住 `W` 直行，右履帶會先壓碎木箱，接著左履帶會壓倒交通錐。按空白鍵煞停後，用 `S` 倒車查看碎片。若在前進時直接改按 `S`，車輛會先煞停再倒退。按 `R` 即可重新試駕。
 
 **準星模式**：在場景內按左鍵，游標會隱藏，準星固定在畫面中央。移動滑鼠可連續環視並微調高低，不會改變車身行駛方向。按右鍵或 `Enter` 開砲。命中時準星會顯示叉號，木箱碎裂、交通錐倒下，虛構練習棚的木板也會散落。路人聽到聲響會短暫停步，但不會受傷；地標不可破壞。
 
@@ -38,7 +38,7 @@ npm run dev
 
 - [Blender 原始檔](art/kestrel.blend)保留可編輯的零件與共用網格。[遊戲用 GLB](public/models/kestrel.glb)合併靜態網格並烘焙頂點遮蔭。車身 `Hull`、砲塔 `Turret`、履帶 `PadL` / `PadR` 和車輪 `WheelL` / `WheelR` 由 [vehicle.ts](src/vehicle.ts) 分別更新。
 - [gate.ts](src/gate.ts) 建立城樓、金水橋、華表與旗幟；[world.ts](src/world.ts) 建立廣場與周邊地標。[貼圖](public/textures/)隨遊戲載入，遊玩時不必連線到參考網站。
-- 城樓正中央的[毛澤東肖像](public/textures/gate-portrait.svg)為本遊戲繪製的風格化向量圖。
+- 城樓正中央的[毛澤東肖像](public/textures/gate-portrait.png)使用提供的原始照片，未作放大或調色。
 - [路人](src/pedestrians.ts)沿金水橋前與花壇外側相通的廣場步道行走，不會進入封閉圍欄。暫停時路人會停下，重置後回到出發位置。系統啟用「減少動態效果」時，路人保持靜止。
 - [產品需求與驗收方式](docs/prd/tank-simulator.md) · [場景參考圖：照片、地圖與平面配置](docs/visual-references.md)
 
@@ -47,6 +47,8 @@ npm run dev
 Install [prek](https://prek.j178.dev/installation/) and run `prek install` to enable the Git hooks.
 
 For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
+
+To check the [Lean proofs for straight-line braking and direction changes](lean/Verifier/SquareMotion83fde9c.lean), run `cd lean && lake build` from the repository root. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
 
 ## Automation
 

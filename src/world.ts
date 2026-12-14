@@ -376,7 +376,7 @@ function pavementShade() {
 export async function createWorld(scene: T.Scene) {
   const loader = new T.TextureLoader()
   const [sky, stone, trees, wood, patina, portrait] = await Promise.all(
-    ["sky.webp", "stone.webp", "elms.webp", "timber.webp", "patina.webp", "gate-portrait.svg"].map(
+    ["sky.webp", "stone.webp", "elms.webp", "timber.webp", "patina.webp", "gate-portrait.png"].map(
       (name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`),
     ),
   )

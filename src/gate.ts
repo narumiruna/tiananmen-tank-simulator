@@ -287,10 +287,10 @@ function rampart({ box, panel, surface, bead }: Builder, portrait: THREE.Texture
   box(0, 13.99, -98.04, 87.3, 0.24, 0.28, 0x742512)
   box(0, 14.28, -113.34, 87.7, 0.39, 31.46, stone)
   box(0, 14.45, -98, 87.94, 0.14, 1.04, marble)
-  box(0.17, 10.78, -97.98, 4.12, 6.6, 0.08, 0x7b2018)
-  box(0, 11, -97.82, 4.08, 6.5, 0.35, ochre)
-  box(0, 11, -97.6, 3.96, 6.32, 0.17, gold)
-  panel(0, 11, -97.5, 3.79, 6.03, portrait)
+  box(0.17, 10.78, -97.98, 3.38, 6.6, 0.08, 0x7b2018)
+  box(0, 11, -97.82, 3.34, 6.5, 0.35, ochre)
+  box(0, 11, -97.6, 3.22, 6.32, 0.17, gold)
+  panel(0, 11, -97.5, 3.042, 6.03, portrait)
 }
 
 function roofs({ surface, box, bead, post }: Builder, walls: Builder) {

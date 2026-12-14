@@ -1,7 +1,9 @@
 import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
-import { type Simulation, trackOffset } from "./game"
+import { coneHalfWidth, type Simulation, trackOffset } from "./game"
+
+const baseHeight = 0.06
 
 function coneGeometry() {
   const red = 0xe6571d
@@ -11,7 +13,10 @@ function coneGeometry() {
     for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b)
     return g.setAttribute("color", colors)
   }
-  const parts = [tint(new T.BoxGeometry(0.52, 0.06, 0.52).translate(0, 0.03, 0), 0x393937)]
+  const width = 2 * coneHalfWidth
+  const parts = [
+    tint(new T.BoxGeometry(width, baseHeight, width).translate(0, baseHeight / 2, 0), 0x393937),
+  ]
   const levels = [0.055, 0.31, 0.425, 0.527, 0.632, 0.745]
   const radius = (h: number) => 0.204 - 0.21 * h
   for (let i = 1; i < levels.length; i++) {
@@ -136,9 +141,9 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
   const plank = new T.Object3D()
   const base = new T.Object3D()
   const rest: T.Matrix4[] = []
-  const starts = car.props.map((prop, index) => {
+  const starts = car.props.map((prop) => {
     base.position.set(prop.x, 0, prop.z)
-    base.rotation.y = Math.sin(index * 55) * 0.44
+    base.rotation.y = prop.angle ?? 0
     base.updateMatrix()
     const start = rest.length
     function board(
@@ -229,8 +234,12 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     },
     crush(index: number) {
       const prop = car.props[index]
-      const dir =
-        (prop.x - car.x) * Math.cos(car.heading) + (prop.z - car.z) * Math.sin(car.heading)
+      // Include rotation: during a pivot, points on opposite tracks move in opposite directions.
+      const dx = prop.x - car.x
+      const dz = prop.z - car.z
+      const vx = car.speed * Math.sin(car.heading) - car.turnRate * dz
+      const vz = -car.speed * Math.cos(car.heading) + car.turnRate * dx
+      const heading = vx || vz ? Math.atan2(vx, -vz) : car.heading
       const sprite = dust[puff++ % dust.length]
       sprite.position.set(prop.x, 0.24, prop.z)
       sprite.scale.setScalar(0.9)
@@ -238,8 +247,8 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
       sprite.visible = true
       fallen[index] = {
         time: 0,
-        heading: car.heading + (car.speed < 0 ? Math.PI : 0),
-        side: Math.sign(dir),
+        heading,
+        side: Math.sign(dx * Math.cos(heading) + dz * Math.sin(heading)),
       }
     },
     update(dt: number, time: number) {
@@ -267,10 +276,13 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
           pose.scale.set(1, 1 - 0.23 * t, 1 - 0.53 * t)
           pose.position.set(
             x + 0.6 * t * Math.sin(hit.heading),
-            0.116 * t,
+            0,
             z - 0.6 * t * Math.cos(hit.heading),
           )
           pose.updateMatrix()
+          // The cone pivots on the lowest corner of its base, not the center.
+          const m = pose.matrix.elements
+          m[13] = coneHalfWidth * (Math.abs(m[1]) + Math.abs(m[9])) - Math.min(0, baseHeight * m[5])
           cones.setMatrixAt(start, pose.matrix)
           cones.instanceMatrix.needsUpdate = true
         } else {
@@ -283,14 +295,15 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
             pose.position.x += d * (Math.cos(hit.heading) * side + Math.sin(hit.heading) * ahead)
             pose.position.z += d * (Math.sin(hit.heading) * side - Math.cos(hit.heading) * ahead)
             pose.position.y =
-              pose.position.y * (1 - t * t) +
-              (0.045 + 0.026 * (j % 3)) * t +
-              Math.sin(t * Math.PI) * (0.11 + 0.12 * Math.cos(j))
-            spin.set(-Math.PI / 2, starts[i].angle + j * 1.18, 0)
+              pose.position.y * (1 - t * t) + Math.sin(t * Math.PI) * (0.11 + 0.12 * Math.cos(j))
+            spin.set(-Math.PI / 2 + 0.035 * Math.sin(j), starts[i].angle + j * 1.18, 0)
             pose.quaternion.slerp(landing.setFromEuler(spin), d)
             pose.scale.x *= 1 - 0.47 * d
             pose.scale.z = Math.min(pose.scale.z, 0.096)
             pose.updateMatrix()
+            // Project the rotated unit box onto the vertical axis to keep every corner above ground.
+            const m = pose.matrix.elements
+            m[13] = Math.max(m[13], (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])) / 2)
             pieces.setMatrixAt(j, pose.matrix)
           }
           pieces.instanceMatrix.needsUpdate = true
