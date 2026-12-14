@@ -1,7 +1,8 @@
 import * as T from "three"
 import { context2D } from "./dom"
-import { flagZ, gardens, gardenZ, lamps, monumentZ, type Position } from "./game"
+import { flagZ, gardenPaths, gardens, gardenZ, lamps, monumentZ, type Position } from "./game"
 import { createGate } from "./gate"
+import { createPedestrians } from "./pedestrians"
 
 function skyDome(map: T.Texture) {
   map.wrapS = T.MirroredRepeatWrapping
@@ -113,6 +114,16 @@ function landscape(scene: T.Scene, elms: T.Texture) {
     part(box, side * 80, 0.42, -82.6, 62, 0.84, 6.7, 0x44532c)
     part(box, side * 80, 0.36, -78.8, 71, 0.71, 1.08, 0x737a2f)
     part(box, side * 80, 0.14, -78, 71, 0.32, 0.75, 0xbdb4a2)
+  }
+  for (const x of gardenPaths) {
+    const rail = x - Math.sign(x) * 1.48
+    for (const height of [0.28, 0.76]) part(box, rail, height, gardenZ, 0.055, 0.055, 54, 0xb7a17c)
+    for (let i = -12; i <= 12; i++) {
+      const z = gardenZ + i * 2.25
+      part(post, rail, 0.43, z, 0.06, 0.86, 0.06, 0x826848)
+      part(globe, rail, 0.89, z, 0.091, 0.091, 0.091, 0xe5b864)
+    }
+    for (const edge of [-27, 27]) part(box, x, 0.4, gardenZ + edge, 3.02, 0.8, 0.22, 0xb3a892)
   }
   for (const x of gardens) {
     part(box, x, 0.168, gardenZ, 7.9, 0.336, 54.8, 0xb5a992)
@@ -408,6 +419,7 @@ export async function createWorld(scene: T.Scene) {
   landscape(scene, trees)
   const flags = createGate(scene)
   const flag = makeFlag(scene)
+  const walk = createPedestrians(scene)
   return {
     wood,
     patina,
@@ -417,6 +429,7 @@ export async function createWorld(scene: T.Scene) {
       dome.position.copy(camera.position)
       flags(time)
       flag(time)
+      walk(time)
     },
   }
 }

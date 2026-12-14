@@ -91,11 +91,11 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.018
   model.add(shadow)
-  return (car: Simulation, pitch: number) => {
+  return (car: Simulation, pitch: number, tilt: number) => {
     model.position.set(car.x, 0, car.z)
     model.rotation.y = -car.heading
     hull.rotation.x = pitch
-    turret.rotation.y = car.heading - car.azimuth
+    turret.rotation.set(tilt, car.heading - car.azimuth, 0, "YXZ")
     padsL(car.left)
     padsR(car.right)
     wheelsL(car.left)

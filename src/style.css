@@ -122,6 +122,28 @@ svg:not(.gate) {
 [hidden] {
   display: none;
 }
+#reticle {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 1px 1px #171307) drop-shadow(0 0 3px #271b0f99);
+}
+#reticle[data-burst] {
+  color: var(--gold);
+  opacity: 0.72;
+}
+#reticle .hit {
+  stroke: #fff;
+  stroke-width: 3;
+}
+#stage:not([data-aiming]) ~ #reticle,
+#stage:not([data-aiming]) ~ #keys .aim,
+#stage[data-aiming] ~ #keys .free,
+#reticle:not([data-burst="hit"]) .hit {
+  display: none;
+}
 #locator {
   width: clamp(154px, min(14vw, 22vh), 224px);
   left: var(--pad);
@@ -348,6 +370,20 @@ dialog p {
     bottom: var(--bottom);
     left: var(--pad);
     right: var(--pad);
+  }
+  #fire {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 90px);
+    background: #39290ada;
+    border: 2px solid var(--gold);
+    color: var(--gold);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  #fire:active {
+    background: var(--gold);
+    color: #291e09;
   }
   .touch div {
     display: flex;

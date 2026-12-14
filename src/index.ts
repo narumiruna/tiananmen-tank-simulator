@@ -5,6 +5,7 @@ import { monumentZ, Simulation } from "./game"
 import { instruments } from "./hud"
 import { controls } from "./input"
 import { createProps } from "./props"
+import { createPulse } from "./pulse"
 import { Engine } from "./sound"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
@@ -31,6 +32,7 @@ async function play() {
   const vehicle = createVehicle(model.scene, world.patina)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
+  const pulse = createPulse(scene)
   const hud = instruments()
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   let time = 0
@@ -39,8 +41,10 @@ async function play() {
   let dirty = true
   let settleUntil = 0
   let lastAzimuth = Number.NaN
+  let lastTilt = 0
   const input = controls(canvas, car, sound, () => {
     props.reset()
+    pulse.reset()
     time = last = pitch = settleUntil = 0
     dirty = true
   })
@@ -63,7 +67,7 @@ async function play() {
         view.initial = false
       }
     }
-    const angle = car.heading + view.orbit
+    const angle = view.aiming ? car.azimuth : car.heading + view.orbit
     const tilt = (view.high ? 0.76 : 0.073) + view.height
     const distance = (view.high ? 19 : 13.85) * view.zoom * Math.max(1, 0.62 / camera.aspect)
     const offset = (view.high ? 0.09 : 0.164) * Math.min(1, view.zoom)
@@ -105,12 +109,24 @@ async function play() {
     last = now
     const before = car.speed
     const heading = car.heading
-    car.step(input.drive(), dt, crush)
+    car.step(input.drive(dt), dt, crush)
     time += dt
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     follow(dt)
-    vehicle(car, reduced.matches ? 0 : pitch)
+    const tilt = view.aiming ? T.MathUtils.clamp(-view.height * 0.35, -0.08, 0.055) : 0
+    vehicle(car, reduced.matches ? 0 : pitch, tilt)
+    if (input.takeShot() && pulse.ready(time)) {
+      const index = props.pick(camera)
+      const hit = car.breakProp(index)
+      if (hit) {
+        props.crush(index)
+        settleUntil = time + 1.15
+      }
+      sound.burst()
+      pulse.start(time, car, hit ? car.props[index] : undefined)
+    }
+    pulse.update(time, reduced.matches)
     props.update(dt, time)
     world.update(car, camera, reduced.matches ? 0 : time)
     if (!paused) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
@@ -120,9 +136,11 @@ async function play() {
       !!car.speed ||
       heading !== car.heading ||
       lastAzimuth !== car.azimuth ||
+      lastTilt !== tilt ||
       Math.abs(pitch) > 0.0001 ||
       time < settleUntil
     lastAzimuth = car.azimuth
+    lastTilt = tilt
     dirty = false
     renderer.render(scene, camera)
   })

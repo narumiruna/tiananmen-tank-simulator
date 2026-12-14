@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises"
+import { InstancedMesh, Scene } from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { expect, test, vi } from "vitest"
 import {
   contact,
   flagZ,
+  gardenPaths,
   gardens,
   gardenZ,
   lamps,
@@ -14,6 +16,7 @@ import {
   startZ,
   trackOffset,
 } from "../src/game"
+import { createPedestrians } from "../src/pedestrians"
 
 function drive(car: Simulation, seconds: number, forward: number, turn = 0) {
   const crushed: number[] = []
@@ -85,12 +88,25 @@ test("the starting drive crushes a crate then a cone only once, including after 
   expect(drive(car, 3, 1)).toEqual([0, 1])
 })
 
+test("a burst and the tracks can each break a prop only once until reset", () => {
+  const car = new Simulation()
+  expect(car.breakProp(-1)).toBe(false)
+  expect(car.breakProp(0)).toBe(true)
+  expect(car.breakProp(0)).toBe(false)
+  expect(drive(car, 3, 1)).toEqual([1])
+  expect(car.breakProp(1)).toBe(false)
+  car.reset()
+  expect(car.breakProp(0)).toBe(true)
+  expect(car.props[1].crushed).toBe(false)
+})
+
 test("bounds and permanent scenery block the body but allow backing away", () => {
   for (const { x, z } of [
     { x: 0, z: limits.north },
     { x: 0, z: flagZ },
     { x: 0, z: monumentZ },
     { x: gardens[0], z: gardenZ + 27 },
+    { x: gardenPaths[1], z: gardenZ + 27 },
     lamps[1],
   ]) {
     const car = new Simulation()
@@ -105,6 +121,21 @@ test("bounds and permanent scenery block the body but allow backing away", () =>
     drive(car, 1, -1)
     expect(car.z).toBeGreaterThan(stop)
   }
+})
+
+test("pedestrians move on game time, hold their pose on pause and return on reset", () => {
+  const scene = new Scene()
+  const walk = createPedestrians(scene)
+  const people = scene.getObjectByName("Walkers")
+  if (!(people instanceof InstancedMesh)) throw new Error("Missing pedestrians")
+  const initial = people.instanceMatrix.array.slice()
+  walk(1)
+  expect(people.instanceMatrix.array).not.toEqual(initial)
+  const version = people.instanceMatrix.version
+  walk(1)
+  expect(people.instanceMatrix.version).toBe(version)
+  walk(0)
+  expect(people.instanceMatrix.array).toEqual(initial)
 })
 
 test("the shipped Blender export includes a separately rotating turret and linked running gear", async () => {

@@ -197,8 +197,26 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     pieces.instanceMatrix.needsUpdate = cones.instanceMatrix.needsUpdate = true
   }
   reset()
+  // Pick the visible prop instance, not the vehicle, pedestrians or particle groups.
+  const surfaces = scene.children.filter(
+    (mesh) => mesh instanceof T.Mesh && !mesh.material.transparent,
+  )
+  const ray = new T.Raycaster()
+  const center = new T.Vector2()
   return {
     reset,
+    pick(camera: T.Camera) {
+      camera.updateMatrixWorld()
+      ray.setFromCamera(center, camera)
+      const hit = ray.intersectObjects(surfaces, false)[0]
+      const id = hit?.instanceId
+      if (id === undefined || (hit.object !== pieces && hit.object !== cones)) return -1
+      return starts.findIndex(({ start, end }, i) =>
+        car.props[i].kind === "crate"
+          ? hit.object === pieces && id >= start && id < end
+          : hit.object === cones && id === start,
+      )
+    },
     crush(index: number) {
       const prop = car.props[index]
       const dir =

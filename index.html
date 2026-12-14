@@ -11,6 +11,12 @@
     <main>
       <canvas id="stage" aria-label="天安門廣場，第三人稱坦克駕駛模擬器" aria-describedby="keys">請使用支援 WebGL 2 的瀏覽器。</canvas>
       <div class="shade"></div>
+      <svg id="reticle" viewBox="-28 -28 56 56" aria-hidden="true">
+        <circle r="16" stroke="var(--gold)" stroke-dasharray="17.13 8" stroke-dashoffset="-4"/>
+        <path d="M-24 0h14M10 0h14M0-24v14M0 10v14"/>
+        <circle r="1.8" fill="currentColor" stroke="none"/>
+        <path class="hit" d="m-11-11 5 5m12 0 5-5m-22 22 5-5m12 0 5 5"/>
+      </svg>
       <header>
         <svg aria-hidden="true" viewBox="0 0 52 44" class="gate" fill="currentColor">
           <path d="M11 15q8-3 9-8h12q1 5 9 8l6-2-4 5H9l-4-5zM16 7l-2-4 6 2h12l6-2-2 4zM12 19h28l7 5 4-1-3 4H4l-3-4 4 1zM6 29h40l3 11H30v-5a4 4 0 0 0-8 0v5H3zm6 11v-5a2 2 0 0 1 4 0v5zm24 0v-5a2 2 0 0 1 4 0v5z" fill-rule="evenodd" />
@@ -36,7 +42,9 @@
       <div id="keys">
         <span><kbd>W</kbd><kbd>S</kbd> 前進 / 後退</span>
         <span><kbd>A</kbd><kbd>D</kbd> 轉向</span>
-        <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>砲塔轉向</span>
+        <span class="free"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>左鍵進入準星模式</span>
+        <span class="aim">右鍵開砲</span>
+        <span class="aim"><kbd>Esc</kbd> 退出準星</span>
         <span><kbd>R</kbd> 重置</span>
       </div>
       <div class="instruments">
@@ -45,6 +53,7 @@
       </div>
       <div class="touch">
         <div><button type="button" data-code="KeyA" aria-label="左轉">←</button><button type="button" data-code="KeyD" aria-label="右轉">→</button></div>
+        <button type="button" id="fire">開砲</button>
         <div><button type="button" data-code="KeyS" aria-label="倒退">↓</button><button type="button" data-code="KeyW" aria-label="前進">↑</button></div>
       </div>
       <p id="notice" role="status">正在載入廣場…</p>
@@ -54,12 +63,14 @@
           <dt>前進 / 後退</dt><dd>W / S</dd>
           <dt>左轉 / 右轉</dt><dd>A / D</dd>
           <dt>煞車</dt><dd>空白鍵</dd>
-          <dt>砲塔轉向</dt><dd>左右移動滑鼠或滑動畫面</dd>
+          <dt>準星模式</dt><dd>左鍵進入，Esc 退出</dd>
+          <dt>瞄準</dt><dd>滑鼠、方向鍵或單指滑動</dd>
+          <dt>開砲</dt><dd>準星模式按右鍵，或按 Enter</dd>
           <dt>環繞視角</dt><dd>右鍵拖曳或雙指滑動</dd>
           <dt>縮放 / 切換視角</dt><dd>滾輪 / C</dd>
           <dt>重置場景</dt><dd>R</dd>
         </dl>
-        <p>讓履帶壓過空木箱或交通錐，查看道具變化。</p>
+        <p>試著用準星對準木箱和交通錐開砲，或直接用履帶壓過。</p>
         <div><button type="button" id="restart">重置場景</button><button type="button" id="resume">繼續駕駛</button></div>
       </dialog>
     </main>

@@ -8,6 +8,7 @@ export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
 export const monumentZ = 85
 export const flagZ = 34
 export const gardens = [-38, 38]
+export const gardenPaths = gardens.map((x) => x - Math.sign(x) * 5.6)
 export const gardenZ = -10
 export const maxSpeed = 12
 
@@ -75,8 +76,10 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
 function clear(x: number, z: number) {
   if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
   if (Math.abs(x) < 7 && Math.abs(z - flagZ) < 7) return false
-  if (gardens.some((garden) => Math.abs(x - garden) < 6.9) && Math.abs(z - gardenZ) < 30)
-    return false
+  if (Math.abs(z - gardenZ) < 30.5) {
+    if (gardens.some((garden) => Math.abs(x - garden) < 6.9)) return false
+    if (gardenPaths.some((path) => Math.abs(x - path) < 4.6)) return false
+  }
   if (Math.abs(x) < 13 && Math.abs(z - monumentZ) < 13) return false
   return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
 }
@@ -98,6 +101,13 @@ export class Simulation {
 
   reset() {
     Object.assign(this, new Simulation())
+  }
+
+  breakProp(index: number) {
+    const prop = this.props[index]
+    if (!prop || prop.crushed) return false
+    prop.crushed = true
+    return true
   }
 
   step(input: Drive, seconds: number, crush: (index: number) => void) {
@@ -130,10 +140,7 @@ export class Simulation {
       this.left += distance + rotation * trackOffset
       this.right += distance - rotation * trackOffset
       this.props.forEach((prop, index) => {
-        if (!prop.crushed && contact(this, prop)) {
-          prop.crushed = true
-          crush(index)
-        }
+        if (contact(this, prop) && this.breakProp(index)) crush(index)
       })
     }
   }

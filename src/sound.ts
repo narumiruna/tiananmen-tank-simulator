@@ -36,6 +36,21 @@ export class Engine {
     if (this.volume && this.context)
       this.volume.gain.setTargetAtTime(0, this.context.currentTime, 0.02)
   }
+  burst() {
+    const ctx = this.context
+    if (!this.enabled || !ctx) return
+    const tone = ctx.createOscillator()
+    const gain = ctx.createGain()
+    const t = ctx.currentTime
+    tone.frequency.setValueAtTime(205, t)
+    tone.frequency.exponentialRampToValueAtTime(42, t + 0.22)
+    gain.gain.setValueAtTime(0.48, t)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
+    tone.connect(gain).connect(ctx.destination)
+    tone.start()
+    tone.stop(t + 0.41)
+    this.impact(false)
+  }
   impact(wood: boolean) {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.noise) return

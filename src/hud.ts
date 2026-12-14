@@ -1,6 +1,7 @@
 import { context2D, get } from "./dom"
 import {
   flagZ,
+  gardenPaths,
   gardens,
   gardenZ,
   lamps,
@@ -57,6 +58,7 @@ function mapBase() {
     block(0, limits.north + 15 * i, 168, 1, "#3f3e3917")
     block(15 * (i - 7), 26, 1, 199, "#3f3e3917")
   }
+  for (const x of gardenPaths) block(x, gardenZ, 3, 56, "#e0daca")
   for (const x of gardens) {
     block(x, gardenZ, 9, 56, "#e0daca")
     block(x, gardenZ, 7, 54, "#536c36")

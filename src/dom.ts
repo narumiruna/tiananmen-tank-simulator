@@ -1,4 +1,4 @@
-export function get<E extends HTMLElement = HTMLElement>(selector: string) {
+export function get<E extends HTMLElement | SVGElement = HTMLElement>(selector: string) {
   const element = document.querySelector<E>(selector)
   if (!element) throw new Error(`Missing element: ${selector}`)
   return element
