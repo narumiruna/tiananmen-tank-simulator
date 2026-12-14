@@ -47,7 +47,7 @@ export function createPulse(scene: T.Scene) {
       glow.position.set(car.x + 5 * Math.sin(car.azimuth), 2.1, car.z - 5 * Math.cos(car.azimuth))
       sparkle.visible = ring.visible = !!prop
       if (prop) {
-        sparkle.position.set(prop.x, 0.65, prop.z)
+        sparkle.position.set(prop.x, prop.practiceShed ? 1.45 : 0.8, prop.z)
         ring.position.set(prop.x, 0.055, prop.z)
       }
     },
@@ -56,11 +56,11 @@ export function createPulse(scene: T.Scene) {
       if (ready(time)) return reset()
       const age = time - began
       const t = age / 0.65
-      glow.scale.setScalar(reduced ? 0.95 : 2.4 + age * 5)
+      glow.scale.setScalar(reduced ? 0.95 : 3.5 + age * 6)
       glow.material.opacity = Math.max(0, 1 - age * 3.5) * (reduced ? 0.5 : 1)
-      sparkle.scale.setScalar(reduced ? 1 : 1.4 + 4 * t)
+      sparkle.scale.setScalar(reduced ? 1 : 3.8 + 7.2 * t)
       sparkle.material.opacity = (1 - t) ** 2
-      ring.scale.setScalar(reduced ? 1 : 0.5 + 1.9 * Math.sqrt(t))
+      ring.scale.setScalar(reduced ? 1 : 0.85 + 3.45 * Math.sqrt(t))
       ring.material.opacity = 1 - t
     },
   }

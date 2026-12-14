@@ -211,7 +211,7 @@ function build(scene: THREE.Object3D) {
 
 type Builder = ReturnType<typeof build>
 
-function rampart({ box, panel, surface, bead }: Builder) {
+function rampart({ box, panel, surface, bead }: Builder, portrait: THREE.Texture) {
   const stucco = plaster()
   const facade = new THREE.Shape()
   facade.moveTo(-45, 0)
@@ -287,10 +287,10 @@ function rampart({ box, panel, surface, bead }: Builder) {
   box(0, 13.99, -98.04, 87.3, 0.24, 0.28, 0x742512)
   box(0, 14.28, -113.34, 87.7, 0.39, 31.46, stone)
   box(0, 14.45, -98, 87.94, 0.14, 1.04, marble)
-  box(0.17, 10.78, -97.98, 4.12, 6.6, 0.08, 0x7b2018)
-  box(0, 11, -97.82, 4.08, 6.5, 0.35, ochre)
-  box(0, 11, -97.6, 3.96, 6.32, 0.17, gold)
-  panel(0, 11, -97.5, 3.79, 6.03, rosette())
+  box(0.17, 10.78, -97.98, 3.38, 6.6, 0.08, 0x7b2018)
+  box(0, 11, -97.82, 3.34, 6.5, 0.35, ochre)
+  box(0, 11, -97.6, 3.22, 6.32, 0.17, gold)
+  panel(0, 11, -97.5, 3.042, 6.03, portrait)
 }
 
 function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
@@ -587,7 +587,7 @@ function flags(scene: THREE.Scene, { post, bead }: Builder) {
   return update
 }
 
-export function createGate(scene: THREE.Scene): (time: number) => void {
+export function createGate(scene: THREE.Scene, portrait: THREE.Texture): (time: number) => void {
   const builder = build(scene)
   const wall = new THREE.Group()
   wall.scale.set(1.26, 0.84, 1)
@@ -597,7 +597,9 @@ export function createGate(scene: THREE.Scene): (time: number) => void {
   scene.add(wall, upper)
   const walls = build(wall)
   const tower = build(upper)
-  rampart(walls)
+  portrait.colorSpace = THREE.SRGBColorSpace
+  portrait.anisotropy = 4
+  rampart(walls, portrait)
   hall(tower)
   roofs(tower, walls)
   bridges(builder, walls)

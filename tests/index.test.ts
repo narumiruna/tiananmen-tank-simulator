@@ -16,7 +16,7 @@ import {
   startZ,
   trackOffset,
 } from "../src/game"
-import { createPedestrians } from "../src/pedestrians"
+import { createPedestrians, plazaWalks } from "../src/pedestrians"
 
 function drive(car: Simulation, seconds: number, forward: number, turn = 0) {
   const crushed: number[] = []
@@ -136,6 +136,30 @@ test("pedestrians move on game time, hold their pose on pause and return on rese
   expect(people.instanceMatrix.version).toBe(version)
   walk(0)
   expect(people.instanceMatrix.array).toEqual(initial)
+})
+
+test("plaza walks stay outside the garden enclosures and hall steps", () => {
+  for (const route of plazaWalks) {
+    const points = route.getSpacedPoints(400)
+    expect(route.getLength()).toBeGreaterThan(250)
+    for (const point of points) {
+      const inEnclosure =
+        point.z > -37.5 && point.z < 17.5 && Math.abs(point.x) > 30.2 && Math.abs(point.x) < 42.5
+      expect(inEnclosure).toBe(false)
+      expect(Math.abs(point.x)).toBeLessThan(84)
+    }
+  }
+})
+
+test("the fictional practice shed breaks and resets as a prop", () => {
+  const car = new Simulation()
+  const i = car.props.findIndex((prop) => prop.practiceShed)
+  expect(i).toBeGreaterThan(-1)
+  expect(car.breakProp(i)).toBe(true)
+  expect(car.props[i].crushed).toBe(true)
+  expect(car.breakProp(i)).toBe(false)
+  car.reset()
+  expect(car.props[i].crushed).toBe(false)
 })
 
 test("the shipped Blender export includes a separately rotating turret and linked running gear", async () => {

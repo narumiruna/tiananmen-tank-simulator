@@ -375,9 +375,9 @@ function pavementShade() {
 
 export async function createWorld(scene: T.Scene) {
   const loader = new T.TextureLoader()
-  const [sky, stone, trees, wood, patina] = await Promise.all(
-    ["sky", "stone", "elms", "timber", "patina"].map((name) =>
-      loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}.webp`),
+  const [sky, stone, trees, wood, patina, portrait] = await Promise.all(
+    ["sky.webp", "stone.webp", "elms.webp", "timber.webp", "patina.webp", "gate-portrait.png"].map(
+      (name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`),
     ),
   )
   for (const map of [sky, stone, trees]) map.colorSpace = T.SRGBColorSpace
@@ -417,19 +417,32 @@ export async function createWorld(scene: T.Scene) {
   ground.receiveShadow = true
   scene.add(ground)
   landscape(scene, trees)
-  const flags = createGate(scene)
+  const flags = createGate(scene, portrait)
   const flag = makeFlag(scene)
   const walk = createPedestrians(scene)
+  let walkClock = 0
+  let lastWalk = 0
+  let holdUntil = 0
   return {
     wood,
     patina,
+    react(time: number) {
+      holdUntil = time + 0.55
+    },
+    resetWalkers() {
+      walkClock = lastWalk = holdUntil = 0
+      walk(0)
+    },
     update(car: Position, camera: T.Camera, time: number) {
       sun.target.position.set(car.x, 0, car.z)
       sun.position.set(car.x - 65, 60, car.z + 40)
       dome.position.copy(camera.position)
       flags(time)
       flag(time)
-      walk(time)
+      if (time < lastWalk) walkClock = holdUntil = 0
+      walkClock += Math.max(0, time - Math.max(lastWalk, holdUntil))
+      lastWalk = time
+      walk(walkClock)
     },
   }
 }

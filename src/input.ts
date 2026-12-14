@@ -57,6 +57,7 @@ export function controls(
   }
   function fire() {
     if (pause.open || document.hidden) return
+    sound.unlock()
     setAim(true)
     pendingShot = true
   }
@@ -120,6 +121,11 @@ export function controls(
   get("#pause").addEventListener("click", showPause)
   get("#resume").addEventListener("click", () => pause.close())
   get("#restart").addEventListener("click", reset)
+  function unlock(e: Event) {
+    if (e.isTrusted && !pause.open && !document.hidden) sound.unlock()
+  }
+  window.addEventListener("keydown", unlock, true)
+  window.addEventListener("pointerup", unlock, true)
   audio.onclick = () => {
     sound.toggle()
     audio.setAttribute("aria-pressed", String(sound.enabled))

@@ -161,7 +161,17 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
       plank.updateMatrix()
       rest.push(new T.Matrix4().multiplyMatrices(base.matrix, plank.matrix))
     }
-    if (prop.kind === "crate") {
+    if (prop.practiceShed) {
+      // An intentionally fictional wooden stage prop, not one of the modeled landmarks.
+      for (const sign of [-1, 1]) {
+        for (let j = 0; j < 6; j++) {
+          board(0, 0.19 + j * 0.38, sign * 0.98, 3.35, 0.365, 0.12)
+          board(sign * 1.61, 0.19 + j * 0.38, 0, 0.12, 0.365, 1.92)
+        }
+        board(sign * 1.49, 1.12, 1.06, 0.16, 2.24, 0.15)
+      }
+      for (let j = 0; j < 10; j++) board(-1.62 + j * 0.36, 2.28, 0, 0.35, 0.16, 2.28)
+    } else if (prop.kind === "crate") {
       for (let side = 0; side < 4; side++) {
         base.rotation.y += Math.PI / 2
         base.updateMatrix()

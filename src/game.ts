@@ -17,7 +17,12 @@ export const gardenZ = -10
 export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
-export type Prop = Position & { kind: "crate" | "cone"; crushed: boolean; angle?: number }
+export type Prop = Position & {
+  kind: "crate" | "cone"
+  crushed: boolean
+  angle?: number
+  practiceShed?: boolean
+}
 export type Drive = { forward: number; turn: number; brake: boolean }
 
 export function createProps() {
@@ -62,10 +67,12 @@ export function createProps() {
     [-6, -36],
   ])
     add(x, z, "cone")
+  props.push({ x: 12, z: -15, kind: "crate", crushed: false, practiceShed: true })
   return props
 }
 
 export function contact(car: Position & { heading: number }, prop: Prop) {
+  if (prop.practiceShed) return false
   const dx = prop.x - car.x
   const dz = prop.z - car.z
   if (Math.abs(dx) > 4 || Math.abs(dz) > 4) return false
