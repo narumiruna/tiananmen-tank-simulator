@@ -18,7 +18,13 @@ export class Engine {
       this.volume = ctx.createGain()
       this.volume.gain.value = 0
       this.master = ctx.createGain()
-      this.master.connect(ctx.destination)
+      const limiter = ctx.createDynamicsCompressor()
+      limiter.threshold.value = -17
+      limiter.knee.value = 9
+      limiter.ratio.value = 8
+      limiter.attack.value = 0.004
+      limiter.release.value = 0.13
+      this.master.connect(limiter).connect(ctx.destination)
       this.motor.connect(filter).connect(this.volume).connect(this.master)
       this.motor.start()
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.35, ctx.sampleRate)
@@ -54,12 +60,27 @@ export class Engine {
     const t = ctx.currentTime
     tone.frequency.setValueAtTime(205, t)
     tone.frequency.exponentialRampToValueAtTime(42, t + 0.22)
-    gain.gain.setValueAtTime(0.28, t)
+    gain.gain.setValueAtTime(0.001, t)
+    gain.gain.linearRampToValueAtTime(0.49, t + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
     tone.connect(gain).connect(this.master)
     tone.start()
     tone.stop(t + 0.41)
-    this.impact(false)
+    if (this.noise) {
+      // An arcade snap on top of the soft bass thump, with no external recording.
+      const snap = ctx.createBufferSource()
+      snap.buffer = this.noise
+      const texture = ctx.createBiquadFilter()
+      texture.type = "bandpass"
+      texture.frequency.value = 1100
+      texture.Q.value = 0.7
+      const transient = ctx.createGain()
+      transient.gain.setValueAtTime(0.65, t)
+      transient.gain.exponentialRampToValueAtTime(0.001, t + 0.16)
+      snap.connect(texture).connect(transient).connect(this.master)
+      snap.start(t)
+      snap.stop(t + 0.18)
+    }
   }
   impact(wood: boolean) {
     const ctx = this.context
