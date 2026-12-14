@@ -1,0 +1,422 @@
+import * as T from "three"
+import { context2D } from "./dom"
+import { flagZ, gardens, gardenZ, lamps, monumentZ, type Position } from "./game"
+import { createGate } from "./gate"
+
+function skyDome(map: T.Texture) {
+  map.wrapS = T.MirroredRepeatWrapping
+  const material = new T.ShaderMaterial({
+    uniforms: { clouds: { value: map } },
+    side: T.BackSide,
+    depthWrite: false,
+    vertexShader: `varying vec3 dir;
+    void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D clouds;
+    varying vec3 dir;
+    void main(){
+      vec3 d=normalize(dir);
+      float u=atan(d.x,-d.z)/3.14159+.5;
+      float v=asin(d.y)*1.88+.045;
+      vec3 sky=texture2D(clouds,vec2(u,v)).rgb;
+      float fade=smoothstep(.76,1.0,abs(u-.5)*2.);
+      sky=mix(sky,texture2D(clouds,vec2(u+.28,v*.94)).rgb,fade*.73);
+      sky=mix(sky,vec3(.052,.225,.51),smoothstep(.82,1.35,v));
+      gl_FragColor=vec4(sky,1.);
+      #include <colorspace_fragment>
+    }`,
+  })
+  const dome = new T.Mesh(new T.SphereGeometry(380, 56, 24), material)
+  dome.renderOrder = -1
+  return dome
+}
+
+function landscape(scene: T.Scene, elms: T.Texture) {
+  const transform = new T.Object3D()
+  const box = new T.BoxGeometry()
+  const post = new T.CylinderGeometry(1, 1, 1, 12)
+  const globe = new T.SphereGeometry(1, 9, 6)
+  const flower = new T.IcosahedronGeometry(1, 0)
+  const groups = new Map<T.BufferGeometry, { matrix: T.Matrix4; color: T.Color }[]>()
+  function part(
+    geo: T.BufferGeometry,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: number,
+  ) {
+    transform.position.set(x, y, z)
+    transform.scale.set(w, h, d)
+    transform.updateMatrix()
+    if (!groups.has(geo)) groups.set(geo, [])
+    groups.get(geo)?.push({ matrix: transform.matrix.clone(), color: new T.Color(color) })
+  }
+  function pole(x: number, z: number) {
+    const bronze = 0x544638
+    const brass = 0x9c7d46
+    for (const [height, radius, length, col] of [
+      [0.32, 0.52, 0.64, 0xc7baa6],
+      [1, 0.32, 1.2, bronze],
+      [6.18, 0.124, 10.08, bronze],
+      [1.62, 0.35, 0.15, brass],
+      [2, 0.21, 0.11, brass],
+      [9.46, 0.21, 0.23, brass],
+      [10.8, 0.27, 0.52, bronze],
+      [11.85, 0.13, 1.92, brass],
+    ])
+      part(post, x, height, z, radius, length, radius, col)
+    for (let i = 0; i < 9; i++) {
+      const angle = (i * Math.PI) / 4
+      const px = x + (i < 8 ? Math.sin(angle) * 1.38 : 0)
+      const pz = z + (i < 8 ? Math.cos(angle) * 1.38 : 0)
+      const h = i < 8 ? 11.55 : 12.99
+      if (i < 8) {
+        transform.rotation.y = angle
+        part(box, (x + px) / 2, 10.94, (z + pz) / 2, 0.079, 0.113, 1.39, bronze)
+        transform.rotation.x = -0.6
+        part(box, (x + px) / 2, 10.51, (z + pz) / 2, 0.063, 0.075, 1.67, brass)
+        transform.rotation.set(0, 0, 0)
+        part(post, px, 11.18, pz, 0.061, 0.55, 0.061, bronze)
+      }
+      part(post, px, h - 0.11, pz, 0.232, 0.19, 0.232, brass)
+      part(globe, px, h + 0.21, pz, 0.343, 0.37, 0.343, 0xfff6dc)
+    }
+  }
+  for (const lamp of lamps) pole(lamp.x, lamp.z)
+  for (const x of [-114, -88, -62, -36.4, 36.4, 62, 88, 114]) pole(x, -75.3)
+
+  // The avenue separates the paved square from the bridges across the water.
+  part(box, 0, -0.14, -65, 280, 0.3, 20, 0x646263)
+  for (const z of [-65.15, -64.85]) part(box, 0, 0.024, z, 280, 0.008, 0.097, 0xe4bf76)
+  for (const z of [-71, -68, -62, -59])
+    for (let x = -135; x <= 135; x += 6) part(box, x, 0.025, z, 3.1, 0.009, 0.135, 0xe1dcca)
+  for (const z of [-74, -56]) part(box, 0, 0.026, z, 280, 0.009, 0.14, 0xe6dbcb)
+  part(box, 0, -0.15, -87.3, 196, 0.34, 12, 0x527779)
+  for (const z of [-80.9, -93.7]) part(box, 0, 0.19, z, 196, 0.38, 0.46, 0xc9bdab)
+  for (const y of [0.21, 0.97, 1.08]) part(box, 0, y, -73, 254, 0.064, 0.077, 0xffe0a5)
+  for (let i = -385; i <= 385; i++) {
+    const major = i % 7 === 0
+    part(
+      box,
+      i * 0.33,
+      0.57,
+      -73,
+      major ? 0.11 : 0.036,
+      major ? 1.25 : 0.84,
+      major ? 0.11 : 0.036,
+      major ? 0xa7783b : 0xeadabe,
+    )
+  }
+  for (const side of [-1, 1]) {
+    part(box, side * 80, 0.42, -82.6, 62, 0.84, 6.7, 0x44532c)
+    part(box, side * 80, 0.36, -78.8, 71, 0.71, 1.08, 0x737a2f)
+    part(box, side * 80, 0.14, -78, 71, 0.32, 0.75, 0xbdb4a2)
+  }
+  for (const x of gardens) {
+    part(box, x, 0.168, gardenZ, 7.9, 0.336, 54.8, 0xb5a992)
+    part(box, x, 0.39, gardenZ, 7.42, 0.36, 54.32, 0x66712c)
+    for (const d of [-1, 1]) part(box, x + 3.29 * d, 0.63, gardenZ, 0.46, 0.29, 53.64, 0x9e2115)
+    for (let j = 0; j < 270; j++) {
+      const dx = 3.3 * Math.sin(j * 8.6)
+      part(
+        flower,
+        x + dx,
+        0.72 + 0.04 * Math.sin(j),
+        gardenZ + 26.5 * Math.cos(j * 67),
+        0.33,
+        0.18,
+        0.42,
+        Math.abs(dx) > 2 ? 0xdd321e : 0xffbd32,
+      )
+    }
+  }
+  for (let i = 0; i < 4; i++)
+    part(box, 0, 0.15 + i * 0.3, flagZ, 9 - 0.6 * i, 0.3, 9 - 0.6 * i, 0xd5cebf)
+  part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
+  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
+  // Southern colonnade beyond the monument.
+  part(box, 0, 22.3, 166, 45, 5.1, 36, 0xc7b997)
+  part(box, 0, 25.2, 166, 48, 0.73, 38, 0xb07636)
+  for (let i = -13; i <= 13; i++) {
+    part(box, i * 1.5, 22.6, 147.99, 1.12, 2.95, 0.11, 0x466067)
+    part(box, i * 1.5, 9, 146.93, 1.22, 14, 0.13, 0x44382d)
+  }
+  part(box, 0, 8.5, 166, 55, 17, 38, 0x927357)
+  for (let x = -31.5; x <= 31.5; x += 3.5) part(box, x, 9.1, 142, 1.47, 15.55, 1.47, 0xf0d5b6)
+  for (const [y, h, w, color] of [
+    [1, 2, 74, 0xd4c8b4],
+    [16.95, 1.65, 68, 0xd7bd8c],
+    [18.24, 1, 70, 0x974623],
+    [19.5, 1.58, 66, 0xc26a2a],
+  ]) {
+    part(box, 0, y, 164, w, h, 49, color)
+  }
+
+  // A stepped monument flanked by two colonnaded halls across the square.
+  for (let i = 0; i < 6; i++)
+    part(box, 0, 0.19 + i * 0.38, monumentZ, 20 - i, 0.4, 20 - i, 0xd7cdbc)
+  for (const [size, y, h] of [
+    [12, 3.6, 3],
+    [13, 5.3, 0.5],
+    [9, 6, 1.1],
+    [6.4, 7, 1],
+    [5.8, 19, 23],
+    [6.5, 30.8, 0.68],
+    [7.1, 31.5, 0.73],
+    [6.55, 32.2, 0.8],
+  ])
+    part(box, 0, y, monumentZ, size, h, size * 0.77, 0xc6bcb0)
+  for (let y = 8; y < 31; y += 0.86) part(box, 0, y, monumentZ, 5.829, 0.019, 4.51, 0x948a7e)
+  for (let i = 0; i < 4; i++)
+    part(box, 0, 32.76 + i * 0.28, monumentZ, 6.5 - i * 1.25, 0.29, 4.96 - i * 0.96, 0xa49783)
+  part(box, 0, 19, monumentZ - 2.26, 2.76, 17.4, 0.17, 0xb5a691)
+  const plaque = document.createElement("canvas")
+  plaque.width = 180
+  plaque.height = 1200
+  const ctx = context2D(plaque)
+  ctx.font = 'bold 125px "KaiTi",serif'
+  ctx.fillStyle = "#eebb5a"
+  ctx.textAlign = "center"
+  Array.from("人民英雄永垂不朽", (char, i) => ctx.fillText(char, 90, 138 + i * 145))
+  const lettering = new T.CanvasTexture(plaque)
+  lettering.colorSpace = T.SRGBColorSpace
+  const text = new T.Mesh(
+    new T.PlaneGeometry(2.65, 17),
+    new T.MeshBasicMaterial({ map: lettering, transparent: true }),
+  )
+  text.rotation.y = Math.PI
+  text.position.set(0, 19, monumentZ - 2.36)
+  scene.add(text)
+  for (const s of [-1, 1]) {
+    for (let i = -5; i <= 5; i++) {
+      part(box, i * 1.41, 2.98, monumentZ + s * 7.2, 0.25, 1.55, 0.25, 0xe4dcc4)
+      part(box, s * 7.2, 2.98, monumentZ + i * 1.41, 0.25, 1.55, 0.25, 0xe4dcc4)
+    }
+    part(box, 0, 3.14, monumentZ + s * 7.2, 14.6, 0.38, 0.21, 0xb5ab9a)
+    part(box, s * 7.2, 3.14, monumentZ, 0.21, 0.38, 14.6, 0xb5ab9a)
+    const west = s < 0
+    const stone = west ? 0xd6c7b1 : 0xd3bf9c
+    part(box, 126 * s, 11, 33, 43, 22, 188, stone)
+    part(box, 103 * s, 11, 33, 5, 22, 95, 0x977e65)
+    for (let i = 0; i < 57; i++) {
+      const z = -57 + i * 3.2
+      if (Math.abs(z - 33) < 43) continue
+      part(box, s * 104.4, 11, z, 0.48, 16, 1.88, 0x404751)
+      for (const y of [8, 13, 18]) part(box, s * 104, y, z, 1, 0.38, 2, stone)
+    }
+    for (const edge of [-1, 1]) {
+      part(box, 100 * s, 12.2, 33 + edge * 42, 10, west ? 19.2 : 24, west ? 12 : 8, stone)
+      if (!west) part(box, 100 * s, 24.7, 33 + edge * 42, 11, 1.18, 9, 0x9d7744)
+    }
+    for (let j = -6; j <= 6; j++) {
+      const z = 33 + j * 5.5
+      part(post, 96 * s, 12.25, z, 0.91, 18.4, 0.91, stone)
+      for (const y of [3.35, 20.86]) part(post, 96 * s, y, z, 1.23, 0.9, 1.23, 0xc7ad91)
+      if (j === 6) continue
+      part(box, s * 100.4, 11.7, z + 2.75, 0.57, 17.74, 4.8, west ? 0x304963 : 0x342f2c)
+      for (let y = 4.7; y <= 20; y += 1.54)
+        part(box, s * 100.06, y, z + 2.75, 0.12, 0.09, 4.83, 0x1e252b)
+      for (const k of [1.5, 2.75, 4]) part(box, s * 100, 11.7, z + k, 0.11, 17.76, 0.09, 0x232127)
+      if (!west || Math.abs(j) > 2) part(box, s * 99.9, 15.4, z + 2.75, 0.28, 2.1, 4.93, 0xa39985)
+    }
+    part(box, 95 * s, 24, 33, 0.26, 0.64, 98, 0x305648)
+    part(globe, 94.6 * s, 22.91, 33, 0.56, 2.13, 2.13, 0xdaa146)
+    part(globe, 94.4 * s, 22.91, 33, 0.55, 1.88, 1.88, 0xb52117)
+    for (let i = -2; i <= 2; i++)
+      part(
+        globe,
+        93.91 * s,
+        23.36 - 0.114 * i * i,
+        33 + i * 0.514,
+        0.12,
+        i ? 0.157 : 0.34,
+        i ? 0.157 : 0.34,
+        0xf3b62c,
+      )
+    for (let i = 0; i < 9; i++)
+      part(box, s * (90 + i * 0.48), 0.177 + i * 0.33, 33, 9, 0.34, 92, 0xd8cabb)
+    for (const [y, h, w, color] of [
+      [22.5, 2, 9, 0xdbbf9e],
+      [24, 1.1, 10, 0xefcf9d],
+      [24.9, 0.75, 11, 0x805635],
+      [25.75, 1, 8, 0x976b3e],
+    ])
+      part(box, 100 * s, y, 33, w, h, 99, color)
+    for (const z of [-72, 142]) part(box, 103 * s, 1, z, 28, 2, 6, 0xb2a798)
+    part(box, 90 * s, 0.205, 25, 4, 0.41, 230, 0x959380)
+    part(box, 90 * s, 0.62, 25, 3.8, 0.55, 230, 0x4e5b33)
+  }
+  for (let i = 0; i < 36; i++) {
+    const x = -190 + i * 11
+    const h = 15 + 8 * Math.sin(i * 36) + Math.cos(i * 172) * 5
+    part(box, x, h / 2, 199 + Math.cos(i * 44) * 12, 14, h, 16, 0xb2a499)
+    for (let y = 2; y < h; y += 3)
+      part(box, x, y, 190.9 + Math.cos(i * 44) * 12, 13, 1.54, 0.3, 0x6d7478)
+  }
+  for (const [geo, items] of groups) {
+    const batch = new T.InstancedMesh(geo, new T.MeshStandardMaterial(), items.length)
+    items.forEach(({ matrix, color }, i) => {
+      batch.setMatrixAt(i, matrix)
+      batch.setColorAt(i, color)
+    })
+    batch.castShadow = geo !== flower
+    batch.receiveShadow = true
+    scene.add(batch)
+  }
+  let treeIndex = 0
+  const leaves = [0, 1].map((index) => {
+    const map = elms.clone()
+    map.offset.x = index / 2
+    map.repeat.x = 0.5
+    return new T.SpriteMaterial({ map, transparent: false, alphaTest: 0.44, color: 0xc7beb0 })
+  })
+  function addTree(x: number, z: number, size: number) {
+    const tree = new T.Sprite(leaves[treeIndex++ % 2])
+    tree.position.set(x, size * 0.476, z)
+    tree.scale.set(size * 0.93, size, 1)
+    scene.add(tree)
+  }
+  for (let i = 0; i < 44; i++) {
+    const h = 11 + Math.cos(i * 17) * 2
+    if (Math.abs(i * 6.4 - 140) > 36) addTree(i * 6.4 - 140, 149 + Math.sin(i) * 3, h)
+    if (Math.abs(i * 6.4 - 142) > 36) addTree(i * 6.4 - 142, 162, h * 1.42)
+    for (const s of [-1, 1]) {
+      if (i < 30 && Math.abs(i - 14) > 5) addTree(s * 91, i * 7.25 - 71, h)
+      addTree(s * (59 + i * 3.2), -88 + Math.cos(i) * 3, h)
+      addTree(s * (55 + i * 3.6), -107, h * 1.3)
+    }
+  }
+}
+
+function makeFlag(scene: T.Scene) {
+  const fabric = document.createElement("canvas")
+  fabric.width = 384
+  fabric.height = 256
+  const ctx = context2D(fabric)
+  ctx.fillStyle = "#d81e12"
+  ctx.fillRect(0, 0, 384, 256)
+  ctx.fillStyle = "#ffcf39"
+  for (const [x, y, r] of [
+    [64, 64, 36],
+    [125, 19, 12],
+    [151, 46, 12],
+    [151, 84, 12],
+    [125, 110, 12],
+  ]) {
+    ctx.beginPath()
+    for (let j = 0; j < 10; j++) {
+      const a = (Math.PI * j) / 5
+      const d = j % 2 ? r * 0.4 : r
+      ctx.lineTo(x + Math.sin(a) * d, y - Math.cos(a) * d)
+    }
+    ctx.fill()
+  }
+  const map = new T.CanvasTexture(fabric)
+  map.colorSpace = T.SRGBColorSpace
+  const geo = new T.PlaneGeometry(1, 1, 26, 8)
+  const flag = new T.Mesh(geo, new T.MeshLambertMaterial({ map, side: T.DoubleSide }))
+  flag.position.set(0, 19.7, flagZ)
+  scene.add(flag)
+  const { uv, position } = geo.attributes
+  return (time: number) => {
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i)
+      const v = uv.getY(i)
+      const fold = u * Math.sin(11 * u + v * 2 - time * 4)
+      position.setXYZ(i, 5 * u + 0.1 * fold, v * 3.4 - 0.85 * u + 0.14 * fold, 0.49 * fold)
+    }
+    position.needsUpdate = true
+    geo.computeVertexNormals()
+  }
+}
+
+// Soft occlusion for fixed landmarks outside the moving high-resolution shadow map.
+function pavementShade() {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 2048
+  const ctx = context2D(canvas)
+  ctx.fillStyle = "white"
+  ctx.fillRect(0, 0, 2048, 2048)
+  ctx.translate(1024, 1024)
+  ctx.scale(2048 / 360, 2048 / 360)
+  ctx.filter = "blur(5px)"
+  ctx.fillStyle = "#777777"
+  for (const s of [-1, 1]) {
+    ctx.fillRect(s * 90 - 3, -78, 6, 220)
+    ctx.fillRect(s * 122 - 33, -70, 66, 192)
+    ctx.fillRect(s * 80 - 39, -99, 78, 20)
+  }
+  ctx.fillRect(-39, 138, 78, 60)
+  ctx.fillRect(-58, -101, 116, 4)
+  ctx.fillRect(-11, monumentZ - 11, 22, 22)
+  ctx.fillRect(-5, flagZ - 5, 10, 10)
+  for (const x of gardens) ctx.fillRect(x - 4.25, gardenZ - 28, 8.7, 56)
+  ctx.filter = "blur(1px)"
+  for (const p of lamps) {
+    ctx.beginPath()
+    ctx.ellipse(p.x + 0.36, p.z - 0.2, 1, 0.74, -0.5, 0, 2 * Math.PI)
+    ctx.fill()
+  }
+  return new T.CanvasTexture(canvas)
+}
+
+export async function createWorld(scene: T.Scene) {
+  const loader = new T.TextureLoader()
+  const [sky, stone, trees, wood, patina] = await Promise.all(
+    ["sky", "stone", "elms", "timber", "patina"].map((name) =>
+      loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}.webp`),
+    ),
+  )
+  for (const map of [sky, stone, trees]) map.colorSpace = T.SRGBColorSpace
+  scene.fog = new T.FogExp2(0xe3d7cc, 0.0026)
+  const dome = skyDome(sky)
+  const sun = new T.DirectionalLight(0xffedcd, 2.25)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1536, 1536)
+  Object.assign(sun.shadow.camera, {
+    left: -21,
+    right: 21,
+    bottom: -21,
+    top: 21,
+    near: 50,
+    far: 156,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.025
+  sun.shadow.bias = -0.00016
+  sun.shadow.radius = 2.5
+  scene.add(dome, sun, sun.target, new T.HemisphereLight(0xe2eeff, 0xbba28b, 1.65))
+  stone.wrapS = stone.wrapT = T.RepeatWrapping
+  stone.repeat.set(30, 30)
+  stone.anisotropy = 12
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(360, 360),
+    new T.MeshStandardMaterial({
+      map: stone,
+      aoMap: pavementShade(),
+      color: 0xfff3ea,
+      roughness: 0.88,
+      bumpMap: stone,
+      bumpScale: 0.021,
+    }),
+  )
+  ground.rotation.x = -Math.PI / 2
+  ground.receiveShadow = true
+  scene.add(ground)
+  landscape(scene, trees)
+  const flags = createGate(scene)
+  const flag = makeFlag(scene)
+  return {
+    wood,
+    patina,
+    update(car: Position, camera: T.Camera, time: number) {
+      sun.target.position.set(car.x, 0, car.z)
+      sun.position.set(car.x - 65, 60, car.z + 40)
+      dome.position.copy(camera.position)
+      flags(time)
+      flag(time)
+    },
+  }
+}

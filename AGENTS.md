@@ -12,5 +12,5 @@
 For example, to record a bug fix without opening a prompt:
 
 ```sh
-npm run changeset -- --patch typescript-template -m "Fix incorrect output for zero."
+npm run changeset -- --patch tiananmen-tank-simulator -m "Fix the speed indicator after resetting."
 ```

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#263235" />
+    <title>天安門廣場｜坦克模擬器</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <canvas id="stage" aria-label="天安門廣場，第三人稱坦克駕駛模擬器" aria-describedby="keys">請使用支援 WebGL 2 的瀏覽器。</canvas>
+      <div class="shade"></div>
+      <header>
+        <svg aria-hidden="true" viewBox="0 0 52 44" class="gate" fill="currentColor">
+          <path d="M11 15q8-3 9-8h12q1 5 9 8l6-2-4 5H9l-4-5zM16 7l-2-4 6 2h12l6-2-2 4zM12 19h28l7 5 4-1-3 4H4l-3-4 4 1zM6 29h40l3 11H30v-5a4 4 0 0 0-8 0v5H3zm6 11v-5a2 2 0 0 1 4 0v5zm24 0v-5a2 2 0 0 1 4 0v5z" fill-rule="evenodd" />
+        </svg>
+        <div><h1>天安門廣場</h1><span lang="en">Tiananmen Square</span></div>
+      </header>
+      <canvas id="compass" aria-hidden="true" width="900" height="104"></canvas>
+      <nav aria-label="模擬器選單">
+        <button type="button" id="sound" aria-pressed="false" aria-label="音效" title="音效">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="yes" d="M15.5 8.5q3 3.5 0 7M18.5 5q6 7 0 14"/><path class="no" d="m16 10 5 5m0-5-5 5"/></svg>
+        </button>
+        <button type="button" id="camera" aria-label="切換視角" title="切換視角 (C)">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button type="button" id="screen" aria-label="全螢幕" aria-pressed="false" title="全螢幕">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path class="no" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="yes" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
+        </button>
+        <button type="button" id="pause" aria-label="暫停與操作說明" title="暫停與操作說明 (Esc)">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 6v12M16 6v12"/></svg>
+        </button>
+      </nav>
+      <div id="locator"><canvas id="map" width="420" height="420" aria-label="廣場俯視圖，北方朝上"></canvas></div>
+      <div id="keys">
+        <span><kbd>W</kbd><kbd>S</kbd> 前進 / 後退</span>
+        <span><kbd>A</kbd><kbd>D</kbd> 轉向</span>
+        <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>砲塔轉向</span>
+        <span><kbd>R</kbd> 重置</span>
+      </div>
+      <div class="instruments">
+        <div class="readout"><b id="gear">N</b><strong id="speed">0</strong><span>km/h</span></div>
+        <div class="ticks"><i id="meter"></i></div>
+      </div>
+      <div class="touch">
+        <div><button type="button" data-code="KeyA" aria-label="左轉">←</button><button type="button" data-code="KeyD" aria-label="右轉">→</button></div>
+        <div><button type="button" data-code="KeyS" aria-label="倒退">↓</button><button type="button" data-code="KeyW" aria-label="前進">↑</button></div>
+      </div>
+      <p id="notice" role="status">正在載入廣場…</p>
+      <dialog aria-labelledby="pauseTitle">
+        <h2 id="pauseTitle">已暫停</h2>
+        <dl>
+          <dt>前進 / 後退</dt><dd>W / S</dd>
+          <dt>左轉 / 右轉</dt><dd>A / D</dd>
+          <dt>煞車</dt><dd>空白鍵</dd>
+          <dt>砲塔轉向</dt><dd>左右移動滑鼠或滑動畫面</dd>
+          <dt>環繞視角</dt><dd>右鍵拖曳或雙指滑動</dd>
+          <dt>縮放 / 切換視角</dt><dd>滾輪 / C</dd>
+          <dt>重置場景</dt><dd>R</dd>
+        </dl>
+        <p>讓履帶壓過空木箱或交通錐，查看道具變化。</p>
+        <div><button type="button" id="restart">重置場景</button><button type="button" id="resume">繼續駕駛</button></div>
+      </dialog>
+    </main>
+    <script type="module" src="/src/index.ts"></script>
+  </body>
+</html>

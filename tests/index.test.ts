@@ -1,15 +1,122 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { printHelloWorld } from "../src/hello";
+import { readFile } from "node:fs/promises"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { expect, test, vi } from "vitest"
+import {
+  contact,
+  flagZ,
+  gardens,
+  gardenZ,
+  lamps,
+  limits,
+  monumentZ,
+  Simulation,
+  startHeading,
+  startZ,
+  trackOffset,
+} from "../src/game"
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+function drive(car: Simulation, seconds: number, forward: number, turn = 0) {
+  const crushed: number[] = []
+  car.step({ forward, turn, brake: false }, seconds, (index) => crushed.push(index))
+  return crushed
+}
 
-test('prints "Hello, world!"', () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+test("drive and reverse follow the new heading after a pivot", () => {
+  const car = new Simulation()
+  drive(car, 0.85, 0, 1)
+  drive(car, 0.5, 0)
+  expect(car.x).toBe(0)
+  expect(car.z).toBe(startZ)
+  expect(car.heading).toBeGreaterThan(startHeading)
+  expect(car.left).toBeCloseTo(-car.right)
+  const { heading } = car
+  drive(car, 1, 1)
+  const distance = Math.hypot(car.x, startZ - car.z)
+  expect(car.x).toBeCloseTo(distance * Math.sin(heading))
+  expect(car.z).toBeCloseTo(startZ - distance * Math.cos(heading))
+  drive(car, 2, -1)
+  expect(car.x).toBeLessThan(0)
+  expect(car.z).toBeGreaterThan(startZ)
+})
 
-  printHelloWorld();
+test.each([-1, 1])("steering works while driving with input %i", (forward) => {
+  const car = new Simulation()
+  drive(car, 1, forward, -1)
+  expect(car.heading).toBeLessThan(startHeading)
+  expect(car.turnRate).toBeLessThan(0)
+  expect(car.speed * forward).toBeGreaterThan(0)
+  expect(car.left).toBeLessThan(car.right)
+  car.step({ forward, turn: 0, brake: true }, 1, vi.fn())
+  expect(car.speed).toBe(0)
+})
 
-  expect(log).toHaveBeenCalledOnce();
-  expect(log).toHaveBeenCalledWith("Hello, world!");
-});
+test("changing the visual turret angle does not steer or stop the vehicle", () => {
+  const original = new Simulation()
+  const rotating = new Simulation()
+  for (let i = 0; i < 90; i++) {
+    rotating.azimuth += 0.053
+    drive(original, 1 / 30, 1)
+    drive(rotating, 1 / 30, 1)
+  }
+  expect(rotating).toEqual({ ...original, azimuth: rotating.azimuth })
+})
+
+test("either track can hit a prop, but neither the gap nor a near miss triggers it", () => {
+  const car = { x: 1, z: -3, heading: Math.PI / 2 }
+  const cone = { kind: "cone", x: 1, z: -3, crushed: false } as const
+  expect(contact(car, cone)).toBe(false)
+  for (const side of [1, -1]) {
+    expect(contact(car, { ...cone, z: car.z + trackOffset * side })).toBe(true)
+    expect(contact(car, { ...cone, z: car.z + 2 * side })).toBe(false)
+  }
+})
+
+test("the starting drive crushes a crate then a cone only once, including after reversing", () => {
+  const car = new Simulation()
+  expect(drive(car, 2, 1)).toEqual([])
+  expect(drive(car, 1, 1).map((i) => car.props[i].kind)).toEqual(["crate", "cone"])
+  expect(car.speed).toBeGreaterThan(0)
+  const crushed = car.props.filter((p) => p.crushed)
+  expect(drive(car, 6, -1)).toEqual([])
+  expect(car.z).toBeGreaterThan(crushed[0].z)
+  expect(car.props.filter((p) => p.crushed)).toEqual(crushed)
+  car.reset()
+  expect(car).toEqual(new Simulation())
+  expect(drive(car, 3, 1)).toEqual([0, 1])
+})
+
+test("bounds and permanent scenery block the body but allow backing away", () => {
+  for (const { x, z } of [
+    { x: 0, z: limits.north },
+    { x: 0, z: flagZ },
+    { x: 0, z: monumentZ },
+    { x: gardens[0], z: gardenZ + 27 },
+    lamps[1],
+  ]) {
+    const car = new Simulation()
+    car.x = x
+    car.z = z + 18
+    car.heading = 0
+    drive(car, 4, 1)
+    expect(car.z).toBeGreaterThanOrEqual(z)
+    expect(car.z).toBeLessThan(z + 18)
+    expect(car.speed).toBe(0)
+    const stop = car.z
+    drive(car, 1, -1)
+    expect(car.z).toBeGreaterThan(stop)
+  }
+})
+
+test("the shipped Blender export includes a separately rotating turret and linked running gear", async () => {
+  const file = await readFile("public/models/kestrel.glb")
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "")
+  const hull = scene.getObjectByName("Hull")
+  expect(hull).toBeDefined()
+  expect(scene.getObjectByName("Turret")?.parent).toBe(hull)
+  for (const side of ["L", "R"]) {
+    const pads = hull?.children.filter((n) => n.name.startsWith(`Pad${side}`))
+    expect(pads).toHaveLength(64)
+    expect(Math.abs(pads?.[0].position.x ?? 0)).toBeCloseTo(trackOffset)
+    expect(hull?.children.filter((n) => n.name.startsWith(`Wheel${side}`))).toHaveLength(6)
+  }
+})
