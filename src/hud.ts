@@ -19,7 +19,7 @@ function circle(c: CanvasRenderingContext2D, x: number, y: number, r: number, co
   c.arc(x, y, r, 0, 2 * Math.PI)
   c.fill()
 }
-function mapBase() {
+function mapBase(north: string) {
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = 420
   const ctx = context2D(canvas)
@@ -79,15 +79,14 @@ function mapBase() {
   ctx.fillStyle = "#fffbee"
   ctx.textAlign = "center"
   ctx.font = "bold 24px Arial"
-  ctx.fillText("N", 0, -178)
+  ctx.fillText(north, 0, -178)
   return canvas
 }
 
-function drawCompass(c: CanvasRenderingContext2D, angle: number) {
+function drawCompass(c: CanvasRenderingContext2D, angle: number, labels: string[]) {
   const deg = (angle * 180) / Math.PI
   c.clearRect(0, 0, 900, 104)
   c.textAlign = "center"
-  const labels = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
   const center = Math.round(deg / 5)
   for (let i = center - 18; i <= center + 18; i++) {
     const x = 450 + (i * 5 - deg) * 5
@@ -114,22 +113,28 @@ function drawCompass(c: CanvasRenderingContext2D, angle: number) {
 }
 
 export function instruments() {
-  const base = mapBase()
+  let base: HTMLCanvasElement
+  let lastLabels: string[]
   const c = context2D(get<HTMLCanvasElement>("#map"))
   const compass = context2D(get<HTMLCanvasElement>("#compass"))
   const gear = get("#gear")
   const speed = get("#speed")
   const bar = get<HTMLElement>("#meter")
   let lastAngle = Number.NaN
-  return (car: Simulation, angle: number) => {
+  return (car: Simulation, angle: number, labels: string[]) => {
     const kmh = Math.round(Math.abs(car.speed) * 3.6)
     if (speed.textContent !== String(kmh)) {
       speed.textContent = String(kmh)
       gear.textContent = !kmh ? "N" : car.speed > 0 ? "D" : "R"
       bar.style.width = `${Math.max(1, Math.round((kmh / (maxSpeed * 3.6)) * 20)) * 5}%`
     }
+    if (lastLabels !== labels) {
+      base = mapBase(labels[0])
+      lastLabels = labels
+      lastAngle = Number.NaN
+    }
     if (lastAngle !== angle) {
-      drawCompass(compass, angle)
+      drawCompass(compass, angle, labels)
       lastAngle = angle
     }
     c.clearRect(0, 0, 420, 420)

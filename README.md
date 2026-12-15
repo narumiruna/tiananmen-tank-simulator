@@ -13,6 +13,8 @@ npm run dev
 
 開啟 Vite 顯示的網址。要預覽正式版本，先執行 `npm run build`，再執行 `npm start`。
 
+**切換語言**：點右上角音效按鈕旁的地球圖示，選擇 English、日本語或正體中文。切換時不會重新載入或重置場景。首次開啟時，遊戲依瀏覽器的語言偏好順序選用第一個支援的語言；若都不支援，則使用英文。手動選擇的語言會儲存在瀏覽器的 `localStorage`。若瀏覽器禁止儲存，選擇只在目前頁面有效。
+
 **第一次試駕**：按住 `W` 直行，右履帶會先壓碎木箱，接著左履帶會壓倒交通錐。按空白鍵煞停後，用 `S` 倒車查看碎片。若在前進時直接改按 `S`，車輛會先煞停再倒退。按 `R` 即可重新試駕。
 
 **上橋與撞倒欄杆**：朝北對準任一座金水橋，沿直線穿過長安街的欄杆，車身會隨橋面上坡、下坡。到城樓前可按 `S` 倒車下橋。長安街、花壇步道和橋邊的欄杆只有被車身撞到的區段會倒下。轉向時，車身碰到橋邊或花壇外緣就會停下。欄杆倒下後仍不能開進河裡、花壇或城樓。按 `R` 可復原欄杆。
@@ -57,6 +59,8 @@ Install [prek](https://prek.j178.dev/installation/) and run `prek install` to en
 For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
 
 Run `cd lean && lake build` from the repository root to check the [braking and direction-change proofs](lean/Verifier/SquareMotion83fde9c.lean) and the impact feedback models. The [original model](lean/Verifier/ImpactFeedback922e2f2.lean) preserves three counterexamples from `922e2f2` and checks effect reuse. The [regression model](lean/Verifier/ImpactFeedback.lean) checks the two 650 ms input sequences, delayed contact, reset, and measured high-view traces. These handwritten models do not run TypeScript, Three.js, or Web Audio. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
+
+The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys aligned with `en.json`, the fallback catalog. To add a language, register its catalog in [src/i18n.ts](src/i18n.ts) and update [the catalog tests](tests/i18n.test.ts).
 
 ## Automation
 

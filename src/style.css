@@ -59,6 +59,9 @@ h1 {
   letter-spacing: 0.12em;
   line-height: 1.3;
 }
+h1:lang(en) {
+  letter-spacing: normal;
+}
 header span {
   display: block;
   font-size: 10px;
@@ -80,7 +83,8 @@ nav {
   top: max(28px, env(safe-area-inset-top));
   right: var(--pad);
 }
-button {
+button,
+.language {
   font: inherit;
   cursor: pointer;
   pointer-events: auto;
@@ -95,16 +99,34 @@ button {
   padding: 0;
   transition: background 0.15s;
 }
+.language {
+  position: relative;
+}
+#language {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
 dialog button {
   width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 4px;
   border-radius: 8px;
 }
+.language:hover,
+.language:has(:focus-visible),
 button:hover,
 button:focus-visible,
 button.active {
   background: #121f29e0;
   color: var(--gold);
 }
+.language:has(:focus-visible),
 button:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 4px;
@@ -160,7 +182,11 @@ svg:not(.gate) {
   bottom: calc(var(--bottom) + 1px);
   display: flex;
   align-items: center;
-  gap: clamp(18px, 2vw, 38px);
+  justify-content: center;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100% - 2 * (var(--pad) + max(154px, 14vw) + 12px));
+  gap: 8px clamp(18px, 2vw, 38px);
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -168,7 +194,7 @@ svg:not(.gate) {
   font-weight: 600;
   text-shadow: 0 1px 4px #0009;
 }
-div:where(#keys) span {
+div:where(#keys) > span {
   display: flex;
   gap: 5px;
   align-items: center;
@@ -245,8 +271,15 @@ kbd:last-of-type {
 .touch {
   display: none;
 }
+dd,
+dialog p,
+#notice {
+  text-wrap: balance;
+}
 #notice:not(:empty) {
-  bottom: 17%;
+  top: max(17%, 86px);
+  width: max-content;
+  max-width: min(90vw, 520px);
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 18px;
@@ -265,6 +298,11 @@ dialog {
   pointer-events: auto;
   padding: 30px;
 }
+dialog h2:focus-visible {
+  width: fit-content;
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
 dialog::backdrop {
   background: #0f171c80;
   backdrop-filter: blur(5px);
@@ -278,7 +316,7 @@ dl {
 dl {
   margin: 24px 0;
   font-size: 15px;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: fit-content(45%) 1fr;
 }
 dd {
   margin: 0;
@@ -296,11 +334,17 @@ dialog p {
   font-weight: bold;
 }
 @media (max-width: 1000px) {
+  nav {
+    gap: 5px;
+  }
+  h1 {
+    font-size: 20px;
+  }
   #keys {
     gap: 12px;
     font-size: 13px;
   }
-  #keys span:last-child {
+  #keys > span:last-child {
     display: none;
   }
   #compass {
@@ -314,12 +358,12 @@ dialog p {
   nav,
   header {
     top: max(15px, env(safe-area-inset-top));
+  }
+  header {
     gap: 7px;
   }
-  nav {
-    gap: 5px;
-  }
-  button {
+  button,
+  .language {
     width: 38px;
     height: 38px;
   }
@@ -334,7 +378,8 @@ dialog p {
     font-size: 18px;
   }
   header span {
-    font-size: 7px;
+    font-size: 10px;
+    letter-spacing: 0.05em;
   }
   .gate {
     width: 32px;
@@ -405,6 +450,12 @@ dialog p {
   #locator {
     width: 80px;
   }
+  #notice:not(:empty) {
+    top: max(16%, 68px);
+    max-width: min(65vw, 520px);
+  }
+}
+@media (max-height: 480px), (max-width: 460px) {
   dialog {
     padding: 18px;
   }
@@ -416,8 +467,28 @@ dialog p {
     margin: 12px 0;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 460px) {
+  h1 {
+    max-width: 6em;
+    font-size: 16px;
+    letter-spacing: normal;
+  }
+  header span:lang(en),
   .gate {
     display: none;
+  }
+  dialog button,
+  dl {
+    font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  :root {
+    --pad: 12px;
+  }
+  button,
+  .language {
+    width: 34px;
+    height: 34px;
   }
 }
