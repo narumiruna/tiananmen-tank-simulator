@@ -547,7 +547,7 @@ function huabiao({ box, post, bead, surface }: Builder) {
   }
 }
 
-function flags(scene: THREE.Scene, { post, bead }: Builder) {
+function flags(scene: THREE.Object3D, { post, bead }: Builder) {
   const poles = [-52, -46, -40, -34, 34, 40, 46, 52]
   const z = -99.7
   const cloth = mergeGeometries(
@@ -587,7 +587,7 @@ function flags(scene: THREE.Scene, { post, bead }: Builder) {
   return update
 }
 
-export function createGate(scene: THREE.Scene, portrait: THREE.Texture): (time: number) => void {
+export function createGate(scene: THREE.Object3D, portrait: THREE.Texture): (time: number) => void {
   const builder = build(scene)
   const wall = new THREE.Group()
   wall.scale.set(1.26, 0.84, 1)
