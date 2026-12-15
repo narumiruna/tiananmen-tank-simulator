@@ -1,5 +1,6 @@
 import Verifier.ArmorReadout
 import Verifier.BestWave
+import Verifier.Gear
 import Verifier.ImpactFeedback
 import Verifier.Platform
 import Verifier.PropMotion
