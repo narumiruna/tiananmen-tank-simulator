@@ -1,5 +1,5 @@
 import * as T from "three"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { pickSurface } from "../src/surfaces"
 import { enemyAt } from "../src/survival/enemies"
 import { preferences } from "../src/survival/options"
@@ -263,6 +263,29 @@ const bosses: [Kind, Boss, Boss][] = [
   ["exploder", "mega", "abomination"],
   ["spitter", "toxic", "plague"],
 ]
+
+test("a warm crowd reuses its palette but refreshes colors when the order changes", () => {
+  const { run, camera, horde, spawn, mesh } = fixture()
+  for (const [kind] of bosses) spawn(kind)
+  const figures = mesh("Figures")
+  const colors = () => figures.instanceColor?.array.slice(0, figures.count * 3)
+  horde.update(run, camera, false)
+  const original = colors()
+  const convert = vi.spyOn(T.Color.prototype, "setHex")
+  try {
+    run.enemies.reverse()
+    run.time += 0.1
+    horde.update(run, camera, false)
+    expect(colors()).not.toEqual(original)
+    run.enemies.reverse()
+    horde.update(run, camera, false)
+    expect(colors()).toEqual(original)
+    expect(convert).not.toHaveBeenCalled()
+  } finally {
+    convert.mockRestore()
+    horde.dispose()
+  }
+})
 
 test.each(bosses)("a full wave of %s and a boss fit the shared batches", (kind, minor, major) => {
   const { run, camera, horde, spawn, scene } = fixture()
