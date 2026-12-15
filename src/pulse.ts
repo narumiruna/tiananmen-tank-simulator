@@ -192,10 +192,8 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
 export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
   const reticle = get<SVGSVGElement>("#reticle")
   const maps = burstTextures()
-  // A second burst can start while the previous smoke is still fading.
-  const bursts = Array.from({ length: Math.ceil(feedbackDuration / pulseCooldown) }, () =>
-    createBurst(scene, maps),
-  )
+  // Up to three bursts overlap at the highest survival rate (1.8/s).
+  const bursts = Array.from({ length: 3 }, () => createBurst(scene, maps))
   const light = new T.PointLight(0xffa445, 0, 13)
   scene.add(light)
   let current = 0

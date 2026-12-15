@@ -1,0 +1,140 @@
+import type { Position } from "../game"
+import { rules, type Stat, threshold, value } from "./rules"
+
+export type Supply = Position & { kind: "repair" | "ammo" }
+
+const kinds: Supply["kind"][] = []
+if (rules.repairBoxes) kinds.push("repair")
+if (rules.ammoBoxes) kinds.push("ammo")
+
+const pickupRadius = 3
+// Allow for rounding error when a boundary falls exactly on a frame.
+const epsilon = 1e-9
+
+export class Progress {
+  ranks: Record<Stat, number> = {
+    damage: 0,
+    rate: 0,
+    radius: 0,
+    capacity: 0,
+    refill: 0,
+    armor: 0,
+    regen: 0,
+    speed: 0,
+    crush: 0,
+  }
+  armor = this.stat("armor")
+  ammo = this.stat("capacity")
+  level = 1
+  xp = 0
+  points = 0
+  choices: Stat[] = []
+  supplies: Supply[] = []
+
+  private random: () => number
+  private cooldown = 0
+  private partialAmmo = 0
+  private supplyTime = 0
+
+  constructor(random: () => number) {
+    this.random = random
+  }
+
+  stat(key: Stat) {
+    return value(key, this.ranks[key])
+  }
+
+  earn(xp: number) {
+    this.xp += xp * rules.xpMultiplier
+    const before = this.level
+    while (this.xp >= threshold(this.level)) {
+      this.xp -= threshold(this.level)
+      this.level++
+      this.points++
+    }
+    if (this.level > before && this.armor > 0) this.draw()
+  }
+
+  choose(key: Stat | null) {
+    if (key === null) {
+      if (rules.savePoints) this.choices = []
+      return
+    }
+    if (!this.choices.includes(key)) return
+    this.ranks[key]++
+    this.points--
+    this.draw()
+  }
+
+  private draw() {
+    this.choices = []
+    if (!this.points) return
+    const stats = Object.keys(this.ranks) as Stat[]
+    const pool = stats.filter((key) => this.ranks[key] < rules.maxRank)
+    while (pool.length && this.choices.length < rules.choices) {
+      const index = Math.floor(this.random() * pool.length)
+      this.choices.push(pool.splice(index, 1)[0])
+    }
+  }
+
+  private get inactive() {
+    return this.armor <= 0 || (rules.pauseOnLevel && this.choices.length > 0)
+  }
+
+  fire() {
+    if (this.inactive || this.ammo <= 0 || this.cooldown > epsilon) return false
+    this.ammo--
+    this.cooldown = 1 / this.stat("rate")
+    return true
+  }
+
+  update(dt: number, player: Position, spawn: () => Position | undefined) {
+    if (this.inactive) return
+    this.cooldown = Math.max(0, this.cooldown - dt)
+    const maxArmor = this.stat("armor")
+    const capacity = this.stat("capacity")
+    if (rules.armorRegen === "continuous") {
+      this.armor += dt * this.stat("regen")
+      if (this.armor + epsilon >= maxArmor) this.armor = maxArmor
+    }
+    if (rules.ammoRegen && this.ammo < capacity) {
+      this.partialAmmo += dt * this.stat("refill")
+      const rounds = Math.floor(this.partialAmmo + epsilon)
+      this.partialAmmo = Math.max(0, this.partialAmmo - rounds)
+      this.ammo = Math.min(capacity, this.ammo + rounds)
+    }
+
+    this.spawnSupplies(dt, spawn)
+    for (let i = this.supplies.length - 1; i >= 0; i--) {
+      const box = this.supplies[i]
+      if (Math.hypot(box.x - player.x, box.z - player.z) > pickupRadius) continue
+      if (box.kind === "repair") {
+        if (this.armor >= maxArmor) continue
+        this.armor = Math.min(maxArmor, this.armor + rules.repair)
+      } else {
+        if (this.ammo >= capacity) continue
+        this.ammo = Math.min(capacity, this.ammo + rules.refill)
+      }
+      this.supplies.splice(i, 1)
+    }
+    // Neither time at capacity nor a partial round can be banked for later.
+    if (this.ammo === capacity) this.partialAmmo = 0
+  }
+
+  private spawnSupplies(dt: number, spawn: () => Position | undefined) {
+    if (!kinds.length || this.supplies.length >= rules.maxSupplies) return
+    this.supplyTime += dt
+    while (this.supplyTime + epsilon >= rules.supplyEvery) {
+      const pos = spawn()
+      if (!pos) {
+        // Retry one pending box when a reachable location becomes available.
+        this.supplyTime = rules.supplyEvery
+        return
+      }
+      const kind = kinds[Math.floor(this.random() * kinds.length)]
+      this.supplies.push({ x: pos.x, z: pos.z, kind })
+      this.supplyTime -= rules.supplyEvery
+      if (this.supplies.length === rules.maxSupplies) this.supplyTime = 0
+    }
+  }
+}

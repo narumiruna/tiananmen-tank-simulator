@@ -1,0 +1,267 @@
+import { get } from "../dom"
+import { messages as m } from "../i18n"
+import { preferences, recordBest } from "./options"
+import { type Stat, threshold, value } from "./rules"
+import type { Run } from "./run"
+
+const icons: Record<Stat, string> = {
+  damage: "M13 2 4 14h7l-1 8 10-13h-8z",
+  rate: "m4 5 7 7-7 7m9-14 7 7-7 7",
+  radius: "M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3",
+  capacity: "M3 5h18v14H3zM8 9v6m4-6v6m4-6v6",
+  refill: "M4 10a8 8 0 1 1 2 8M4 4v6h6m2-1v6m-3-3h6",
+  armor: "M12 2 4 5v6q0 7 8 11 8-4 8-11V5z",
+  regen: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+  speed: "M4 18a10 10 0 1 1 16 0H4zm8-4 5-6M7 11l-1-1m6-3V6",
+  crush: "M3 21h18M4 4l8 6 8-6M4 11l8 6 8-6",
+}
+
+function clock(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  return `${String(minutes).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
+}
+
+// Keep DOM lookups out of the render loop and only write when a readout changes.
+function readout(selector: string) {
+  const element = get(selector)
+  return (value: string | number) => {
+    const text = String(value)
+    if (element.textContent !== text) element.textContent = text
+  }
+}
+
+function bar(selector: string) {
+  const element = get<HTMLProgressElement>(selector)
+  return (current: number, max: number) => {
+    if (element.max !== max) {
+      element.max = max
+      element.style.setProperty("--max", String(max))
+    }
+    if (!element.hasAttribute("value") || element.value !== current) element.value = current
+  }
+}
+
+function createHud(run: Run) {
+  const wave = readout("#wave")
+  const kills = readout("#kills")
+  const time = readout("#time")
+  const pauseTime = readout("#pauseTime")
+  const pauseKills = readout("#pauseKills")
+  const intermission = get("#intermission")
+  const nextWave = readout("#nextWave")
+  const bossPanel = get("#boss")
+  const bossName = readout("#bossName")
+  const bossHp = bar("#bossHp")
+  const warning = readout("#warning")
+  const armor = readout("#armor")
+  const ammo = readout("#ammo")
+  const armorBar = bar("#armorBar")
+  const ammoBar = bar("#ammoBar")
+  const armorLow = get("#armorLow")
+  const ammoEmpty = get("#ammoEmpty")
+  const level = readout("#level")
+  const experience = bar("#experience")
+  const xp = readout("#xp")
+  const points = readout("#points")
+  return () => {
+    const { progress, boss, intermission: remaining } = run
+    const elapsed = clock(run.time)
+    wave(run.wave)
+    time(elapsed)
+    kills(run.kills)
+    pauseTime(elapsed)
+    pauseKills(run.kills)
+    intermission.toggleAttribute("hidden", remaining <= 0)
+    if (remaining > 0) nextWave(m.nextWave.replace("{n}", String(Math.ceil(remaining))))
+    bossPanel.toggleAttribute("hidden", !boss)
+    if (boss?.boss) {
+      bossName(m[boss.boss])
+      bossHp(boss.hp, boss.maxHp)
+    }
+    warning(run.warning ? m[run.warning] : "")
+    const maxArmor = progress.stat("armor")
+    const capacity = progress.stat("capacity")
+    const current = Math.ceil(progress.armor)
+    armor(`${current}/${maxArmor}`)
+    ammo(`${progress.ammo}/${capacity}`)
+    armorBar(current, maxArmor)
+    ammoBar(progress.ammo, capacity)
+    armorLow.toggleAttribute("hidden", current > maxArmor / 4)
+    ammoEmpty.toggleAttribute("hidden", progress.ammo > 0)
+    const target = threshold(progress.level)
+    level(progress.level)
+    experience(progress.xp, target)
+    xp(`${progress.xp}/${target} XP`)
+    points(progress.points)
+  }
+}
+
+function showResults(run: Run) {
+  const { level } = run.progress
+  get("#cleared").textContent = String(run.cleared)
+  get("#reached").textContent = String(run.wave)
+  get("#best").textContent = String(preferences.best)
+  get("#finalTime").textContent = clock(run.time)
+  get("#finalKills").textContent = String(run.kills)
+  get("#finalLevel").textContent =
+    run.finalLevelFrom < level ? `${run.finalLevelFrom} → ${level}` : String(level)
+}
+
+function card(stat: Stat, index: number, rank: number) {
+  const template = get<HTMLTemplateElement>("#upgradeCard")
+  const fragment = document.importNode(template.content, true)
+  const button = get<HTMLButtonElement>("button", fragment)
+  button.dataset.stat = stat
+  button.setAttribute("aria-keyshortcuts", String(index + 1))
+  get("kbd", button).textContent = String(index + 1)
+  get("path", button).setAttribute("d", icons[stat])
+  get("b", button).textContent = m[stat]
+  get(".rank", button).textContent = `${m.rank} ${rank} → ${rank + 1}`
+  get("strong", button).textContent = `${value(stat, rank)} → ${value(stat, rank + 1)}`
+  return button
+}
+
+type Actions = {
+  retry: () => void
+  menu: () => void
+  suspend: () => void
+  resume: () => void
+}
+
+export function createSurvivalUI(run: Run, actions: Actions) {
+  const hud = createHud(run)
+  const { progress } = run
+  const upgrade = get<HTMLDialogElement>("#upgradeDialog")
+  const results = get<HTMLDialogElement>("#resultsDialog")
+  const choices = get("#choices")
+  const save = get<HTMLButtonElement>("#savePoints")
+  const events = new AbortController()
+  const { signal } = events
+  let buttons: HTMLButtonElement[] = []
+  let heldKey = ""
+  let timer = 0
+
+  function unlock() {
+    if (!timer && !heldKey) {
+      for (const button of buttons) button.disabled = false
+    }
+  }
+  function draw(redraw: boolean) {
+    get("#upgradeLevel").textContent = String(progress.level)
+    get("#available").textContent = get("#saveCount").textContent = String(progress.points)
+    get("#refreshed").hidden = !redraw
+    buttons = progress.choices.map((stat, index) => {
+      const button = card(stat, index, progress.ranks[stat])
+      button.onclick = () => choose(stat)
+      return button
+    })
+    choices.replaceChildren(...buttons)
+    buttons.push(save)
+    if (redraw) {
+      get("#upgradeTitle").focus()
+      for (const button of buttons) button.disabled = true
+      timer = window.setTimeout(() => {
+        timer = 0
+        unlock()
+      }, 350)
+    } else {
+      upgrade.showModal()
+    }
+  }
+  function choose(stat: Stat | null) {
+    progress.choose(stat)
+    hud()
+    if (progress.choices.length) draw(true)
+    else {
+      heldKey = ""
+      upgrade.close()
+      actions.resume()
+    }
+  }
+
+  // Mouse and touch clicks arrive on release. Enter and number keys act on keydown,
+  // so a redraw must wait for the triggering key to come up as well as the timer.
+  for (const dialog of [upgrade, results]) {
+    dialog.addEventListener("cancel", (event) => event.preventDefault(), { signal })
+    dialog.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.repeat) event.preventDefault()
+      },
+      { signal },
+    )
+  }
+  upgrade.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        save.disabled
+      )
+        return
+      const { key } = event
+      const index = event.target instanceof HTMLButtonElement ? buttons.indexOf(event.target) : -1
+      if (key === "Enter" && index >= 0) heldKey = event.code || key
+      if (key.startsWith("Arrow")) {
+        event.preventDefault()
+        const forward = key === "ArrowRight" || key === "ArrowDown"
+        const next = index < 0 ? (forward ? 0 : -1) : (index + (forward ? 1 : -1)) % buttons.length
+        buttons.at(next)?.focus()
+      }
+      const stat = progress.choices[Number(key) - 1]
+      if (stat) {
+        event.preventDefault()
+        event.stopPropagation()
+        heldKey = event.code || key
+        choose(stat)
+      }
+    },
+    { signal },
+  )
+  function release() {
+    heldKey = ""
+    unlock()
+  }
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if ((event.code || event.key) === heldKey) release()
+    },
+    { signal },
+  )
+  window.addEventListener("blur", release, { signal })
+  save.addEventListener("click", () => choose(null), { signal })
+  get("#retry").addEventListener("click", actions.retry, { signal })
+  get("#resultsMenu").addEventListener("click", actions.menu, { signal })
+  get("#stage").setAttribute("aria-describedby", "survivalTip shortcuts")
+
+  return {
+    update() {
+      // A player can return to the menu before losing their remaining armor.
+      recordBest(run.cleared)
+      hud()
+      if (upgrade.open || results.open) return
+      if (run.over) {
+        actions.suspend()
+        showResults(run)
+        results.showModal()
+      } else if (progress.choices.length) {
+        actions.suspend()
+        draw(false)
+      }
+    },
+    dispose() {
+      events.abort()
+      window.clearTimeout(timer)
+      results.close()
+      upgrade.close()
+      choices.replaceChildren()
+      save.disabled = false
+      get("#stage").setAttribute("aria-describedby", "keys")
+    },
+  }
+}

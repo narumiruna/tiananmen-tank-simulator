@@ -33,3 +33,5 @@ jobs:
       - run: bash -n .github/scripts/select-pages-preview.sh
       - run: npm ci
       - run: npm run ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser

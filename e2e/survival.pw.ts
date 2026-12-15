@@ -1,0 +1,431 @@
+import { expect, type Page, test } from "@playwright/test"
+import type { Simulation } from "../src/game"
+import type { Run } from "../src/survival/run"
+
+declare global {
+  interface Window {
+    run: Run
+    car: Simulation
+  }
+}
+
+const locales = ["en", "ja", "zh-TW"]
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/")
+  // Capture the real simulation via Vite, without shipping a debug API in the game.
+  await page.evaluate(async (url) => {
+    const module = await import(url)
+    const step = module.Run.prototype.step
+    module.Run.prototype.step = function (...args: Parameters<Run["step"]>) {
+      window.run = this
+      window.car = args[1]
+      return step.apply(this, args)
+    }
+  }, "/src/survival/run.ts")
+})
+
+test.afterEach(async ({ page }) => {
+  expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
+})
+
+async function start(page: Page) {
+  await page.locator("#start").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#wave")).toHaveText("1")
+  await page.waitForFunction(() => window.run?.enemies.length === 3 && !window.run.over, null, {
+    timeout: 15_000,
+  })
+  await expect(page.locator("#compass")).toBeHidden()
+  await expect(page.locator("#boss")).toBeHidden()
+  await expect(page.locator("#reticle")).toBeVisible()
+}
+
+async function levelUp(page: Page) {
+  await page.evaluate(() => {
+    const p = window.run.progress
+    p.earn(80 + (p.level - 1) * 30 - p.xp)
+  })
+  await expect(page.locator("#upgradeTitle")).toBeFocused()
+  await expect(page.locator("#choices button")).toHaveCount(3)
+}
+
+for (const locale of locales) {
+  test(`${locale}: options, score, replay and free mode share one scene`, async ({ page }) => {
+    await page.locator("#language").selectOption(locale)
+    await page.locator("#sound").click()
+    await page.locator("#options").click()
+    await expect(page.locator("#numbersOff")).toBeChecked()
+    await expect(page.locator("#bars")).not.toBeChecked()
+    await expect(page.locator("#rules dd")).toHaveCount(8)
+    await page.locator("#numbersBoss").check()
+    await page.locator("#bars").check()
+    await page.locator("#back").click()
+    await expect(page.locator("#options")).toBeFocused()
+    await start(page)
+    // Put one Walker in the reticle. Only a real hit can award the last 10 XP.
+    await page.evaluate(() => {
+      window.run.progress.earn(70)
+      Object.assign(window.run.enemies[0], { x: 0, z: -15, speed: 0 })
+    })
+    await page.keyboard.down("Enter")
+    await expect(page.locator("#upgradeTitle")).toBeFocused()
+    await page.keyboard.up("Enter")
+    await expect(page.locator("#saveCount")).toHaveText("1")
+    await page.locator("#savePoints").click()
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(page.locator("#points")).toHaveText("1")
+    await expect(page.locator("#kills")).toHaveText("1")
+    await checkReadouts(page, false)
+    await levelUp(page)
+    await expect(page.locator("#available")).toHaveText("2")
+    const frozen = await page.evaluate(() => window.run.time)
+    await page.keyboard.down("1")
+    await page.evaluate(() => document.querySelector<HTMLButtonElement>("#choices button")?.click())
+    await expect(page.locator("#available")).toHaveText("1")
+    await expect(page.locator("#refreshed")).toBeVisible()
+    await expect(page.locator("#upgradeTitle")).toBeFocused()
+    // Wait out the actual redraw guard with the original key still held.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 360)))
+    await page.keyboard.down("1")
+    await expect(page.locator("#available")).toHaveText("1")
+    expect(await page.evaluate(() => window.run.time)).toBe(frozen)
+    await page.keyboard.up("1")
+    await page.keyboard.press("ArrowRight")
+    await expect(page.locator("#choices button:focus")).toHaveCount(1)
+    await page.keyboard.press("Enter")
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(page.locator("#points")).toHaveText("0")
+    await page.evaluate(async (url) => {
+      const { recordBest } = await import(url)
+      recordBest(8)
+    }, "/src/survival/options.ts")
+    await page.keyboard.down("Enter")
+    await page.evaluate(async (url) => {
+      const { enemyAt } = await import(url)
+      const { run, car } = window
+      run.wave = 5
+      run.cleared = 4
+      run.progress.armor = 1
+      run.enemies = [enemyAt(car, car, 5, run.time, Math.random, "brute", "behemoth")]
+    }, "/src/survival/enemies.ts")
+    await expect(page.locator("#resultsTitle")).toBeFocused()
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    await expect(page.locator("#cleared")).toHaveText("4")
+    await expect(page.locator("#reached")).toHaveText("5")
+    await expect(page.locator("#best")).toHaveText("8")
+    await page.keyboard.press("Tab")
+    await expect(page.locator("#retry")).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(page.locator("#resultsMenu")).toBeFocused()
+    await page.locator("#retry").click()
+    await expect(page.locator("#level")).toHaveText("1")
+    await expect(page.locator("#wave")).toHaveText("1")
+    expect(
+      await page.evaluate(() => {
+        const { ranks, points, ammo, supplies } = window.run.progress
+        return [Math.max(...Object.values(ranks)), points, ammo, supplies.length, window.run.kills]
+      }),
+    ).toEqual([0, 0, 10, 0, 0])
+    await page.evaluate(async (url) => {
+      const { enemyAt, leader } = await import(url)
+      const { run, car } = window
+      run.wave = 25
+      run.cleared = 24
+      const { kind, boss } = leader(25, Math.random)
+      const mutant = enemyAt({ x: 0, z: -10 }, car, 25, run.time, Math.random, kind, boss)
+      run.enemies = [mutant]
+      mutant.hp = 1
+      run.progress.ammo = 0
+      run.progress.armor = 1
+      run.step(0, car, () => false, mutant)
+    }, "/src/survival/enemies.ts")
+    await expect(page.locator("#upgradeTitle")).toBeFocused()
+    await page.locator("#savePoints").click()
+    await expect(page.locator("#intermission")).toBeVisible()
+    await expect(page.locator("#boss")).toBeHidden()
+    await expect(page.locator("#armorLow")).toBeVisible()
+    await expect(page.locator("#ammoEmpty")).toBeVisible()
+    await page.evaluate(async (url) => {
+      const { enemyAt } = await import(url)
+      const { run, car } = window
+      run.enemies.push(enemyAt(car, car, 25, run.time, Math.random, "walker"))
+    }, "/src/survival/enemies.ts")
+    await expect(page.locator("#resultsTitle")).toBeFocused()
+    await expect(page.locator("#best")).toHaveText("25")
+    await expect(page.locator("#cleared")).toHaveText("25")
+    await expect(page.locator("#reached")).toHaveText("25")
+    await page.locator("#resultsMenu").click()
+    await expect(page.locator("#start")).toBeFocused()
+    await page.locator("#free").click()
+    await expect(page.locator("#compass")).toBeVisible()
+    await expect(page.locator("#survivalHud")).toBeHidden()
+    await page.keyboard.down("w")
+    await expect(page.locator("#speed")).not.toHaveText("0")
+    await page.keyboard.up("w")
+    await page.keyboard.press("r")
+    await expect(page.locator("#speed")).toHaveText("0")
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#restart")).toBeVisible()
+    await page.locator("#backToMenu").click()
+    await expect(page.locator("#free")).toBeFocused()
+    await page.locator("#options").click()
+    await expect(page.locator("#numbersBoss")).toBeChecked()
+    await expect(page.locator("#bars")).toBeChecked()
+    await page.locator("#back").click()
+    await start(page)
+    await expect(page.locator("#language")).toHaveValue(locale)
+    await expect(page.locator("#sound")).toHaveAttribute("aria-pressed", "false")
+    await levelUp(page)
+    await expect(page.locator("#available")).toHaveText("1")
+  })
+}
+
+test("upgrade restores pointer lock or waits for an explicit unlocked resume", async ({ page }) => {
+  await start(page)
+  const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
+  await page.locator("#stage").click()
+  await expect.poll(locked).toBe("stage")
+  await levelUp(page)
+  await expect.poll(locked).toBeNull()
+  await page.locator("#savePoints").click()
+  await expect.poll(locked).toBe("stage")
+  await levelUp(page)
+  await expect.poll(locked).toBeNull()
+  const deny = () =>
+    page.evaluate(() => {
+      window.run.progress.armor = 50
+      window.run.progress.ammo = 2
+      HTMLCanvasElement.prototype.requestPointerLock = () =>
+        Promise.reject(new DOMException("Denied"))
+    })
+  await deny()
+  await page.keyboard.press("1")
+  await page.locator("#choices button").first().click()
+  await expect(page.locator("#lockDenied")).toBeVisible()
+  await expect(page.locator("#resume")).toBeFocused()
+  const snapshot = () =>
+    page.evaluate(() => {
+      const { time, progress } = window.run
+      return [time, progress.armor, progress.ammo]
+    })
+  const frozen = await snapshot()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("r")
+  expect(await snapshot()).toEqual(frozen)
+  await page.locator("#resume").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect.poll(locked).toBeNull()
+  await expect.poll(snapshot).not.toEqual(frozen)
+  await page.evaluate(() =>
+    Reflect.deleteProperty(HTMLCanvasElement.prototype, "requestPointerLock"),
+  )
+  await page.locator("#stage").click()
+  await expect.poll(locked).toBe("stage")
+  await levelUp(page)
+  await expect.poll(locked).toBeNull()
+  await deny()
+  await page.locator("#savePoints").click()
+  await expect(page.locator("#lockDenied")).toBeVisible()
+  await page.locator("#resume").click()
+  await levelUp(page)
+  await page.locator("#savePoints").click()
+  await expect(page.locator("#pauseDialog")).toBeHidden()
+  await expect(page.locator("#stage")).toBeFocused()
+})
+
+test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
+  await start(page)
+  await page.evaluate(async (url) => {
+    const { enemyAt } = await import(url)
+    const { run, car } = window
+    run.wave = 5
+    run.cleared = 4
+    const survivor = enemyAt({ x: 45, z: car.z }, car, 4, run.time, Math.random, "walker")
+    const boss = enemyAt({ x: 0, z: 60 }, car, 5, run.time, Math.random, "brute", "behemoth")
+    survivor.speed = boss.speed = 0
+    run.enemies = [survivor, boss]
+    run.progress.supplies.push({ kind: "repair", x: -60, z: 12 }, { kind: "ammo", x: 60, z: 12 })
+  }, "/src/survival/enemies.ts")
+  await expect(page.locator("#bossHp")).toBeVisible()
+  const colors = () =>
+    page.locator("#map").evaluate((canvas: HTMLCanvasElement) => {
+      const c = canvas.getContext("2d")
+      if (!c) throw new Error("Missing map context")
+      const rgb = (x: number, z: number) => {
+        const pixel = c.getImageData(210 + 1.17 * x, 210 + 1.17 * (z - 13), 1, 1).data
+        return Array.from(pixel.slice(0, 3))
+      }
+      return [rgb(45, 12), rgb(0, 60), rgb(-60, 12), rgb(55, 12)]
+    })
+  const fixed = [
+    [211, 12, 57],
+    [82, 243, 179],
+    [255, 208, 110],
+  ]
+  await expect.poll(colors).toEqual([[255, 101, 76], ...fixed])
+  await page.evaluate(() => {
+    window.run.enemies[0].x += 0.01
+  })
+  await expect.poll(colors).not.toEqual([[255, 101, 76], ...fixed])
+  expect((await colors()).slice(1)).toEqual(fixed)
+  await page.evaluate(() => {
+    const { run, car } = window
+    const boss = run.boss
+    if (!boss) throw new Error("Missing boss")
+    run.progress.level = 6
+    run.progress.armor = boss.damage
+    Object.assign(boss, { x: car.x, z: car.z, hp: 100 })
+    run.step(0, car, () => false, boss)
+  })
+  await expect(page.locator("#resultsTitle")).toBeFocused()
+  await expect(page.locator("#upgradeDialog")).toBeHidden()
+  await expect(page.locator("#cleared")).toHaveText("5")
+  await expect(page.locator("#finalLevel")).toHaveText("6 → 7")
+  expect(await page.evaluate(() => window.run.progress.xp)).toBe(100)
+  await page.reload()
+  expect(
+    await page.evaluate(() => localStorage.getItem("tiananmen-tank-simulator.survival.best")),
+  ).toBe("5")
+})
+
+async function checkReadouts(page: Page, compact: boolean) {
+  const layout = await page.evaluate(() => {
+    const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect()
+    const resources = rect("resources")
+    const growth = rect("growth")
+    const armor = rect("armor")
+    const ammo = rect("ammo")
+    if (!resources || !growth || !armor || !ammo) throw new Error("Missing status bar")
+    return {
+      inline: armor.top === ammo.top,
+      width: resources.width,
+      height: Math.max(growth.bottom, resources.bottom) - resources.top,
+    }
+  })
+  expect(layout.inline).toBe(compact)
+  expect(layout.width).toBeLessThanOrEqual(compact ? 250 : 310)
+  expect(layout.height).toBeLessThanOrEqual(compact ? 38 : 72)
+  for (const id of ["armorBar", "ammoBar", "experience", "points", "level"]) {
+    await expect(page.locator(`#${id}`)).toBeVisible()
+  }
+}
+
+async function checkHud(page: Page) {
+  const issues = await page.evaluate(() => {
+    const selectors = [
+      "#runStatus",
+      "#growth",
+      "#boss",
+      "#warning",
+      "#resources",
+      "#locator",
+      ".instruments",
+      "nav",
+      "#reticle",
+      "#fire",
+      ".touch div:first-child",
+      ".touch div:last-child",
+    ]
+    const issues: string[] = []
+    const boxes = selectors.map((selector) => {
+      const element = document.querySelector(selector)
+      if (!element) throw new Error(`Missing HUD element: ${selector}`)
+      return element.getBoundingClientRect()
+    })
+    for (const [index, box] of boxes.entries()) {
+      if (
+        !box.width ||
+        !box.height ||
+        box.x < 0 ||
+        box.y < 0 ||
+        box.right > innerWidth ||
+        box.bottom > innerHeight
+      ) {
+        issues.push(`Out of bounds: ${selectors[index]}`)
+      }
+      for (let i = 0; i < index; i++) {
+        const other = boxes[i]
+        if (
+          box.x < other.right &&
+          box.right > other.x &&
+          box.y < other.bottom &&
+          box.bottom > other.y
+        ) {
+          issues.push(`${selectors[index]} overlaps ${selectors[i]}`)
+        }
+      }
+    }
+    return issues
+  })
+  expect(issues).toEqual([])
+}
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("all locales: boss, warnings, pause, gestures and upgrades in both orientations", async ({
+    page,
+  }) => {
+    test.slow()
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const swipe = async (fingers: number) => {
+      const points = Array.from({ length: fingers }, (_, i) => ({ x: 162 + i * 50, y: 170 }))
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points })
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: points.map(({ x, y }) => ({ x: x + 40, y })),
+      })
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    }
+    // Keep the dash warning and empty-ammo state fixed while rotating the viewport.
+    await page.evaluate(async (url) => {
+      const { enemyAt } = await import(url)
+      const { run, car } = window
+      run.wave = 5
+      run.kills = 42
+      run.progress.armor = 10
+      run.progress.ammo = 0
+      const boss = enemyAt({ x: 0, z: -8 }, car, 5, run.time, Math.random, "brute", "behemoth")
+      boss.abilityAt = run.time
+      run.enemies = [boss]
+      const step = run.step.bind(run)
+      run.step = (_, car, visible) => step(0, car, visible)
+    }, "/src/survival/enemies.ts")
+    for (const [i, locale] of locales.entries()) {
+      await page.locator("#language").selectOption(locale)
+      for (const landscape of [false, true]) {
+        const width = [390, 320, 375][i]
+        const height = [844, 568, 667][i]
+        await page.setViewportSize(landscape ? { width: height, height: width } : { width, height })
+        await expect(page.locator("#bossName")).toHaveText(
+          ["The Behemoth", "ベヒーモス", "巨獸"][i],
+        )
+        await expect(page.locator("#armorLow")).toBeVisible()
+        await expect(page.locator("#ammoEmpty")).toBeVisible()
+        await expect(page.locator("#kills")).toBeHidden()
+        await expect(page.locator("#time")).toBeHidden()
+        await checkHud(page)
+        await checkReadouts(page, true)
+        await swipe(1)
+        await expect(page.locator("#stage")).toHaveAttribute("data-aiming", "")
+        await swipe(2)
+        await expect(page.locator("#stage")).not.toHaveAttribute("data-aiming")
+        await page.locator("#pause").tap()
+        await expect(page.locator("#pauseTitle")).toBeFocused()
+        await expect(page.locator("#pauseKills")).toHaveText("42")
+        await expect(page.locator("#pauseTime")).toHaveText(/\d+:\d{2}/)
+        await page.locator("#resume").tap()
+        await levelUp(page)
+        await expect(page.locator("#choices")).toHaveCSS(
+          "flex-direction",
+          landscape ? "row" : "column",
+        )
+        await page.locator("#choices button").first().tap()
+        await expect(page.locator("#upgradeDialog")).toBeHidden()
+      }
+    }
+  })
+})

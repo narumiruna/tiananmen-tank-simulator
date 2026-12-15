@@ -10,6 +10,7 @@ import {
   monumentZ,
   type Simulation,
 } from "./game"
+import type { Run } from "./survival/run"
 import { bridgeLength, bridgeNorth, bridges } from "./terrain"
 
 const gold = "#ffd06e"
@@ -112,6 +113,48 @@ function drawCompass(c: CanvasRenderingContext2D, angle: number, labels: string[
   c.fill()
 }
 
+function markers(c: CanvasRenderingContext2D, car: Simulation, run: Run) {
+  c.save()
+  c.translate(0, -13 * 1.17)
+  for (const enemy of run.enemies) {
+    if (enemy.boss || (enemy.x - car.x) ** 2 + (enemy.z - car.z) ** 2 > 45 ** 2) continue
+    circle(c, enemy.x * 1.17, enemy.z * 1.17, 6, "#45111b")
+    circle(c, enemy.x * 1.17, enemy.z * 1.17, 4, "#ff654c")
+  }
+  c.strokeStyle = "#182023"
+  for (const box of run.progress.supplies) {
+    const x = box.x * 1.17
+    const y = box.z * 1.17
+    c.lineWidth = 4
+    if (box.kind === "ammo") {
+      c.fillStyle = gold
+      c.fillRect(x - 10, y - 9, 20, 18)
+      c.strokeRect(x - 10, y - 9, 20, 18)
+      c.fillStyle = "#182023"
+      c.fillRect(x - 2, y - 6, 4, 12)
+    } else {
+      c.strokeRect(x - 5, y - 12, 10, 24)
+      c.strokeRect(x - 12, y - 5, 24, 10)
+      c.fillStyle = "#52f3b3"
+      c.fillRect(x - 5, y - 12, 10, 24)
+      c.fillRect(x - 12, y - 5, 24, 10)
+    }
+  }
+  const boss = run.boss
+  if (boss) {
+    c.translate(boss.x * 1.17, boss.z * 1.17)
+    c.rotate(Math.PI / 4)
+    c.fillStyle = "#d30c39"
+    c.fillRect(-10, -10, 20, 20)
+    c.lineWidth = 4
+    c.strokeRect(-11, -11, 22, 22)
+    c.strokeStyle = "white"
+    c.lineWidth = 2
+    c.strokeRect(-9, -9, 18, 18)
+  }
+  c.restore()
+}
+
 export function instruments() {
   let base: HTMLCanvasElement
   let lastLabels: string[]
@@ -121,19 +164,20 @@ export function instruments() {
   const speed = get("#speed")
   const bar = get<HTMLElement>("#meter")
   let lastAngle = Number.NaN
-  return (car: Simulation, angle: number, labels: string[]) => {
+  return (car: Simulation, angle: number, labels: string[], run?: Run) => {
     const kmh = Math.round(Math.abs(car.speed) * 3.6)
     if (speed.textContent !== String(kmh)) {
       speed.textContent = String(kmh)
       gear.textContent = !kmh ? "N" : car.speed > 0 ? "D" : "R"
-      bar.style.width = `${Math.max(1, Math.round((kmh / (maxSpeed * 3.6)) * 20)) * 5}%`
+      const ticks = Math.round((kmh / (maxSpeed * 3.6)) * 20)
+      bar.style.width = `${Math.min(20, Math.max(1, ticks)) * 5}%`
     }
     if (lastLabels !== labels) {
       base = mapBase(labels[0])
       lastLabels = labels
       lastAngle = Number.NaN
     }
-    if (lastAngle !== angle) {
+    if (!run && lastAngle !== angle) {
       drawCompass(compass, angle, labels)
       lastAngle = angle
     }
@@ -144,6 +188,7 @@ export function instruments() {
     c.beginPath()
     c.arc(0, 0, 181, 0, 2 * Math.PI)
     c.clip()
+    c.save()
     c.translate(car.x * 1.17, (car.z - 13) * 1.17)
     c.rotate(angle)
     const glow = c.createLinearGradient(0, 0, 0, -100)
@@ -155,7 +200,11 @@ export function instruments() {
     c.lineTo(-81, -100)
     c.lineTo(81, -100)
     c.fill()
-    c.rotate(car.heading - angle)
+    c.restore()
+    if (run) markers(c, car, run)
+    c.translate(car.x * 1.17, (car.z - 13) * 1.17)
+    c.rotate(car.heading)
+    if (run) c.scale(0.62, 0.62)
     c.fillStyle = gold
     c.strokeStyle = "#292921"
     c.lineWidth = 4

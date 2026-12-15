@@ -9,7 +9,7 @@ type Message = keyof typeof en.messages
 type Notice = "contextLost" | "pointerLockError"
 const locales = Object.keys(catalogs) as Locale[]
 const storageKey = "tiananmen-tank-simulator.language"
-let messages = en.messages
+export let messages = en.messages
 export let compassLabels = en.compass
 
 export function resolveLocale(saved: string | null, languages: readonly string[]): Locale {
