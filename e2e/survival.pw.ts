@@ -606,6 +606,26 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("switching fingers on Forward keeps the button and drive active", async ({ page }) => {
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const button = page.locator('[data-code="KeyW"]')
+    const box = await button.boundingBox()
+    if (!box) throw new Error("Missing forward button")
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const first = { x: x - 10, y, id: 1 }
+    const second = { x: x + 10, y, id: 2 }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [first] })
+    expect(await button.evaluate((b) => b.classList.contains("active"))).toBe(true)
+    const speed = await page.evaluate(() => window.car.speed)
+    await page.waitForFunction((before) => window.car.speed > before, speed)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(button).not.toHaveClass(/active/)
+    await expect(page.locator("#speed")).toHaveText("0")
+  })
+
   test("lifting one finger after orbit does not start a new one-finger gesture", async ({
     page,
   }) => {

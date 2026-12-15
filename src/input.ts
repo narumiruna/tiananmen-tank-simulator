@@ -32,6 +32,8 @@ export function controls(
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
   const keys = new Set<string>()
+  const drivePointers = new Map<string, Set<number>>()
+  const held = (code: string) => keys.has(code) || !!drivePointers.get(code)?.size
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-code]")
   const initialView = {
     orbit: -startHeading,
@@ -112,19 +114,23 @@ export function controls(
       if (!view.aiming || paused()) document.exitPointerLock()
     } else {
       setAim(false)
-      keys.clear()
+      clearDrive()
     }
   })
+  function clearDrive() {
+    keys.clear()
+    for (const pointers of drivePointers.values()) pointers.clear()
+    for (const b of buttons) b.classList.remove("active")
+  }
   function clear() {
     if (locked()) document.exitPointerLock()
     setAim(false)
     window.clearTimeout(noticeTimer)
     hideFallback()
     pendingShot = false
-    keys.clear()
+    clearDrive()
     touches.clear()
     orbitPointer = previousX = undefined
-    for (const b of buttons) b.classList.remove("active")
   }
   function suspend() {
     restoreLock = locked()
@@ -258,16 +264,17 @@ export function controls(
     }
   })
   for (const button of buttons) {
-    const code = button.dataset.code as string
+    const pointers = new Set<number>()
+    drivePointers.set(button.dataset.code as string, pointers)
     button.onpointerdown = (e) => {
       if (paused()) return
       button.setPointerCapture(e.pointerId)
+      pointers.add(e.pointerId)
       button.classList.add("active")
-      keys.add(code)
     }
-    button.onlostpointercapture = () => {
-      button.classList.remove("active")
-      keys.delete(code)
+    button.onlostpointercapture = (e) => {
+      pointers.delete(e.pointerId)
+      if (!pointers.size) button.classList.remove("active")
     }
   }
   function orbit(dx: number, dy: number) {
@@ -341,8 +348,8 @@ export function controls(
     drive(dt: number) {
       aimKeys(dt)
       return {
-        forward: Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
-        turn: Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
+        forward: Number(held("KeyW")) - Number(held("KeyS")),
+        turn: Number(held("KeyD")) - Number(held("KeyA")),
         brake: keys.has("Space"),
       }
     },
