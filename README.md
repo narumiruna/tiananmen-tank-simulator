@@ -1,5 +1,7 @@
 # 天安門廣場坦克模擬器
 
+**正體中文** · [English](README.en.md) · [日本語](README.jp.md)
+
 [tiananmen-tank-simulator](https://github.com/narumiruna/tiananmen-tank-simulator) 是以 Three.js 製作的第三人稱駕駛遊戲。駕駛原創履帶車 Kestrel 27 挑戰無限生存，或在自由模式探索廣場、用單側履帶壓過木箱和交通錐。場景參考實景照片與廣場平面圖，但壓縮了地標間距。這不是史實車型或歷史事件的重現。
 
 ## 本機遊玩
@@ -65,59 +67,60 @@ npm run dev
 - 自由模式的[路人](src/pedestrians.ts)沿橋口兩側的河岸與花壇外側的廣場步道行走，避開上橋通道。暫停時路人會停下，重置後回到出發位置。系統啟用「減少動態效果」時，路人保持靜止。
 - [無限生存需求與驗收方式](docs/prd/survival-mode.md) · [自由模式需求與驗收方式](docs/prd/tank-simulator.md) · [場景參考圖與特效參考影片](docs/visual-references.md)
 
-## Development
+## 開發
 
-Install [prek](https://prek.j178.dev/installation/) and run `prek install` to enable the Git hooks.
+安裝 [prek](https://prek.j178.dev/installation/) 後，執行 `prek install` 啟用 Git hooks。若這個工作目錄先前使用 Husky，請先執行 `git config --local --unset core.hooksPath`，再執行 `prek install`。
 
-For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
+在專案根目錄執行 `cd lean && lake build`，檢查[煞車與行駛方向切換的證明](lean/Verifier/SquareMotion83fde9c.lean)及命中效果模型。這項檢查使用 Lean 4.35.0，不包含在 `npm run ci` 中。這些手寫模型不會執行 TypeScript、Three.js 或 Web Audio。
 
-Run `cd lean && lake build` from the repository root to check the [braking and direction-change proofs](lean/Verifier/SquareMotion83fde9c.lean) and the impact feedback models. The [original model](lean/Verifier/ImpactFeedback922e2f2.lean) preserves three counterexamples from `922e2f2` and checks effect reuse. The [regression model](lean/Verifier/ImpactFeedback.lean) checks the two 650 ms input sequences, delayed contact, reset, and measured high-view traces. These handwritten models do not run TypeScript, Three.js, or Web Audio. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
+- [原始模型](lean/Verifier/ImpactFeedback922e2f2.lean)保留了 `922e2f2` 的三個反例，並檢查特效重複使用的情況。
+- [回歸測試模型](lean/Verifier/ImpactFeedback.lean)檢查兩組長度為 650 毫秒的輸入序列、延遲命中、重置，以及俯視視角的實測紀錄。
 
-The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys aligned with `en.json`, the fallback catalog. To add a language, register its catalog in [src/i18n.ts](src/i18n.ts) and update [the catalog tests](tests/i18n.test.ts).
+介面文字來自 Vite 打包的 [JSON 語言檔](src/locales/)。各語言的訊息鍵名須與 `en.json` 一致。若缺少翻譯，介面會顯示對應的英文文字。新增語言時，請在 [src/i18n.ts](src/i18n.ts) 註冊語言檔，並更新[語言檔測試](tests/i18n.test.ts)。
 
-## Automation
+## 自動化檢查
 
 ```sh
 npm run ci
 ```
 
-The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh). Chromium E2E tests run locally, not in CI:
+這個指令依序執行 Biome、Vitest、TypeScript 型別檢查與 Vite 正式版建置。GitHub Actions 另會檢查 [Pages 預覽腳本](.github/scripts/select-pages-preview.sh)的語法。Chromium 端對端測試只在本機執行，不包含在 CI 中：
 
 ```sh
 npx playwright install --with-deps --only-shell chromium
 npm run test:browser
 ```
 
-Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover the three languages, pointer lock, touch input, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
+Playwright 會在 `127.0.0.1:5174` 啟動 Vite。Chromium 將繪製解析度的寬、高各減半，以縮短軟體繪製時間，不改變 CSS 版面或觸控座標。[瀏覽器測試](e2e/survival.pw.ts)在實際遊戲中預先設定敵人的出現條件，涵蓋三種語言、游標鎖定、觸控操作、直向與橫向畫面、升級、結算、再次挑戰及切換至自由模式。模擬觸控無法測量實體手機的幀率或輸入延遲。
 
-[GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
+[GitHub Pages](.github/workflows/deploy.yml) 在網站根目錄提供 `main` 版本，並在 `pr-<number>/` 提供一個 pull request（PR）的預覽。只有來源為本儲存庫、目標為 `main` 且仍開啟的 PR 才符合資格。PR 的最新 commit 必須通過最近一次 CI 檢查。推送至 `main` 或手動部署時，Pages 會選擇最近更新且符合資格的 PR。
 
-[`prek.toml`](prek.toml) uses the official [Biome hooks](https://github.com/biomejs/pre-commit) to format, organize imports, lint, and apply safe fixes to staged files before each commit. It also uses the official [zizmor hook](https://github.com/zizmorcore/zizmor-pre-commit) with `--pedantic` to audit supported staged YAML files. If a hook changes files, review and stage the changes before retrying the commit.
+[`prek.toml`](prek.toml) 使用官方 [Biome hooks](https://github.com/biomejs/pre-commit)，在每次 commit 前為暫存區中的檔案排版、整理匯入、執行 lint 並套用安全修正。官方 [zizmor hook](https://github.com/zizmorcore/zizmor-pre-commit) 會以 `--pedantic` 檢查暫存區中支援的 YAML 檔案。若 hook 修改了檔案，請檢查變更，將檔案重新加入暫存區後再提交。
 
-Run all hooks manually:
+手動對所有檔案執行全部 hooks：
 
 ```sh
 prek run --all-files
 ```
 
-Keep the Biome hook revision aligned with `@biomejs/biome` in `package.json` and the schema version in `biome.json`. When updating Biome, migrate its configuration with `npm exec -- biome migrate --write`.
+請讓 Biome hook 的版本與 `package.json` 中的 `@biomejs/biome` 及 `biome.json` 的 schema 版本保持一致。更新 Biome 時，執行 `npm exec -- biome migrate --write` 遷移設定。
 
-GitHub Actions use commit-pinned actions and job-scoped permissions. CI cancels superseded runs. Dependabot waits at least seven days before proposing new dependency versions; security updates are not delayed.
+GitHub Actions 工作流程將每個 action 固定在指定的 commit，並為各 job 分別設定權限。同一分支或 PR 啟動新的 CI 檢查時，先前仍在執行的檢查會自動取消。Dependabot 至少等待七天才會提出相依套件的版本更新，安全性更新不受此限制。
 
-Audit the GitHub Actions and Dependabot configuration:
+檢查 GitHub Actions 和 Dependabot 設定：
 
 ```sh
 prek run zizmor --all-files
 ```
 
-## Release workflow
+## 發布流程
 
-This game is a private npm package. Do not publish it to npm. Add a changeset for each releasable change. For example:
+本遊戲是私有 npm 套件，請勿發布至 npm。每項需要發布的變更都要新增一份 changeset，例如：
 
 ```sh
-npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change for players."
+npm run changeset -- --patch tiananmen-tank-simulator -m "說明這項變更對玩家的影響。"
 ```
 
-Biome skips formatting files in `.changeset/` to preserve the YAML front matter in release notes.
+為保留版本說明開頭的 YAML 中繼資料，Biome 不會格式化 `.changeset/` 中的檔案。
 
-Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests. It uses `PAT_TOKEN` if set. Otherwise, it uses the built-in `GITHUB_TOKEN`. For the built-in token, enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings.
+新增功能時，請使用 `minor` 版本更新。[發布工作流程](.github/workflows/release.yml)會管理版本更新 PR。若已設定 `PAT_TOKEN`，工作流程會使用該權杖，否則使用內建的 `GITHUB_TOKEN`。使用內建權杖時，請在儲存庫的 Actions 設定中啟用 **Allow GitHub Actions to create and approve pull requests**。
