@@ -7,3 +7,4 @@ import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit
 import Verifier.SquareMotion83fde9c
+import Verifier.TouchOrbit
