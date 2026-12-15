@@ -153,6 +153,8 @@ export function controls(
     if (paused()) return
     clear()
     sound.stop()
+    // Native dialog dismissal restores focus here, not to the Pause button.
+    canvas.focus()
     pause.showModal()
   }
   function switchView() {

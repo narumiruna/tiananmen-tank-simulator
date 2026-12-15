@@ -55,6 +55,8 @@ Press `Esc` or `Tab` to leave aim mode without resetting the scene. If the brows
 | Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |
 | Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**             |
 
+Press `Esc` to dismiss the regular pause menu or choose **Reset scene** in Free Mode. Focus returns to the game, so you can brake immediately with the space bar.
+
 North is always up on the minimap. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. If the browser supports fullscreen, a fullscreen button appears when you enter either mode.
 
 ## Models and scene
