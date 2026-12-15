@@ -81,7 +81,7 @@ The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys ali
 npm run ci
 ```
 
-The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh) and runs the Chromium browser tests. To run those tests locally:
+The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh). Chromium E2E tests run locally, not in CI:
 
 ```sh
 npx playwright install --with-deps --only-shell chromium
