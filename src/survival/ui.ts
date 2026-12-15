@@ -16,6 +16,11 @@ const icons: Record<Stat, string> = {
   crush: "M3 21h18M4 4l8 6 8-6M4 11l8 6 8-6",
 }
 
+export function armorReadout(current: number, max: number) {
+  // Keep a fraction of a point visible, but reserve a full bar for a full repair.
+  return current < max ? Math.min(Math.ceil(current), max - 1) : max
+}
+
 function clock(seconds: number) {
   const minutes = Math.floor(seconds / 60)
   return `${String(minutes).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
@@ -81,7 +86,7 @@ function createHud(run: Run) {
     warning(run.warning ? m[run.warning] : "")
     const maxArmor = progress.stat("armor")
     const capacity = progress.stat("capacity")
-    const current = Math.ceil(progress.armor)
+    const current = armorReadout(progress.armor, maxArmor)
     armor(`${current}/${maxArmor}`)
     ammo(`${progress.ammo}/${capacity}`)
     armorBar(current, maxArmor)
