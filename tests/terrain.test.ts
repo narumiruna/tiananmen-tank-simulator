@@ -120,6 +120,71 @@ test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (fo
   expect(car.speed).toBe(0)
 })
 
+function lampGap(car: Simulation) {
+  const base = new T.Vector3(46 - car.x, 0, 47 - car.z)
+  base.applyAxisAngle(new T.Vector3(0, 1, 0), car.heading)
+  const body = new T.Box3(new T.Vector3(-1.75, 0, -3.05), new T.Vector3(1.75, 0, 3.05))
+  return body.distanceToPoint(base) - 0.52
+}
+
+const rates = [10, 30, 60, 144]
+
+test.each(rates)("lamp bases leave parallel lanes open at %i FPS", (fps) => {
+  for (const side of [-1, 1]) {
+    const car = start(side * 48.4, 57)
+    for (let i = 0; i < 3 * fps; i++) drive(car, 1 / fps)
+    expect(car.z).toBeLessThan(40)
+    expect(car.speed).toBe(maxSpeed)
+  }
+})
+
+test.each(rates)("a lamp stops a pivot at the body corner at %i FPS", (fps) => {
+  for (const turn of [-1, 1]) {
+    const car = start(49.8, 47)
+    for (let i = 0; i < 2 * fps; i++) drive(car, 1 / fps, 0, turn)
+    expect(car.heading * turn).toBeGreaterThan(0)
+    expect(car.turnRate).toBe(0)
+    expect(lampGap(car)).toBeGreaterThanOrEqual(0)
+    expect(lampGap(car)).toBeLessThan(0.000006)
+    const stopped = car.heading
+    drive(car, 0.5, 0, turn)
+    expect(car.heading).toBe(stopped)
+    drive(car, 0.2, 0, -turn)
+    expect(lampGap(car)).toBeGreaterThan(0.01)
+  }
+})
+
+test.each(rates)("straight and oblique approaches stop at the round lamp base at %i FPS", (fps) => {
+  for (const forward of [-1, 1]) {
+    for (const offset of [2.01, 0]) {
+      const heading = offset ? (forward * Math.PI) / 4 : 0
+      const c = Math.cos(heading)
+      const s = Math.sin(heading)
+      const car = start(
+        46 + forward * (offset * c - 10 * s),
+        47 + forward * (offset * s + 10 * c),
+        heading,
+      )
+      for (let i = 0; i < 3 * fps; i++) drive(car, 1 / fps, forward)
+      expect(car.speed).toBe(0)
+      expect(lampGap(car)).toBeGreaterThanOrEqual(0)
+      expect(lampGap(car)).toBeLessThan(0.000002)
+      const stopped = [car.x, car.z]
+      drive(car, 0.5, forward)
+      expect([car.x, car.z]).toEqual(stopped)
+      drive(car, 0.5, -forward)
+      expect(lampGap(car)).toBeGreaterThan(0.1)
+      car.reset()
+      expect(car).toEqual(new Simulation())
+    }
+  }
+})
+
+test("a diagonal near miss clears the round lamp base, not its bounding square", () => {
+  expect(clear(48.15, 50.45, 0)).toBe(true)
+  expect(clear(48.1, 50.4, 0)).toBe(false)
+})
+
 for (const [z, half] of [
   [flagZ, 4.5],
   [monumentZ, 10],
