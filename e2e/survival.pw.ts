@@ -66,6 +66,29 @@ test("sound stays muted after reload until the player enables it again", async (
   await expect(sound).toHaveAttribute("aria-pressed", "true")
 })
 
+for (const mode of ["options", "free", "start"]) {
+  test(`${mode}: holding Enter on Back stays on the main menu`, async ({ page }) => {
+    const opener = page.locator(`#${mode}`)
+    const destination = page.locator(mode === "options" ? "#numbersOff" : "#stage")
+    await opener.press("Enter")
+    await expect(destination).toBeFocused()
+    if (mode !== "options") await page.keyboard.press("Escape")
+    await page.locator(mode === "options" ? "#back" : "#backToMenu").focus()
+    await page.keyboard.down("Enter")
+    await expect(opener).toBeFocused()
+    // Observe the native click even if a mode has not finished loading yet.
+    await opener.evaluate((button) => {
+      button.addEventListener("click", () => button.setAttribute("data-clicked", ""))
+    })
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    expect(await opener.getAttribute("data-clicked")).toBeNull()
+    await expect(opener).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(destination).toBeFocused()
+  })
+}
+
 for (const locale of locales) {
   test(`${locale}: options, score, replay and free mode share one scene`, async ({ page }) => {
     await page.locator("#language").selectOption(locale)
