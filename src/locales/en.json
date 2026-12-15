@@ -46,7 +46,7 @@
     "resume": "Resume",
     "loading": "Loading the square…",
     "loadError": "Could not load the square. Check that your browser supports WebGL 2, then try again.",
-    "contextLost": "Rendering interrupted. Waiting for the graphics device to recover…",
+    "contextLost": "Game paused until the graphics device recovers…",
     "pointerLockError": "Could not lock the pointer. Drag with the left mouse button or use the arrow keys to aim. Press Enter to fire.",
     "gameOptions": "Game Options",
     "damageNumbers": "Damage numbers",

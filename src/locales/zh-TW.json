@@ -46,7 +46,7 @@
     "resume": "繼續駕駛",
     "loading": "正在載入廣場…",
     "loadError": "無法載入廣場。請確認瀏覽器支援 WebGL 2，再試一次。",
-    "contextLost": "畫面中斷，正在等待顯示裝置恢復…",
+    "contextLost": "畫面中斷，遊戲已暫停。正在等待顯示裝置恢復…",
     "pointerLockError": "無法鎖定游標。可按住左鍵拖曳或用方向鍵瞄準，按 Enter 開砲。",
     "gameOptions": "遊戲選項",
     "damageNumbers": "傷害數字",
