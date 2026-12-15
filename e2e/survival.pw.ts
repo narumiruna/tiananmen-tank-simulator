@@ -202,6 +202,30 @@ for (const [mode, action] of [
   })
 }
 
+for (const mode of ["free", "start"]) {
+  test(`${mode}: Tab exits aim before navigating to the toolbar`, async ({ page }) => {
+    await page.locator(`#${mode}`).click()
+    const stage = page.locator("#stage")
+    await expect(stage).toBeFocused()
+    if (mode === "free") {
+      await page.keyboard.press("ArrowRight")
+    } else {
+      await stage.click()
+      await expect(stage).toHaveAttribute("data-locked", "")
+    }
+    await expect(stage).toHaveAttribute("data-aiming", "")
+    await page.keyboard.press("Tab")
+    await expect(stage).not.toHaveAttribute("data-aiming")
+    await expect(stage).not.toHaveAttribute("data-locked")
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("stage")
+    await page.keyboard.down("w")
+    await expect(page.locator("#speed")).not.toHaveText("0")
+    await page.keyboard.up("w")
+    await page.keyboard.press("Tab")
+    await expect(page.locator("#language")).toBeFocused()
+  })
+}
+
 test("free mode shows the left-click hint only while the pointer is locked", async ({ page }) => {
   await page.locator("#free").click()
   const stage = page.locator("#stage")
