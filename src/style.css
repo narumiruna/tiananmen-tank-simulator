@@ -165,6 +165,8 @@ svg:not(.gate) {
 #game:not([data-survival]) #stage:not([data-aiming]) ~ #reticle,
 #stage:not([data-aiming]) ~ #keys .aim,
 #stage[data-aiming] ~ #keys .free,
+#stage:not([data-locked]) ~ #keys .mouse,
+#stage[data-locked] ~ #keys .keyboard,
 #reticle:not([data-burst="hit"]) .hit {
   display: none;
 }

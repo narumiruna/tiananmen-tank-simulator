@@ -102,6 +102,7 @@ export function controls(
   }
   document.addEventListener("pointerlockerror", lockFailed)
   document.addEventListener("pointerlockchange", () => {
+    canvas.toggleAttribute("data-locked", locked())
     hideFallback()
     if (locked()) {
       if (restoring) restoring = suspended = false
@@ -256,9 +257,12 @@ export function controls(
   canvas.onpointerdown = (e) => {
     if (paused()) return
     if (e.pointerType === "mouse") {
-      if (e.button === 0 && !locked()) void enter()
-      if (e.button !== 2) return
-      if (view.aiming) return fire()
+      if (e.button === 0) {
+        if (locked()) fire()
+        else void enter()
+        return
+      }
+      if (e.button !== 2 || view.aiming) return
       orbitPointer = e.pointerId
     } else {
       if (locked()) return

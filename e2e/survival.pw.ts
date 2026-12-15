@@ -182,6 +182,34 @@ for (const locale of locales) {
   })
 }
 
+test("free mode shows the left-click hint only while the pointer is locked", async ({ page }) => {
+  await page.locator("#free").click()
+  const stage = page.locator("#stage")
+  await expect(stage).toBeFocused()
+  const mouse = page.locator('[data-i18n="fireMouse"]')
+  const keyboard = page.locator("#keys .keyboard")
+  await page.keyboard.press("ArrowRight")
+  await expect(keyboard).toBeVisible()
+  await expect(mouse).toBeHidden()
+  await stage.click()
+  await expect(mouse).toBeVisible()
+  await expect(keyboard).toBeHidden()
+})
+
+test("only a left click after pointer lock fires", async ({ page }) => {
+  await start(page)
+  const stage = page.locator("#stage")
+  const ammo = page.locator("#ammo")
+  await stage.click()
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id)).toBe("stage")
+  await stage.click({ button: "right" })
+  // Let the game consume both inputs before checking that neither spent ammo.
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(await ammo.textContent()).toBe("10/10")
+  await stage.click()
+  await expect(ammo).toHaveText("9/10")
+})
+
 test("upgrade restores pointer lock or waits for an explicit unlocked resume", async ({ page }) => {
   await start(page)
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
