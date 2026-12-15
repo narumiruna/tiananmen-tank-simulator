@@ -28,6 +28,25 @@ function controls() {
   return { bars, numbers }
 }
 
+test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
+  const { Progress } = await import("../src/survival/progress")
+  const { armorReadout } = await import("../src/survival/ui")
+  const progress = new Progress(() => 0)
+  for (let rank = 0; rank <= 5; rank++) {
+    progress.ranks.armor = rank
+    const max = progress.stat("armor")
+    expect(armorReadout(0, max)).toBe(0)
+    expect(armorReadout(0.01, max)).toBe(1)
+    expect(armorReadout(max / 4, max)).toBe(max / 4)
+    expect(armorReadout(max / 4 + 0.01, max)).toBe(max / 4 + 1)
+    expect(armorReadout(max - 0.5, max)).toBe(max - 1)
+    expect(armorReadout(max - 1e-8, max)).toBe(max - 1)
+    progress.armor = max - 0.5
+    for (let i = 0; i < 30; i++) progress.update(1 / 60, { x: 0, z: 0 }, () => undefined)
+    expect(armorReadout(progress.armor, max)).toBe(max)
+  }
+})
+
 test("display preferences are independent and the best clear count never decreases", async () => {
   const data = storage()
   const { bars, numbers } = controls()

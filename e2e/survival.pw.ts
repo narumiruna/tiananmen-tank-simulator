@@ -307,6 +307,29 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await expect(page.locator("#stage")).toBeFocused()
 })
 
+test("armor reads full only when a repair kit would be left in place", async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    const { run } = window
+    const step = run.step.bind(run)
+    run.step = (_, car, visible) => step(0, car, visible)
+    run.progress.armor = 99.5
+  })
+  const bar = page.locator("#armorBar")
+  await expect(page.locator("#armor")).toHaveText("99/100")
+  await expect(bar).toHaveAttribute("value", "99")
+  await page.evaluate(() => {
+    const { run, car } = window
+    run.progress.supplies.push(
+      { kind: "repair", x: car.x - 2, z: car.z },
+      { kind: "repair", x: car.x + 2, z: car.z },
+    )
+  })
+  await expect(page.locator("#armor")).toHaveText("100/100")
+  await expect(bar).toHaveAttribute("value", "100")
+  expect(await page.evaluate(() => window.run.progress.supplies.length)).toBe(1)
+})
+
 test("results include a best saved in another tab even without a wave clear", async ({ page }) => {
   await start(page)
   const other = await page.context().newPage()
