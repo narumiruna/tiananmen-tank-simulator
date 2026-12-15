@@ -283,6 +283,23 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await expect(page.locator("#stage")).toBeFocused()
 })
 
+test("results include a best saved in another tab even without a wave clear", async ({ page }) => {
+  await start(page)
+  const other = await page.context().newPage()
+  await other.goto("/")
+  await other.evaluate(async (url) => {
+    const { recordBest } = await import(url)
+    recordBest(8)
+  }, "/src/survival/options.ts")
+  await other.close()
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await expect(page.locator("#resultsTitle")).toBeFocused()
+  await expect(page.locator("#cleared")).toHaveText("0")
+  expect(await page.locator("#best").textContent()).toBe("8")
+})
+
 test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
   await start(page)
   await page.evaluate(async (url) => {

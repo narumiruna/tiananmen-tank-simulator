@@ -27,15 +27,20 @@ function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   }
 }
 
+function readBest() {
+  const best = Number(read("best"))
+  return Number.isSafeInteger(best) && best > 0 ? best : 0
+}
+
 const numbers = read("numbers")
-const best = Number(read("best"))
 export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
-  best: Number.isSafeInteger(best) && best > 0 ? best : 0,
+  best: readBest(),
 }
 
 export function recordBest(cleared: number) {
+  preferences.best = Math.max(preferences.best, readBest())
   if (cleared > preferences.best) set("best", cleared)
 }
 
