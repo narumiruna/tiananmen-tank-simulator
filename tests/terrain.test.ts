@@ -97,15 +97,34 @@ test("the wide center bridge still has room for a full pivot", () => {
 test.each([-1, 1])("side %i: only the nearby garden panels fall, not the flower bed", (side) => {
   const car = start(side * 21, -10, (side * Math.PI) / 2)
   drive(car, 3)
-  expect(Math.abs(car.x)).toBeCloseTo(31.1, 5)
+  expect(Math.abs(car.x) + 3.05).toBeCloseTo(34.05, 5)
   expect(car.speed).toBe(0)
   const broken = [...car.brokenRails.keys()]
   expect(broken).toHaveLength(2)
   expect(broken.every((r) => r.kind === "garden" && Math.sign(r.x) === side)).toBe(true)
+  const { heading, left, right } = car
+  drive(car, 0.6, 0, side)
+  expect([car.heading, car.left, car.right]).toEqual([heading, left, right])
+  expect(car.turnRate).toBe(0)
   drive(car, 3, -1)
+  expect(Math.abs(car.x)).toBeLessThan(30)
   expect([...car.brokenRails.keys()]).toEqual(broken)
   car.reset()
   expect(car.brokenRails.size).toBe(0)
+})
+
+test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (forward) => {
+  const car = start(38, -10 + forward * 36)
+  drive(car, 3, forward)
+  expect((car.z + 10) * forward - 3.05).toBeCloseTo(27.4, 5)
+  expect(car.speed).toBe(0)
+})
+
+test("an angled body can pass a garden corner when only its bounding box overlaps", () => {
+  const car = start(30, -38, Math.PI / 4)
+  drive(car, 1.3)
+  expect(car.x).toBeGreaterThan(32)
+  expect(car.speed).toBeGreaterThan(0)
 })
 
 test.each([1, -1])(

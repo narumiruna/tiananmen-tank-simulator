@@ -5,6 +5,7 @@ import {
   bridgeNorth,
   bridgeSouth,
   bridges,
+  gardenBed,
   gardens,
   gardenZ,
   groundAt,
@@ -113,16 +114,16 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
 
 function clear(x: number, z: number, heading: number) {
   if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
-  if (z < -70.6) {
-    if (Math.abs(x) > approachWidth / 2) return false
-    const { halfX, halfZ } = footprint(heading)
-    if (z - halfZ < bridgeSouth) {
-      return bridges.some((bridge) => Math.abs(x - bridge.x) + halfX <= bridge.width / 2)
-    }
+  if (z < -70.6 && Math.abs(x) > approachWidth / 2) return false
+  const body = footprint(heading)
+  if (z - body.halfZ < bridgeSouth) {
+    return bridges.some((bridge) => Math.abs(x - bridge.x) + body.halfX <= bridge.width / 2)
   }
   if (Math.abs(x) < 7 && Math.abs(z - flagZ) < 7) return false
-  if (Math.abs(z - gardenZ) < 30.1 && gardens.some((garden) => Math.abs(x - garden) < 6.9))
-    return false
+  for (const garden of gardens) {
+    if (body.touches(garden - x, gardenZ - z, gardenBed.width / 2, gardenBed.length / 2))
+      return false
+  }
   if (Math.abs(x) < 13 && Math.abs(z - monumentZ) < 13) return false
   return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
 }

@@ -3,7 +3,7 @@ import { context2D } from "./dom"
 import { flagZ, gardens, gardenZ, lamps, monumentZ, type Position } from "./game"
 import { createGate } from "./gate"
 import { createPedestrians } from "./pedestrians"
-import { bridges } from "./terrain"
+import { bridges, gardenBed } from "./terrain"
 
 function skyDome(map: T.Texture) {
   map.wrapS = T.MirroredRepeatWrapping
@@ -124,7 +124,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     part(box, side * 80, 0.14, -78, 71, 0.32, 0.75, 0xbdb4a2)
   }
   for (const x of gardens) {
-    part(box, x, 0.168, gardenZ, 7.9, 0.336, 54.8, 0xb5a992)
+    part(box, x, 0.168, gardenZ, gardenBed.width, 0.336, gardenBed.length, 0xb5a992)
     part(box, x, 0.39, gardenZ, 7.42, 0.36, 54.32, 0x66712c)
     for (const d of [-1, 1]) part(box, x + 3.29 * d, 0.63, gardenZ, 0.46, 0.29, 53.64, 0x9e2115)
     for (let j = 0; j < 270; j++) {

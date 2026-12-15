@@ -1,14 +1,25 @@
-export const halfWidth = 1.75
-export const halfLength = 3.05
+const halfWidth = 1.75
+const halfLength = 3.05
 
-// Project the body onto the world axes for both deck limits and railing contact.
 export function footprint(heading: number) {
   const cos = Math.cos(heading)
   const sin = Math.sin(heading)
+  const absCos = Math.abs(cos)
+  const absSin = Math.abs(sin)
+  const halfX = halfWidth * absCos + halfLength * absSin
+  const halfZ = halfWidth * absSin + halfLength * absCos
   return {
-    cos,
-    sin,
-    halfX: halfWidth * Math.abs(cos) + halfLength * Math.abs(sin),
-    halfZ: halfWidth * Math.abs(sin) + halfLength * Math.abs(cos),
+    halfX,
+    halfZ,
+    // Test both world axes and both body axes. The world bounds alone
+    // would block an angled vehicle that clears the corner of a flower bed.
+    touches(dx: number, dz: number, w: number, d: number) {
+      return (
+        Math.abs(dx) <= w + halfX &&
+        Math.abs(dz) <= d + halfZ &&
+        Math.abs(dx * cos + dz * sin) <= halfWidth + w * absCos + d * absSin &&
+        Math.abs(dx * sin - dz * cos) <= halfLength + w * absSin + d * absCos
+      )
+    },
   }
 }

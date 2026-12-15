@@ -1,4 +1,5 @@
 export const gardens = [-38, 38]
+export const gardenBed = { width: 7.9, length: 54.8 }
 export const gardenPaths = gardens.map((x) => x - Math.sign(x) * 5.6)
 export const gardenZ = -10
 export const bridgeNorth = -98

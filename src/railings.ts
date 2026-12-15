@@ -1,4 +1,4 @@
-import { footprint, halfLength, halfWidth } from "./footprint"
+import { footprint } from "./footprint"
 import type { Simulation } from "./game"
 import { bridgeLength, bridgeNorth, bridges, gardenPaths, gardenZ } from "./terrain"
 
@@ -40,12 +40,8 @@ export function alongZ(rail: Rail) {
   return rail.kind === "garden" || rail.kind === "bridge"
 }
 
-// Test the rectangular body, including the space between tracks, against each
-// nearby panel on both world axes and both vehicle axes. Pivots count too.
 export function collideWithRails(car: Simulation) {
-  const { cos, sin, halfX, halfZ } = footprint(car.heading)
-  const absCos = Math.abs(cos)
-  const absSin = Math.abs(sin)
+  const body = footprint(car.heading)
   for (const rail of railings) {
     const dx = rail.x - car.x
     const dz = rail.z - car.z
@@ -54,9 +50,7 @@ export function collideWithRails(car: Simulation) {
     const vertical = alongZ(rail)
     const w = (vertical ? depth : length) / 2
     const d = (vertical ? length : depth) / 2
-    if (Math.abs(dx) > w + halfX || Math.abs(dz) > d + halfZ) continue
-    if (Math.abs(dx * cos + dz * sin) > halfWidth + w * absCos + d * absSin) continue
-    if (Math.abs(dx * sin - dz * cos) > halfLength + w * absSin + d * absCos) continue
+    if (!body.touches(dx, dz, w, d)) continue
     car.brokenRails.set(rail, Math.sign(vertical ? -dx : dz) || 1)
   }
 }
