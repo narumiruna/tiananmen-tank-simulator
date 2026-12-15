@@ -1,7 +1,7 @@
 import * as T from "three"
 import { expect, test, vi } from "vitest"
 import { positionCamera } from "../src/camera"
-import { limits, Simulation } from "../src/game"
+import { clear, flagZ, limits, maxSpeed, monumentZ, Simulation } from "../src/game"
 import { createRailMeshes } from "../src/rail-mesh"
 import { bridgeSouth, bridges, deckHeight } from "../src/terrain"
 
@@ -119,6 +119,55 @@ test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (fo
   expect((car.z + 10) * forward - 3.05).toBeCloseTo(27.4, 5)
   expect(car.speed).toBe(0)
 })
+
+for (const [z, half] of [
+  [flagZ, 4.5],
+  [monumentZ, 10],
+]) {
+  test.each([10, 30, 60, 144])(`steps at z=${z} stop the whole body at %i FPS`, (fps) => {
+    for (const [x, heading] of [
+      [0, 0],
+      [-6, Math.PI / 6],
+    ]) {
+      const car = start(x, z + 18, heading)
+      const reach = 3.05 * Math.cos(heading) + 1.75 * Math.sin(heading)
+      for (let i = 0; i < 4 * fps; i++) drive(car, 1 / fps)
+      const gap = car.z - z - half - reach
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThan(0.000002)
+      expect(car.speed).toBe(0)
+      const stopped = car.z
+      drive(car, 0.5)
+      expect(car.z).toBe(stopped)
+      drive(car, 0.5, -1)
+      expect(car.z).toBeGreaterThan(stopped)
+      car.reset()
+      expect(car).toEqual(new Simulation())
+    }
+  })
+
+  test(`a pivot stops at the steps at z=${z} and can turn away`, () => {
+    const car = start(half + 1.8, z)
+    drive(car, 0.5, 0, 1)
+    expect(car.heading).toBeGreaterThan(0)
+    expect(car.turnRate).toBe(0)
+    const reach = 1.75 * Math.cos(car.heading) + 3.05 * Math.sin(car.heading)
+    expect(car.x - reach).toBeGreaterThanOrEqual(half)
+    expect(car.x - reach).toBeCloseTo(half, 5)
+    const stopped = car.heading
+    drive(car, 0.05, 0, -1)
+    expect(car.heading).toBeLessThan(stopped)
+  })
+
+  test(`a clear lane and a diagonal near miss stay open beside the steps at z=${z}`, () => {
+    const car = start(half + 1.8, z + 18)
+    drive(car, 4)
+    expect(car.z).toBeLessThan(z - half)
+    expect(car.speed).toBe(maxSpeed)
+    expect(clear(half + 2, z + half + 2, Math.PI / 4)).toBe(true)
+    expect(clear(half + 1, z + half + 1, Math.PI / 4)).toBe(false)
+  })
+}
 
 test("an angled body can pass a garden corner when only its bounding box overlaps", () => {
   const car = start(30, -38, Math.PI / 4)

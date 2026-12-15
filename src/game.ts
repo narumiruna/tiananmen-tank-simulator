@@ -25,7 +25,9 @@ export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
   [-1, 1].map((side) => ({ x: side * 46, z })),
 )
 export const monumentZ = 85
+export const monumentBaseSize = 20
 export const flagZ = 34
+export const flagBaseSize = 9
 export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
@@ -119,12 +121,12 @@ export function clear(x: number, z: number, heading: number) {
   if (z - body.halfZ < bridgeSouth) {
     return bridges.some((bridge) => Math.abs(x - bridge.x) + body.halfX <= bridge.width / 2)
   }
-  if (Math.abs(x) < 7 && Math.abs(z - flagZ) < 7) return false
+  if (body.touches(-x, flagZ - z, flagBaseSize / 2, flagBaseSize / 2)) return false
   for (const garden of gardens) {
     if (body.touches(garden - x, gardenZ - z, gardenBed.width / 2, gardenBed.length / 2))
       return false
   }
-  if (Math.abs(x) < 13 && Math.abs(z - monumentZ) < 13) return false
+  if (body.touches(-x, monumentZ - z, monumentBaseSize / 2, monumentBaseSize / 2)) return false
   return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
 }
 

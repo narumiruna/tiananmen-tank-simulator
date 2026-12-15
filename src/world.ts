@@ -1,6 +1,15 @@
 import * as T from "three"
 import { context2D } from "./dom"
-import { flagZ, gardens, gardenZ, lamps, monumentZ, type Position } from "./game"
+import {
+  flagBaseSize,
+  flagZ,
+  gardens,
+  gardenZ,
+  lamps,
+  monumentBaseSize,
+  monumentZ,
+  type Position,
+} from "./game"
 import { createGate } from "./gate"
 import { createPedestrians } from "./pedestrians"
 import { bridges, gardenBed } from "./terrain"
@@ -141,8 +150,10 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       )
     }
   }
-  for (let i = 0; i < 4; i++)
-    part(box, 0, 0.15 + i * 0.3, flagZ, 9 - 0.6 * i, 0.3, 9 - 0.6 * i, 0xd5cebf)
+  for (let i = 0; i < 4; i++) {
+    const size = flagBaseSize - 0.6 * i
+    part(box, 0, 0.15 + i * 0.3, flagZ, size, 0.3, size, 0xd5cebf)
+  }
   part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
   part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
   for (const s of [-1, 1]) {
@@ -170,8 +181,10 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   }
 
   // A stepped monument flanked by two colonnaded halls across the square.
-  for (let i = 0; i < 6; i++)
-    part(box, 0, 0.19 + i * 0.38, monumentZ, 20 - i, 0.4, 20 - i, 0xd7cdbc)
+  for (let i = 0; i < 6; i++) {
+    const size = monumentBaseSize - i
+    part(box, 0, 0.19 + i * 0.38, monumentZ, size, 0.4, size, 0xd7cdbc)
+  }
   for (const [size, y, h] of [
     [12, 3.6, 3],
     [13, 5.3, 0.5],
