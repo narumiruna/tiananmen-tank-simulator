@@ -6,7 +6,7 @@ import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { Simulation } from "./game"
 import { instruments } from "./hud"
-import { controls } from "./input"
+import { controls, verticalAim } from "./input"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
@@ -54,7 +54,7 @@ async function play() {
     }
   })
   let lastAzimuth = Number.NaN
-  let lastTilt = 0
+  let lastAim = 0
   const input = controls(canvas, car, sound, () => {
     props.reset()
     rails.reset()
@@ -115,8 +115,8 @@ async function play() {
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     follow(dt)
-    const tilt = view.aiming ? T.MathUtils.clamp(-view.height * 0.35, -0.08, 0.055) : 0
-    const origin = vehicle(car, reduced.matches ? 0 : pitch, tilt)
+    const aim = verticalAim(view)
+    const origin = vehicle(car, reduced.matches ? 0 : pitch, aim)
     if (input.takeShot() && pulse.ready(time)) {
       const hit = props.pick(camera, world.scenery)
       sound.burst()
@@ -138,11 +138,11 @@ async function play() {
       !!car.speed ||
       heading !== car.heading ||
       lastAzimuth !== car.azimuth ||
-      lastTilt !== tilt ||
+      lastAim !== aim ||
       Math.abs(pitch) > 0.0001 ||
       time < settleUntil
     lastAzimuth = car.azimuth
-    lastTilt = tilt
+    lastAim = aim
     dirty = false
     renderer.render(scene, camera)
   })
