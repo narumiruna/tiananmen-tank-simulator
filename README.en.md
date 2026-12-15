@@ -1,0 +1,128 @@
+# Tiananmen Square | Tank Simulator
+
+[正體中文](README.md) · **English** · [日本語](README.jp.md)
+
+[tiananmen-tank-simulator](https://github.com/narumiruna/tiananmen-tank-simulator) is a third-person driving game built with Three.js. Take the Kestrel 27, an original tracked vehicle, into Endless Survival or explore the square in Free Mode. Try crushing a crate or a traffic cone with just one track. The scene draws on photographs and maps of the square, with shorter distances between landmarks. The game does not recreate a historical vehicle or event.
+
+## Play locally
+
+Use Node.js 26 and a browser with WebGL 2 enabled. From the project directory, run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
+
+**Main menu:** Select **Start Game** to enter wave 1 of Endless Survival. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+
+**Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
+
+## Endless Survival
+
+- Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss.
+- Armor and ammo recover over time. Drive over a repair kit with a green cross to restore 25 armor, or a yellow-striped ammo box to collect 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
+- The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
+- The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record and preferences. The browser stores your best score and display options locally. If storage is blocked, they last only for the current page.
+
+## Free Mode and shared controls
+
+**First drive:** Hold `W` to drive straight ahead. The right track crushes a crate, then the left track knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
+
+**Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive straight through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press `S` to back down the bridge. Along the avenue, flower beds, and bridges, only the railing sections you hit fall over. If the vehicle touches a bridge edge or flower bed while turning, it stops. Even with the railings down, you cannot drive into the river, flower beds, or gate tower. Press `R` to restore the railings.
+
+**Aim mode:** Left-click the scene to hide the pointer and center the reticle. Move the mouse horizontally to turn the turret and vertically to raise or lower the barrel with the camera. The camera tilts farther than the barrel, and the base of the turret stays flush with the hull. Aiming does not change your driving direction. Left-click again or press `Enter` to fire. A brief flash lights the area, the camera kicks back, and smoke spreads to both sides.
+
+**Impact effects:** About 115 ms after you fire, a bright ring appears on the surface under the reticle and you hear the impact. Colors, debris, and sounds vary between the ground, walls, trees, crates, and traffic cones. In the overhead view, the reticle points just ahead of the vehicle.
+
+**Building damage:** Impacts chip away pieces of a building. Holes and cracks remain after the dust clears. Repeated hits in the same spot enlarge the damaged area. The scene keeps the 32 most recent damage marks. Press `R` to restore the scene and cancel pending impact effects and sounds.
+
+An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled.
+
+Press `Esc` or `Tab` to leave aim mode without resetting the scene. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
+
+| Action                                              | Keyboard and mouse                                       | Touch                               |
+| --------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
+| Drive forward / reverse                             | W / S                                                    | ↑ / ↓                               |
+| Turn left / right                                   | A / D; turn in place when stopped                        | ← / →                               |
+| Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the drive buttons           |
+| Turn the turret independently                       | Move the mouse left or right outside aim mode            | Swipe left or right with one finger |
+| Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Swipe with one finger               |
+| Fire                                                | Left-click with the pointer locked or press Enter        | Tap **Fire**                        |
+| Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag with two fingers               |
+| Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                       |
+| Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |
+| Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**             |
+
+North is always up on the minimap. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. If the browser supports fullscreen, a fullscreen button appears when you enter either mode.
+
+## Models and scene
+
+- The [main menu background](public/menu.webp) is a still image from the game. The shared 3D scene loads the first time you select **Start Game** or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
+- [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
+- The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
+- The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Bosses wear corresponding outfits and have additional mutations.
+- In Free Mode, [pedestrians](src/pedestrians.ts) walk along the riverbanks on either side of the bridges and on the paths outside the flower beds. They stay clear of bridge approaches, stop when the game pauses, and return to their starting positions on reset. They remain still when reduced motion is enabled.
+- [Endless Survival requirements and acceptance tests](docs/prd/survival-mode.md) · [Free Mode requirements and acceptance tests](docs/prd/tank-simulator.md) · [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)
+
+## Development
+
+Install [prek](https://prek.j178.dev/installation/) and run `prek install` to enable the Git hooks.
+
+For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
+
+Run `cd lean && lake build` from the repository root to check the [braking and direction-change proofs](lean/Verifier/SquareMotion83fde9c.lean) and the impact feedback models. These handwritten models do not run TypeScript, Three.js, or Web Audio. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
+
+- The [original model](lean/Verifier/ImpactFeedback922e2f2.lean) preserves three counterexamples from `922e2f2` and checks effect reuse.
+- The [regression model](lean/Verifier/ImpactFeedback.lean) checks the two 650 ms input sequences, delayed contact, reset, and measurements from the overhead view.
+
+The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys aligned with `en.json`, the fallback catalog. To add a language, register its catalog in [src/i18n.ts](src/i18n.ts) and update [the catalog tests](tests/i18n.test.ts).
+
+## Automation
+
+```sh
+npm run ci
+```
+
+The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh). Chromium E2E tests run locally, not in CI:
+
+```sh
+npx playwright install --with-deps --only-shell chromium
+npm run test:browser
+```
+
+Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover the three languages, pointer lock, touch input, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
+
+[GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
+
+[`prek.toml`](prek.toml) uses the official [Biome hooks](https://github.com/biomejs/pre-commit) to format, organize imports, lint, and apply safe fixes to staged files before each commit. It also uses the official [zizmor hook](https://github.com/zizmorcore/zizmor-pre-commit) with `--pedantic` to audit supported staged YAML files. If a hook changes files, review and stage the changes before retrying the commit.
+
+Run all hooks manually:
+
+```sh
+prek run --all-files
+```
+
+Keep the Biome hook revision aligned with `@biomejs/biome` in `package.json` and the schema version in `biome.json`. When updating Biome, migrate its configuration with `npm exec -- biome migrate --write`.
+
+GitHub Actions workflows pin each action to a commit and set permissions per job. CI cancels superseded runs. Dependabot waits at least seven days before proposing new dependency versions; security updates are not delayed.
+
+Audit the GitHub Actions and Dependabot configuration:
+
+```sh
+prek run zizmor --all-files
+```
+
+## Release workflow
+
+This game is a private npm package. Do not publish it to npm. Add a changeset for each releasable change. For example:
+
+```sh
+npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change for players."
+```
+
+Biome skips formatting files in `.changeset/` to preserve the YAML front matter in release notes.
+
+Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests. It uses `PAT_TOKEN` if set. Otherwise, it uses the built-in `GITHUB_TOKEN`. For the built-in token, enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings.
