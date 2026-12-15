@@ -199,16 +199,14 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   upgrade.addEventListener(
     "keydown",
     (event) => {
-      if (
-        event.repeat ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        save.disabled
-      )
+      if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey)
         return
       const { key } = event
+      if (save.disabled) {
+        // With no enabled buttons, Tab would move focus out of the game.
+        if (key === "Tab") event.preventDefault()
+        return
+      }
       const index = event.target instanceof HTMLButtonElement ? buttons.indexOf(event.target) : -1
       if (key === "Enter" && index >= 0) heldKey = event.code || key
       if (key.startsWith("Arrow")) {
