@@ -9,6 +9,7 @@ import { instruments } from "./hud"
 import { controls, verticalAim } from "./input"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
+import { createRailMeshes } from "./rail-mesh"
 import { Engine } from "./sound"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
@@ -35,6 +36,7 @@ async function play() {
   const vehicle = createVehicle(model.scene, world.patina)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
+  const rails = createRailMeshes(world.scenery, car)
   const damage = createBuildingDamage(scene, world.buildings, damageTexture())
   const hud = instruments()
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
@@ -55,6 +57,7 @@ async function play() {
   let lastAim = 0
   const input = controls(canvas, car, sound, () => {
     props.reset()
+    rails.reset()
     pulse.reset()
     damage.reset()
     sound.stop()
@@ -101,8 +104,14 @@ async function play() {
     last = now
     const before = car.speed
     const heading = car.heading
+    const broken = car.brokenRails.size
     car.step(input.drive(dt), dt, crush)
     time += dt
+    if (car.brokenRails.size > broken) {
+      sound.impact("masonry")
+      settleUntil = Math.max(settleUntil, time + 0.3)
+    }
+    rails.update(dt, reduced.matches)
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     follow(dt)

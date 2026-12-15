@@ -1,4 +1,6 @@
 import * as T from "three"
+import { approachWidth } from "./terrain"
+
 // The broad plaza routes skirt the outside of the garden railings and hall steps.
 export const plazaWalks = [-1, 1].map(
   (side) =>
@@ -22,22 +24,40 @@ export const plazaWalks = [-1, 1].map(
       true,
     ),
 )
-const promenade = new T.LineCurve3(new T.Vector3(-143, 0, -75.75), new T.Vector3(143, 0, -75.75))
+// Keep the riverside paths on either side of the open bridge approaches.
+const promenades = [-1, 1].map((side) => {
+  const end = approachWidth / 2 + 5
+  return new T.CatmullRomCurve3(
+    [
+      [end, -75.6],
+      [end + 1, -74.3],
+      [end + 4, -74.3],
+      [140, -74.3],
+      [143, -74.3],
+      [144, -75.6],
+      [143, -76.9],
+      [140, -76.9],
+      [end + 4, -76.9],
+      [end + 1, -76.9],
+    ].map(([x, z]) => new T.Vector3(side * x, 0, z)),
+    true,
+  )
+})
 const walkers = [
-  ...[3, 4.3, 18, 25, 40, 41.4, 58, 70, 84, 85.3, 97, 105, 121, 122.5].map((start, i) => ({
-    route: promenade as T.Curve<T.Vector3>,
-    length: promenade.getLength(),
-    start: start * 2.1,
-    speed: i % 2 ? 1.26 : -1.18,
-    lane: i % 2 ? 0.43 : -0.43,
-  })),
+  ...promenades.flatMap((route) =>
+    [3, 4.3, 18, 25, 40, 41.4, 58, 70, 84, 85.3, 97, 105, 121, 122.5].map((start, i) => ({
+      route,
+      length: route.getLength(),
+      start: start * 1.7,
+      speed: i % 2 ? 1.26 : -1.18,
+    })),
+  ),
   ...plazaWalks.flatMap((route, index) =>
     [4, 5.5, 24, 47, 69, 71, 100, 126, 148, 150, 179, 207, 240, 269].map((start) => ({
       route: route as T.Curve<T.Vector3>,
       length: route.getLength(),
       start: start + 8 * index,
       speed: index ? -1.28 : 1.19,
-      lane: 0,
     })),
   ),
 ]
@@ -139,16 +159,14 @@ export function createPedestrians(scene: T.Scene): (time: number) => void {
     if (time === lastTime) return
     figures.count = 0
     for (let i = 0; i < walkers.length; i++) {
-      const { route, length, speed, start, lane } = walkers[i]
+      const { route, length, speed, start } = walkers[i]
       const travel = speed * time + 0.28 * Math.sin(time * 0.21 + start * 0.06)
       const u = T.MathUtils.euclideanModulo(start + travel, length) / length
       route.getPointAt(u, person.position)
       route.getPointAt(T.MathUtils.euclideanModulo(u + 0.0005, 1), next)
-      person.rotation.y = lane
-        ? (Math.sign(speed) * Math.PI) / 2
-        : Math.atan2(next.x - person.position.x, next.z - person.position.z) +
-          (speed < 0 ? Math.PI : 0)
-      person.position.z += lane
+      person.rotation.y =
+        Math.atan2(next.x - person.position.x, next.z - person.position.z) +
+        (speed < 0 ? Math.PI : 0)
       const size = 1 + 0.06 * Math.sin(i * 4.1)
       person.scale.setScalar(size)
       person.updateMatrix()

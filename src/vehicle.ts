@@ -95,8 +95,9 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   shadow.position.y = 0.018
   model.add(shadow)
   return (car: Simulation, pitch: number, aim: number) => {
-    model.position.set(car.x, 0, car.z)
-    model.rotation.y = -car.heading
+    const ground = car.ground
+    model.position.set(car.x, ground.height, car.z)
+    model.rotation.set(ground.tilt, -car.heading, 0, "XYZ")
     hull.rotation.x = pitch
     turret.rotation.y = car.heading - car.azimuth
     // Preserve the original animation limits in radians over the full input range.

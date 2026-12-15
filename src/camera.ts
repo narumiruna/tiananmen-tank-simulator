@@ -1,9 +1,10 @@
 import type * as T from "three"
-import { monumentZ, type Position } from "./game"
+import { monumentZ, type Simulation } from "./game"
+import { bridgeNorth } from "./terrain"
 
 export function positionCamera(
   camera: T.PerspectiveCamera,
-  car: Position,
+  car: Pick<Simulation, "x" | "z" | "ground">,
   angle: number,
   view: { high: boolean; height: number; zoom: number },
 ) {
@@ -16,7 +17,7 @@ export function positionCamera(
   const dx = -Math.sin(angle)
   const dz = Math.cos(angle)
   const sideRoom = (87 - car.x * Math.sign(dx)) / Math.abs(dx)
-  const endRoom = dz > 0 ? (137 - car.z) / dz : (-91 - car.z) / dz
+  const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
   const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
   const behind = -car.x * dx + (monumentZ - car.z) * dz
   const free =
@@ -28,7 +29,7 @@ export function positionCamera(
   const radius = distance * Math.cos(lift)
   camera.position.set(
     car.x - radius * Math.sin(angle),
-    1.05 + distance * Math.sin(lift),
+    1.05 + car.ground.height + distance * Math.sin(lift),
     car.z + radius * Math.cos(angle),
   )
   camera.rotation.set(offset - lift, -angle, 0, "YXZ")

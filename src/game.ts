@@ -1,3 +1,18 @@
+import { footprint } from "./footprint"
+import { collideWithRails, type Rail } from "./railings"
+import {
+  approachWidth,
+  bridgeNorth,
+  bridgeSouth,
+  bridges,
+  gardenBed,
+  gardens,
+  gardenZ,
+  groundAt,
+} from "./terrain"
+
+export { gardenPaths, gardens, gardenZ } from "./terrain"
+
 export const startHeading = Math.PI / 6
 export const startZ = 12
 export const trackOffset = 1.32
@@ -5,15 +20,12 @@ const trackHalfWidth = 0.375
 const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
-export const limits = { west: -83, east: 83, north: -68, south: 126 }
+export const limits = { west: -83, east: 83, north: bridgeNorth + 3.6, south: 126 }
 export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
   [-1, 1].map((side) => ({ x: side * 46, z })),
 )
 export const monumentZ = 85
 export const flagZ = 34
-export const gardens = [-38, 38]
-export const gardenPaths = gardens.map((x) => x - Math.sign(x) * 5.6)
-export const gardenZ = -10
 export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
@@ -100,15 +112,34 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
   )
 }
 
-function clear(x: number, z: number) {
+function clear(x: number, z: number, heading: number) {
   if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
+  if (z < -70.6 && Math.abs(x) > approachWidth / 2) return false
+  const body = footprint(heading)
+  if (z - body.halfZ < bridgeSouth) {
+    return bridges.some((bridge) => Math.abs(x - bridge.x) + body.halfX <= bridge.width / 2)
+  }
   if (Math.abs(x) < 7 && Math.abs(z - flagZ) < 7) return false
-  if (Math.abs(z - gardenZ) < 30.5) {
-    if (gardens.some((garden) => Math.abs(x - garden) < 6.9)) return false
-    if (gardenPaths.some((path) => Math.abs(x - path) < 4.6)) return false
+  for (const garden of gardens) {
+    if (body.touches(garden - x, gardenZ - z, gardenBed.width / 2, gardenBed.length / 2))
+      return false
   }
   if (Math.abs(x) < 13 && Math.abs(z - monumentZ) < 13) return false
   return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
+}
+
+// Stop at contact, not one step short where the next frame could accelerate again.
+function limitTravel(travel: number, allowed: (amount: number) => boolean) {
+  if (!travel || allowed(travel)) return travel
+  let blocked = travel
+  let free = 0
+  const tolerance = 1e-6
+  while (Math.abs(blocked - free) > tolerance) {
+    const mid = (blocked + free) / 2
+    if (allowed(mid)) free = mid
+    else blocked = mid
+  }
+  return Math.abs(free) < tolerance ? 0 : free
 }
 
 // Integrate the ramp at its average speed, then coast at the target for the remaining time.
@@ -129,6 +160,11 @@ export class Simulation {
   left = 0
   right = 0
   props = createProps()
+  brokenRails = new Map<Rail, number>()
+
+  get ground() {
+    return groundAt(this.x, this.z, trackHalfLength)
+  }
 
   reset() {
     Object.assign(this, new Simulation())
@@ -169,39 +205,27 @@ export class Simulation {
     const motion = integrate(this.speed, target, rate, dt)
     const meanSpeed = Math.abs(motion.travel / dt)
     const steering = integrate(this.turnRate, turn * (1.14 - meanSpeed * 0.046), 4.2, dt)
-    this.speed = motion.next
-    this.turnRate = steering.next
-    const rotation = steering.travel
+    // Limit the turn separately so a blocked pivot still permits backing away.
+    const rotation = limitTravel(steering.travel, (angle) =>
+      clear(this.x, this.z, this.heading + angle),
+    )
+    this.turnRate = rotation === steering.travel ? steering.next : 0
     const direction = this.heading + rotation / 2
     this.heading += rotation
-    const distance = this.move(motion.travel, direction)
+    const dx = Math.sin(direction)
+    const dz = -Math.cos(direction)
+    const distance = limitTravel(motion.travel, (d) =>
+      clear(this.x + d * dx, this.z + d * dz, this.heading),
+    )
+    this.speed = distance === motion.travel ? motion.next : 0
     if (!distance && !rotation) return
+    this.x += distance * dx
+    this.z += distance * dz
+    collideWithRails(this)
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
     this.props.forEach((prop, index) => {
       if (!prop.crushed && contact(this, prop) && this.breakProp(index)) crush(index)
     })
-  }
-
-  private move(distance: number, direction: number) {
-    if (!distance) return 0
-    const dx = Math.sin(direction)
-    const dz = -Math.cos(direction)
-    if (!clear(this.x + distance * dx, this.z + distance * dz)) {
-      // Stop at contact, not one step short where the next frame could accelerate again.
-      this.speed = 0
-      let blocked = distance
-      distance = 0
-      const tolerance = 1e-6
-      while (Math.abs(blocked - distance) > tolerance) {
-        const mid = (blocked + distance) / 2
-        if (clear(this.x + mid * dx, this.z + mid * dz)) distance = mid
-        else blocked = mid
-      }
-      if (Math.abs(distance) < tolerance) return 0
-    }
-    this.x += distance * dx
-    this.z += distance * dz
-    return distance
   }
 }

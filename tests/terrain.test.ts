@@ -1,0 +1,176 @@
+import * as T from "three"
+import { expect, test, vi } from "vitest"
+import { positionCamera } from "../src/camera"
+import { limits, Simulation } from "../src/game"
+import { createRailMeshes } from "../src/rail-mesh"
+import { bridgeSouth, bridges, deckHeight } from "../src/terrain"
+
+function start(x: number, z: number, heading = 0) {
+  return Object.assign(new Simulation(), { x, z, heading })
+}
+
+function drive(car: Simulation, seconds: number, forward = 1, turn = 0) {
+  car.step({ forward, turn, brake: false }, seconds, vi.fn())
+}
+
+test.each(bridges)("drive up and down the bridge at x=$x, then back onto the avenue", ({ x }) => {
+  const car = start(x, -60)
+  drive(car, 3.2)
+  expect(car.z).toBeLessThan(bridgeSouth)
+  expect(car.ground.tilt).toBeGreaterThan(0)
+  expect(car.ground.height).toBeCloseTo(deckHeight(car.z))
+  const broken = [...car.brokenRails.keys()]
+  expect(broken.length).toBeGreaterThan(0)
+  expect(broken.every((rail) => rail.kind === "avenue")).toBe(true)
+  drive(car, 0.5)
+  expect(car.ground.height).toBeGreaterThan(0.64)
+  drive(car, 2)
+  expect(car.z).toBeCloseTo(limits.north, 5)
+  expect(car.speed).toBe(0)
+  expect(car.ground.tilt).toBeLessThan(0)
+  const camera = new T.PerspectiveCamera(47, 16 / 9)
+  positionCamera(camera, car, Math.PI, { high: false, zoom: 1, height: 0 })
+  expect(camera.position.toArray().every(Number.isFinite)).toBe(true)
+  expect(camera.position.z).toBeGreaterThan(-98)
+  drive(car, 6, -1)
+  expect(car.z).toBeGreaterThan(-70)
+  expect(car.ground).toEqual({ height: 0, tilt: 0 })
+  expect([...car.brokenRails.keys()]).toEqual(broken)
+})
+
+test("the riverbank and deck edges still stop the vehicle after the rail falls", () => {
+  const bank = start(7, -60)
+  drive(bank, 6)
+  expect(bank.z - 3.05).toBeCloseTo(bridgeSouth, 5)
+  expect(bank.speed).toBe(0)
+  expect(bank.brokenRails.size).toBeGreaterThan(0)
+  const car = start(13, -87, Math.PI / 2)
+  drive(car, 2)
+  expect([...car.brokenRails.keys()].some((r) => r.kind === "bridge")).toBe(true)
+  expect(car.x + 3.05).toBeCloseTo(16.1, 5)
+  expect(car.speed).toBe(0)
+  drive(car, 0.5, -1)
+  expect(car.x).toBeLessThan(13)
+})
+
+test.each([-1, 1])("a diagonal drive (%i) stops at the outer corner, not the center", (forward) => {
+  const car = start(13, -87, Math.PI / 8)
+  drive(car, 2, forward)
+  const corner = 1.75 * Math.cos(car.heading) + 3.05 * Math.sin(car.heading)
+  expect((car.x - 13) * forward + corner).toBeCloseTo(3.1, 5)
+  expect(car.speed).toBe(0)
+})
+
+test.each([-1, 1])("a pivot (%i) stops at the deck edge and can turn back", (turn) => {
+  const car = start(13, -87)
+  drive(car, 2, 0, turn)
+  const { heading, left, right } = car
+  expect(heading * turn).toBeGreaterThan(0)
+  expect(1.75 * Math.cos(heading) + 3.05 * Math.abs(Math.sin(heading))).toBeCloseTo(3.1, 5)
+  expect(car.turnRate).toBe(0)
+  drive(car, 1, 0, turn)
+  expect([car.heading, car.left, car.right]).toEqual([heading, left, right])
+  drive(car, 0.3, 0, -turn)
+  expect(Math.abs(car.heading)).toBeLessThan(Math.abs(heading))
+})
+
+test("turning while driving keeps the whole body on the narrow bridge", () => {
+  const car = start(13, -87)
+  const body = new T.Box3(new T.Vector3(-1.75, 0, -3.05), new T.Vector3(1.75, 0, 3.05))
+  for (let i = 0; i < 60; i++) {
+    drive(car, 1 / 30, 1, 1)
+    const pose = new T.Matrix4().makeRotationY(-car.heading).setPosition(car.x, 0, car.z)
+    const bounds = body.clone().applyMatrix4(pose)
+    expect(bounds.min.x).toBeGreaterThanOrEqual(9.9)
+    expect(bounds.max.x).toBeLessThanOrEqual(16.1)
+  }
+  expect(car.x).toBeGreaterThan(13)
+  expect(car.heading).toBeGreaterThan(0)
+})
+
+test("the wide center bridge still has room for a full pivot", () => {
+  const car = start(0, -87)
+  drive(car, 6, 0, 1)
+  expect(car.heading).toBeGreaterThan(2 * Math.PI)
+})
+
+test.each([-1, 1])("side %i: only the nearby garden panels fall, not the flower bed", (side) => {
+  const car = start(side * 21, -10, (side * Math.PI) / 2)
+  drive(car, 3)
+  expect(Math.abs(car.x) + 3.05).toBeCloseTo(34.05, 5)
+  expect(car.speed).toBe(0)
+  const broken = [...car.brokenRails.keys()]
+  expect(broken).toHaveLength(2)
+  expect(broken.every((r) => r.kind === "garden" && Math.sign(r.x) === side)).toBe(true)
+  const { heading, left, right } = car
+  drive(car, 0.6, 0, side)
+  expect([car.heading, car.left, car.right]).toEqual([heading, left, right])
+  expect(car.turnRate).toBe(0)
+  drive(car, 3, -1)
+  expect(Math.abs(car.x)).toBeLessThan(30)
+  expect([...car.brokenRails.keys()]).toEqual(broken)
+  car.reset()
+  expect(car.brokenRails.size).toBe(0)
+})
+
+test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (forward) => {
+  const car = start(38, -10 + forward * 36)
+  drive(car, 3, forward)
+  expect((car.z + 10) * forward - 3.05).toBeCloseTo(27.4, 5)
+  expect(car.speed).toBe(0)
+})
+
+test("an angled body can pass a garden corner when only its bounding box overlaps", () => {
+  const car = start(30, -38, Math.PI / 4)
+  drive(car, 1.3)
+  expect(car.x).toBeGreaterThan(32)
+  expect(car.speed).toBeGreaterThan(0)
+})
+
+test.each([1, -1])(
+  "oblique contact knocks the fence away from the approaching side (%i)",
+  (sign) => {
+    const car = start(0, -73 + sign * 5, Math.PI / 6)
+    drive(car, 1.25, sign)
+    const panels = [...car.brokenRails]
+    expect(panels.length).toBeGreaterThan(0)
+    expect(panels.every(([rail, direction]) => rail.kind === "avenue" && direction === -sign)).toBe(
+      true,
+    )
+    drive(car, 1.25, -sign)
+    for (const [rail, direction] of panels) expect(car.brokenRails.get(rail)).toBe(direction)
+  },
+)
+
+test("a near miss leaves the fence standing, but a pivot can knock it down", () => {
+  const car = start(0, -70.5, Math.PI / 2)
+  drive(car, 0.4)
+  expect(car.brokenRails.size).toBe(0)
+  drive(car, 1.2, 0, 1)
+  expect(car.brokenRails.size).toBeGreaterThan(0)
+})
+
+test("fallen panels leave a gap, including in reduced motion, and reset restores it", () => {
+  const car = start(0, -65)
+  const scenery = new T.Group()
+  const rails = createRailMeshes(scenery, car)
+  scenery.updateMatrixWorld()
+  const blocked = (x: number) => {
+    const ray = new T.Raycaster(new T.Vector3(x, 0.97, -70), new T.Vector3(0, 0, -1), 0, 5)
+    return ray.intersectObject(scenery).length > 0
+  }
+  for (const reduced of [false, true]) {
+    expect(blocked(0)).toBe(true)
+    drive(car, 2)
+    rails.update(0, reduced)
+    expect(blocked(0)).toBe(!reduced)
+    rails.update(0.5, reduced)
+    expect(blocked(0)).toBe(false)
+    expect(blocked(6)).toBe(true)
+    car.reset()
+    rails.reset()
+    expect(blocked(0)).toBe(true)
+    car.heading = 0
+    car.z = -65
+  }
+})

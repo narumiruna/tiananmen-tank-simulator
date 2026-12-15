@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
+import { bridgeLength, bridgeNorth, bridges, deckHeight } from "./terrain"
 
 const { PI, sin, cos } = Math
 const sides = [-1, 1]
@@ -420,41 +421,23 @@ function hall({ box, post, panel }: Builder) {
   }
 }
 
-function rail(
-  { box, bead }: Builder,
-  x: number,
-  y: number,
-  z: number,
-  length: number,
-  bridge = false,
-) {
-  const n = Math.round(length / 1.7)
-  const step = length / n
-  const rise = (i: number) => (bridge ? 0.57 * sin((PI * i) / n) : 0)
+function parapet({ box, bead }: Builder) {
+  const n = Math.round(87 / 1.7)
+  const step = 87 / n
   for (let i = 0; i <= n; i++) {
-    const px = x + (bridge ? 0 : step * i)
-    const pz = z + (bridge ? step * i : 0)
-    const h = y + rise(i)
-    box(px, h + 0.57, pz, 0.32, 1.24, 0.32, marble)
-    box(px, h + 1.14, pz, 0.39, 0.13, 0.39, stone)
-    bead(px, h + 1.31, pz, 0.21, 0.26, 0.21, marble)
-    if (i === n) continue
-    const slope = -Math.atan((rise(i + 1) - rise(i)) / step)
-    for (const [dy, thick, width, color] of [
-      [0.12, 0.26, 0.35, stone],
-      [0.51, 0.56, 0.15, 0xd8d1c1],
-      [0.88, 0.16, 0.29, marble],
-    ]) {
-      if (bridge)
-        box(px, y + dy + rise(i + 0.5), pz + step / 2, width, thick, step, color, 0, slope)
-      else box(px + step / 2, y + dy, pz, step, thick, width, color)
-    }
+    const x = -43.5 + step * i
+    box(x, 15.07, -98.35, 0.32, 1.24, 0.32, marble)
+    box(x, 15.64, -98.35, 0.39, 0.13, 0.39, stone)
+    bead(x, 15.81, -98.35, 0.21, 0.26, 0.21, marble)
   }
+  box(0, 14.62, -98.35, 87, 0.26, 0.35, stone)
+  box(0, 15.01, -98.35, 87, 0.56, 0.15, 0xd8d1c1)
+  box(0, 15.38, -98.35, 87, 0.16, 0.29, marble)
 }
 
-function bridges(b: Builder, walls: Builder) {
+function buildBridges(b: Builder, walls: Builder) {
   const { box } = b
-  rail(walls, -43.5, 14.5, -98.35, 87)
+  parapet(walls)
   for (const x of [-43.5, 43.5]) {
     walls.box(x, 14.89, -113.72, 0.28, 0.85, 30.45, 0xd8d1c1)
     walls.box(x, 15.38, -113.72, 0.4, 0.16, 30.45, marble)
@@ -463,23 +446,25 @@ function bridges(b: Builder, walls: Builder) {
       walls.bead(x, 15.8, -98.35 - i * 1.69, 0.21, 0.26, 0.21, marble)
     }
   }
-  for (const x of [-26, -13, 0, 13, 26]) {
-    const w = x === 0 ? 9.9 : 6.2
+  for (const { x, width } of bridges) {
+    const step = bridgeLength / 18
     for (let i = 0; i < 18; i++) {
-      const t = (i + 0.5) / 18
+      const z = bridgeNorth + i * step
+      const y0 = deckHeight(z)
+      const y1 = deckHeight(z + step)
+      const tilt = -Math.atan2(y1 - y0, step)
       box(
         x,
-        0.57 * sin(PI * t) - 0.39,
-        -98 + 18.5 * t,
-        w,
+        (y0 + y1) / 2 - 0.48 / cos(tilt),
+        z + step / 2,
+        width,
         0.96,
-        1.04,
+        step / cos(tilt) + 0.02,
         0xc4bbac,
         0,
-        -0.097 * cos(PI * t),
+        tilt,
       )
     }
-    for (const side of sides) rail(b, x + (w / 2 - 0.16) * side, 0.08, -98, 18.5, true)
   }
 }
 
@@ -606,7 +591,7 @@ export function createGate(scene: THREE.Group, buildings: THREE.Group, portrait:
   rampart(walls, portrait)
   hall(tower)
   roofs(tower, walls)
-  bridges(builder, walls)
+  buildBridges(builder, walls)
   for (const side of sides) {
     const x = side * 40
     builder.box(x, 13.43, -115, 12, 2.45, 7, timber)

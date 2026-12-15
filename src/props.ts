@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
 import { coneHalfWidth, type Simulation, trackOffset } from "./game"
 import { pickSurface, type Surface } from "./surfaces"
+import { groundAt } from "./terrain"
 
 const baseHeight = 0.06
 
@@ -86,8 +87,11 @@ function trails(scene: T.Scene) {
         const s = Math.sin(car.heading)
         for (let d = Math.abs(delta) - 0.21; d >= 0; d -= 0.21) {
           const rear = (2.2 + d) * Math.sign(delta)
-          stamp.position.set(car.x + offset * c - rear * s, 0.012, car.z + offset * s + rear * c)
-          stamp.rotation.y = -car.heading
+          const x = car.x + offset * c - rear * s
+          const z = car.z + offset * s + rear * c
+          const ground = groundAt(x, z, 0.105)
+          stamp.position.set(x, ground.height + 0.012, z)
+          stamp.rotation.set(ground.tilt, -car.heading, 0, "XYZ")
           stamp.updateMatrix()
           mesh.setMatrixAt(cursor, stamp.matrix)
           birth.setX(cursor, time)

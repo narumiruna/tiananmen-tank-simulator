@@ -10,6 +10,7 @@ import {
   monumentZ,
   type Simulation,
 } from "./game"
+import { bridgeLength, bridgeNorth, bridges } from "./terrain"
 
 const gold = "#ffd06e"
 function circle(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
@@ -40,7 +41,8 @@ function mapBase() {
   block(0, -65, 300, 1, "#d9c8a8")
   block(0, -86, 200, 11, "#58818c")
   block(0, 145, 71, 25, "#d4ae6c")
-  for (let i = -2; i <= 2; i++) block(i * 13, -89, 6, 12, "#dfd2bb")
+  for (const { x, width } of bridges)
+    block(x, bridgeNorth + bridgeLength / 2, width, bridgeLength, "#dfd2bb")
   block(0, -100, 262, 10, "#773e30")
   block(0, -104, 82, 22, "#d4ae6c")
   block(0, -104, 72, 17, "#af4930")
@@ -54,7 +56,7 @@ function mapBase() {
     for (let i = 0; i < 10; i++) circle(ctx, side * (51 + 6 * i), -89, 4, "#84905c")
   }
   for (const p of lamps) circle(ctx, p.x, p.z, 1.5, "#565a50")
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     block(0, limits.north + 15 * i, 168, 1, "#3f3e3917")
     block(15 * (i - 7), 26, 1, 199, "#3f3e3917")
   }
