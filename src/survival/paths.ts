@@ -104,28 +104,37 @@ export class Paths {
     const advance = (to: Position) => {
       const d = distance(enemy, to)
       if (!d) return false
-      const ratio = Math.min(1, travel / d)
+      const used = Math.min(travel, d)
+      const ratio = used / d
       const x = enemy.x + (to.x - enemy.x) * ratio
       const z = enemy.z + (to.z - enemy.z) * ratio
       if (!clear(x, z, 0)) return false
       enemy.heading = Math.atan2(to.x - enemy.x, enemy.z - to.z)
       enemy.x = x
       enemy.z = z
+      travel -= used
       return true
     }
-    // Finish one whole grid edge before retrying a shortcut. Reconsidering
-    // halfway through can make a pursuer oscillate at an obstacle's corner.
-    let route = this.detours.get(enemy)
-    if (!route) {
-      if (straight && advance(player)) return
-      const center = nearest(enemy)
-      route = { center, next: this.next[center] }
-      this.detours.set(enemy, route)
+    // Finish a whole grid edge before retrying a shortcut to avoid oscillating
+    // at corners. Spend any distance left in this tick on the next leg.
+    while (travel > 0 && (enemy.x !== player.x || enemy.z !== player.z)) {
+      let route = this.detours.get(enemy)
+      if (!route) {
+        if (straight && advance(player)) return
+        const center = nearest(enemy)
+        route = { center, next: this.next[center] }
+        this.detours.set(enemy, route)
+      }
+      const center = cells[route.center]
+      if (center && distance(enemy, center) > 1e-6 && advance(center)) continue
+      route.center = 0
+      const target = cells[route.next]
+      if (!target || !advance(target)) {
+        this.detours.delete(enemy)
+        return
+      }
+      if (distance(enemy, target) < 1e-6) this.detours.delete(enemy)
+      if (travel > 0) straight = direct(enemy, player)
     }
-    const center = cells[route.center]
-    if (center && distance(enemy, center) > 1e-6 && advance(center)) return
-    route.center = 0
-    const target = cells[route.next]
-    if (!target || !advance(target) || distance(enemy, target) < 1e-6) this.detours.delete(enemy)
   }
 }

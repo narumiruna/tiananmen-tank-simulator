@@ -24,6 +24,65 @@ test.each([
   expect(direct(enemy, player)).toBe(true)
 })
 
+test("a step that turns off a bridge spends the remaining distance along the avenue", () => {
+  const paths = new Paths()
+  const player = { x: 26, z: -94 }
+  const enemy = { x: -26, z: -78, heading: 0 }
+  paths.follow(player)
+  for (let i = 0; i < 4; i++) paths.move(enemy, player, 0.58, direct(enemy, player))
+  expect(enemy.z).toBeCloseTo(-76, 9)
+  expect(enemy.x).toBeCloseTo(-26 + 0.32, 9)
+})
+
+test("travel stops at the player, even between grid points", () => {
+  const paths = new Paths()
+  const player = { x: 20.2, z: 5.2 }
+  const enemy = { x: 20, z: 5.2, heading: 0 }
+  paths.follow(player)
+  paths.move(enemy, player, 0, true)
+  expect(enemy.x).toBe(20)
+  paths.move(enemy, player, 0.58, true)
+  expect(distance(enemy, player)).toBe(0)
+  paths.move(enemy, player, 0.58, true)
+  expect(distance(enemy, player)).toBe(0)
+})
+
+const frameRates = [10, 20, 30, 60, 144]
+
+test.each(frameRates)("bridge waypoints preserve two seconds of travel at %i FPS", (fps) => {
+  const paths = new Paths()
+  const player = { x: 26, z: -28 }
+  const enemy = { x: 26, z: -94, heading: 0 }
+  paths.follow(player)
+  for (let i = 0; i < 2 * fps; i++) paths.move(enemy, player, 5.8 / fps, direct(enemy, player))
+  expect(enemy.x).toBe(26)
+  expect(enemy.z).toBeCloseTo(-94 + 2 * 5.8, 8)
+})
+
+test.each([
+  [38, 32, 38, -48], // east garden
+  [0, 50, 0, 120], // monument
+  [52, -36, 13, -94], // narrow bridge
+])("pursuit from (%i,%i) to (%i,%i) takes the same time within one frame", (x, z, px, pz) => {
+  const paths = new Paths()
+  const player = { x: px, z: pz }
+  paths.follow(player)
+  const times = frameRates.map((fps) => {
+    const enemy = { x, z, heading: 0 }
+    let steps = 0
+    while (distance(enemy, player) > 3.3 && steps < 25 * fps) {
+      const before = { ...enemy }
+      paths.move(enemy, player, 5.8 / fps, direct(enemy, player))
+      if (!clear(enemy.x, enemy.z, 0)) throw new Error("Pursuit crossed a boundary")
+      if (distance(enemy, before) > 5.8 / fps + 1e-9) throw new Error("Exceeded move budget")
+      steps++
+    }
+    expect(distance(enemy, player)).toBeLessThanOrEqual(3.3)
+    return steps / fps
+  })
+  expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(0.1 + 1e-9)
+})
+
 test("the speed rank changes driving speed only when supplied by survival", () => {
   const car = new Simulation()
   const input = { forward: 1, turn: 0, brake: false }
