@@ -38,6 +38,21 @@ function reserves(car: Simulation, count: number) {
   }))
 }
 
+test.each([10, 15, 30, 60, 144])("a grazing drive collects one repair at %i FPS", (fps) => {
+  const { car, run, step } = game()
+  Object.assign(car, { x: -2.98, z: 21.8, heading: 0, speed: 12 })
+  run.progress.armor = 50
+  run.progress.supplies.push({ x: 0, z: 20, kind: "repair" })
+  step(0)
+  for (let i = 0; i < fps; i++) {
+    car.step({ forward: 1, turn: 0, brake: false }, 1 / fps, () => {})
+    step(1 / fps)
+  }
+  expect(car.z).toBeCloseTo(9.8)
+  expect(run.progress.supplies).toHaveLength(0)
+  expect(run.progress.armor).toBeCloseTo(76)
+})
+
 test("wave 1 opens immediately outside the view; blocked slots stay pending", () => {
   const { run, car } = game()
   run.step(0, car, () => true)
