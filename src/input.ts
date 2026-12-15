@@ -19,9 +19,13 @@ export function controls(
   sound: Engine,
   resetScene: () => void,
 ) {
-  const pause = get<HTMLDialogElement>("dialog")
+  const pause = get<HTMLDialogElement>("#pauseDialog")
+  const denied = get("#lockDenied")
   const game = get("#game")
-  const paused = () => game.hidden || pause.open || document.hidden
+  let suspended = false
+  let restoreLock = false
+  let restoring = false
+  const paused = () => game.hidden || pause.open || suspended || document.hidden
   const screen = get<HTMLButtonElement>("#screen")
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
@@ -75,7 +79,15 @@ export function controls(
     clearNotice("pointerLockError")
   }
   function lockFailed() {
-    if (!view.aiming || locked()) return
+    if (locked()) return
+    if (restoring) {
+      restoring = suspended = false
+      showPause()
+      denied.hidden = false
+      get("#resume").focus()
+      return
+    }
+    if (!view.aiming || paused()) return
     showNotice("pointerLockError")
     window.clearTimeout(noticeTimer)
     noticeTimer = window.setTimeout(hideFallback, 4000)
@@ -92,6 +104,7 @@ export function controls(
   document.addEventListener("pointerlockchange", () => {
     hideFallback()
     if (locked()) {
+      if (restoring) restoring = suspended = false
       if (!view.aiming || paused()) document.exitPointerLock()
     } else {
       setAim(false)
@@ -109,7 +122,26 @@ export function controls(
     orbitPointer = previousX = undefined
     for (const b of buttons) b.classList.remove("active")
   }
+  function suspend() {
+    restoreLock = locked()
+    suspended = true
+    clear()
+    sound.stop()
+  }
+  function resume() {
+    canvas.focus()
+    if (!restoreLock) {
+      suspended = false
+      return
+    }
+    // Request within the final choice gesture, but don't run until pointerlockchange.
+    restoreLock = false
+    restoring = true
+    void enter()
+  }
   function reset() {
+    restoring = suspended = restoreLock = false
+    denied.hidden = true
     clear()
     Object.assign(view, initialView)
     car.reset()
@@ -117,6 +149,7 @@ export function controls(
     pause.close()
   }
   function showPause() {
+    if (paused()) return
     clear()
     sound.stop()
     pause.showModal()
@@ -129,8 +162,18 @@ export function controls(
     view.zoom = 1
   }
   get("#pause").addEventListener("click", showPause)
-  get("#resume").addEventListener("click", () => pause.close())
-  get("#restart").addEventListener("click", reset)
+  pause.oncancel = (event) => {
+    if (!denied.hidden) event.preventDefault()
+  }
+  get("#resume").addEventListener("click", () => {
+    denied.hidden = true
+    pause.close()
+    canvas.focus()
+  })
+  const canReset = () => !game.hasAttribute("data-survival")
+  get("#restart").addEventListener("click", () => {
+    if (canReset()) reset()
+  })
   function unlock(e: Event) {
     if (e.isTrusted && !paused()) sound.unlock()
   }
@@ -173,7 +216,7 @@ export function controls(
     if (e.code === "Escape") {
       e.preventDefault()
       showPause()
-    } else if (e.code === "KeyR") reset()
+    } else if (e.code === "KeyR" && canReset()) reset()
     else if (e.code === "KeyC") switchView()
     else {
       keys.add(e.code)
@@ -191,6 +234,7 @@ export function controls(
   for (const button of buttons) {
     const code = button.dataset.code as string
     button.onpointerdown = (e) => {
+      if (paused()) return
       button.setPointerCapture(e.pointerId)
       button.classList.add("active")
       keys.add(code)
@@ -207,7 +251,7 @@ export function controls(
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onmousemove = (e) => {
-    if (locked() && view.aiming) aim(e.movementX, e.movementY)
+    if (!paused() && locked() && view.aiming) aim(e.movementX, e.movementY)
   }
   canvas.onpointerdown = (e) => {
     if (paused()) return
@@ -249,12 +293,15 @@ export function controls(
     }
   }
   canvas.onwheel = (e) => {
+    if (paused()) return
     view.zoom = MathUtils.clamp(view.zoom * Math.exp(e.deltaY * 0.001), 0.74, 1.6)
   }
   return {
     view,
     paused,
     reset,
+    suspend,
+    resume,
     takeShot() {
       const shot = pendingShot
       pendingShot = false

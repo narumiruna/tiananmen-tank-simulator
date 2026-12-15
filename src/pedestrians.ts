@@ -82,7 +82,7 @@ function contactShade() {
   return new T.InstancedMesh(disc, material, walkers.length)
 }
 
-export function createPedestrians(scene: T.Scene): (time: number) => void {
+export function createPedestrians(scene: T.Object3D): (time: number) => void {
   // One softly bevelled, slightly tapered profile for all the articulated parts.
   const shape = new T.LatheGeometry(
     [

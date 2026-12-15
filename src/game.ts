@@ -112,7 +112,7 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
   )
 }
 
-function clear(x: number, z: number, heading: number) {
+export function clear(x: number, z: number, heading: number) {
   if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
   if (z < -70.6 && Math.abs(x) > approachWidth / 2) return false
   const body = footprint(heading)
@@ -177,12 +177,12 @@ export class Simulation {
     return true
   }
 
-  step(input: Drive, seconds: number, crush: (index: number) => void) {
+  step(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
     // Keep even a slow frame from stepping over the edge of a prop.
     if (seconds <= 0) return
     const steps = Math.ceil(seconds * 90)
     const dt = seconds / steps
-    const target = input.brake ? 0 : input.forward * (input.forward < 0 ? 6 : maxSpeed)
+    const target = input.brake ? 0 : input.forward * (input.forward < 0 ? 6 : maxSpeed) * speedScale
     const rate = input.brake ? brakeRate : target ? 4.7 : 3.7
     for (let i = 0; i < steps; i++) {
       let remaining = dt

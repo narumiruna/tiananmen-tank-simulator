@@ -437,7 +437,9 @@ export async function createWorld(scene: T.Scene) {
   landscape(scenery, buildings, trees)
   const flags = createGate(scenery, buildings, portrait)
   const flag = makeFlag(scenery)
-  const walk = createPedestrians(scene)
+  const pedestrians = new T.Group()
+  scene.add(pedestrians)
+  const walk = createPedestrians(pedestrians)
   let walkClock = 0
   let lastWalk = 0
   let holdUntil = 0
@@ -446,6 +448,7 @@ export async function createWorld(scene: T.Scene) {
     patina,
     scenery,
     buildings,
+    pedestrians,
     react(time: number) {
       holdUntil = time + 0.55
     },
@@ -459,6 +462,7 @@ export async function createWorld(scene: T.Scene) {
       dome.position.copy(camera.position)
       flags(time)
       flag(time)
+      if (!pedestrians.visible) return
       if (time < lastWalk) walkClock = holdUntil = 0
       walkClock += Math.max(0, time - Math.max(lastWalk, holdUntil))
       lastWalk = time

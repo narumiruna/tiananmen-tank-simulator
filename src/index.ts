@@ -1,49 +1,63 @@
 import { get } from "./dom"
-import type { createFreeMode } from "./free-mode"
 import { setupLanguage } from "./i18n"
+import type { createSession } from "./session"
 import { Engine } from "./sound"
+import { setupOptions } from "./survival/options"
 
 setupLanguage()
+setupOptions()
 
 const menu = get("#menu")
 const game = get("#game")
+const start = get<HTMLButtonElement>("#start")
 const free = get<HTMLButtonElement>("#free")
+const options = get<HTMLButtonElement>("#options")
 const audio = get<HTMLButtonElement>("#sound")
 const error = get("#loadError")
 const sound = new Engine()
-let session: Awaited<ReturnType<typeof createFreeMode>> | undefined
+let session: Awaited<ReturnType<typeof createSession>> | undefined
+let opener = start
 
 audio.onclick = () => {
   sound.toggle()
   audio.setAttribute("aria-pressed", String(sound.enabled))
 }
 
-free.onclick = async () => {
-  if (free.disabled) return
-  free.disabled = true
+function backToMenu() {
+  session?.stop()
+  game.hidden = true
+  menu.hidden = false
+  opener.focus()
+}
+
+async function play(button: HTMLButtonElement) {
+  if (button.disabled || menu.hidden) return
+  start.disabled = free.disabled = options.disabled = true
+  button.ariaBusy = "true"
   error.hidden = true
   try {
     sound.unlock()
+    const survival = button === start ? await import("./survival/mode") : undefined
     if (!session) {
-      const { createFreeMode } = await import("./free-mode")
-      session = await createFreeMode(sound)
+      const { createSession } = await import("./session")
+      session = await createSession(sound, backToMenu)
     }
-    session.start()
+    session.start(survival?.createSurvival)
+    opener = button
     menu.hidden = true
     game.hidden = false
     get("#stage").focus()
   } catch (cause) {
+    session?.stop()
     console.error(cause)
     error.hidden = false
   } finally {
-    free.disabled = false
-    if (!menu.hidden) free.focus()
+    start.disabled = free.disabled = options.disabled = false
+    button.ariaBusy = null
+    if (!menu.hidden) button.focus()
   }
 }
 
-get("#backToMenu").onclick = () => {
-  session?.stop()
-  game.hidden = true
-  menu.hidden = false
-  free.focus()
-}
+start.onclick = () => play(start)
+free.onclick = () => play(free)
+get("#backToMenu").onclick = backToMenu

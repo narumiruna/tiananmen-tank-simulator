@@ -162,7 +162,7 @@ svg:not(.gate) {
   stroke: #fff;
   stroke-width: 3;
 }
-#stage:not([data-aiming]) ~ #reticle,
+#game:not([data-survival]) #stage:not([data-aiming]) ~ #reticle,
 #stage:not([data-aiming]) ~ #keys .aim,
 #stage[data-aiming] ~ #keys .free,
 #reticle:not([data-burst="hit"]) .hit {
@@ -292,13 +292,32 @@ dialog p,
 }
 dialog {
   width: min(440px, 94vw);
-  max-height: 94dvh;
+  max-width: calc(100% - 2 * max(10px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  max-height: min(
+    94dvh,
+    100dvh -
+    2 *
+    max(10px, env(safe-area-inset-top), env(safe-area-inset-bottom))
+  );
+  overscroll-behavior: contain;
   border: 1px solid #fff4;
   border-radius: 16px;
   color: #fffcf6;
   background: #162026f7;
   pointer-events: auto;
   padding: 30px;
+}
+#optionsDialog[open],
+#pauseDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.scrollPanel {
+  min-height: 3rem;
+  margin: 0 -6px 10px;
+  padding-inline: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 dialog h2:focus-visible {
   width: fit-content;
@@ -309,7 +328,7 @@ dialog::backdrop {
   background: #0f171c80;
   backdrop-filter: blur(5px);
 }
-dialog > div,
+.pauseActions,
 dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -330,10 +349,21 @@ dialog p {
   color: #ced2d4;
   margin: 20px 0;
 }
-#resume {
+button.primary:enabled {
   background: var(--gold);
-  color: #1b232a;
+  color: #162026;
+  border-color: transparent;
   font-weight: bold;
+}
+button.primary:is(:hover, :focus-visible):enabled {
+  background: #ffe3a4;
+}
+#lockDenied {
+  color: var(--gold);
+}
+#backToMenu,
+#resultsMenu {
+  margin-top: 12px;
 }
 @media (max-width: 1000px) {
   nav {

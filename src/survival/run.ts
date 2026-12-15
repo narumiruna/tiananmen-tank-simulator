@@ -1,0 +1,276 @@
+import { footprint } from "../footprint"
+import { clear, type Position, type Simulation } from "../game"
+import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
+import { direct, distance, Paths } from "./paths"
+import { Progress } from "./progress"
+import { rules } from "./rules"
+
+export type { Ability, Boss, Enemy, Kind } from "./enemies"
+export type Hit = Position & { enemy: Enemy; amount: number; time: number }
+export type Effect = Position & {
+  kind: Ability | "spit"
+  origin: Position
+  source: Enemy
+  radius: number
+  start: number
+  active: number
+  end: number
+  next: number
+}
+
+type Visible = (p: Position, radius?: number) => boolean
+const epsilon = 1e-9
+const batch = 3
+
+export class Run {
+  progress: Progress
+  enemies: Enemy[] = []
+  effects: Effect[] = []
+  hits: Hit[] = []
+  time = 0
+  wave = 1
+  cleared = 0
+  kills = 0
+  finalLevelFrom = 1
+
+  private paths = new Paths()
+  private random: () => number
+  private spawned = 0
+  private due = 0
+  private arrivalUntil = 0
+
+  constructor(random: () => number = Math.random) {
+    this.random = random
+    this.progress = new Progress(random)
+  }
+
+  get over() {
+    return this.progress.armor <= 0
+  }
+
+  get boss() {
+    return this.enemies.find((enemy) => enemy.boss)
+  }
+
+  get intermission() {
+    return this.wave === this.cleared ? Math.max(0, this.due - this.time) : 0
+  }
+
+  get warning(): "arrival" | Ability | null {
+    for (const effect of this.effects) {
+      if (effect.kind !== "spit" && this.time + epsilon < effect.active) return effect.kind
+    }
+    return this.time < this.arrivalUntil ? "arrival" : null
+  }
+
+  step(dt: number, car: Simulation, visible: Visible, impact?: Position) {
+    if (this.over || this.progress.choices.length) return
+    this.paths.follow(car)
+    if (this.time === 0) this.spawnWave(car, visible)
+    // A long frame may cross several deadlines. Split at batch boundaries and
+    // bound movement, but apply an incoming impact only once.
+    do {
+      const untilBatch = this.due - this.time
+      const delta = Math.min(dt, 0.1, untilBatch > epsilon ? untilBatch : Infinity)
+      this.time += delta
+      this.tick(delta, car, visible, impact)
+      impact = undefined
+      dt -= delta
+    } while (dt > epsilon && !this.over && !this.progress.choices.length)
+  }
+
+  private place(car: Simulation, visible?: Visible, radius = 3) {
+    return this.paths.spawn(car, visible ? 55 : 18, visible ? 85 : 48, this.random, (p) => {
+      if (visible?.(p, radius)) return false
+      if (car.props.some((prop) => !prop.crushed && distance(prop, p) < 3)) return false
+      if (this.progress.supplies.some((box) => distance(box, p) < 4)) return false
+      return !this.enemies.some((enemy) => distance(enemy, p) < 3)
+    })
+  }
+
+  private spawnWave(car: Simulation, visible: Visible) {
+    if (this.time + epsilon < this.due) return
+    if (this.cleared === this.wave) {
+      this.wave++
+      this.spawned = 0
+    }
+    const n = this.wave - 1
+    const total = 18 + 6 * n
+    while (this.spawned < total) {
+      // Leave the batch due until its last slot is filled. Summons and
+      // survivors count against capacity, but never against this quota.
+      if (this.enemies.length >= rules.maxEnemies) return
+      const point = this.place(car, visible)
+      if (!point) return
+      const kind = ordinary(this.wave, this.random, this.spawned++)
+      this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind))
+      if (this.spawned % batch === 0 && this.spawned < total) {
+        const delay = Math.max(1.2, 6 * (1 - 0.03 * n))
+        this.due = this.time + delay * (this.enemies.length >= 48 ? 1.5 : 1)
+        return
+      }
+    }
+    const point = this.place(car, visible, this.wave % rules.majorEvery === 0 ? 7 : 5)
+    if (!point) return
+    const { kind, boss } = leader(this.wave, this.random)
+    this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind, boss))
+    this.arrivalUntil = this.time + 2.5
+    this.due = Infinity
+  }
+
+  private tick(dt: number, car: Simulation, visible: Visible, impact?: Position) {
+    this.finalLevelFrom = this.progress.level
+    this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
+    const body = Math.abs(car.speed) > 0.5 ? footprint(car.heading) : undefined
+    let xp = 0
+    for (const enemy of this.enemies) {
+      // Resolve both sides of a contact before deciding who survived.
+      const exploded = enemy.hp > 0 && this.attack(enemy, car, dt)
+      if (impact && distance(impact, enemy) <= this.progress.stat("radius")) {
+        this.hit(enemy, this.progress.stat("damage"))
+      }
+      if (
+        body &&
+        this.time + epsilon >= enemy.crushAt &&
+        body.touches(enemy.x - car.x, enemy.z - car.z, 0.5, 0.5)
+      ) {
+        this.hit(enemy, this.progress.stat("crush"))
+        enemy.crushAt = this.time + 0.35
+      }
+      if (enemy.hp <= 0) {
+        xp += enemy.xp
+        this.kills++
+        if (enemy.boss) {
+          this.cleared = this.wave
+          this.due = this.time + rules.intermission
+          this.arrivalUntil = 0
+          if (enemy.boss === "mega") this.effect(enemy, enemy, "blast", 14, 1.6)
+        }
+      } else if (exploded) {
+        // Self-destruction is not a player kill.
+        enemy.hp = 0
+      }
+    }
+    this.enemies = this.enemies.filter((enemy) => enemy.hp > 0)
+    this.resolveEffects(car, visible)
+    // Fatal damage prevents pickups and regeneration. Settle all XP together
+    // so a final level is recorded without ever drawing an upgrade menu.
+    this.progress.update(dt, car, () => this.place(car))
+    if (xp) this.progress.earn(xp)
+    if (!this.over) this.spawnWave(car, visible)
+  }
+
+  private hit(enemy: Enemy, amount: number) {
+    if (enemy.hp <= 0) return
+    enemy.hp = Math.max(0, enemy.hp - amount)
+    this.hits.push({ x: enemy.x, z: enemy.z, enemy, amount, time: this.time })
+  }
+
+  private hurt(damage: number) {
+    this.progress.armor = Math.max(0, this.progress.armor - damage)
+  }
+
+  private attack(enemy: Enemy, car: Simulation, dt: number) {
+    const straight = direct(enemy, car)
+    if (enemy.boss) {
+      this.special(enemy, car, straight)
+      const dash = this.effects.find((e) => e.kind === "dash" && e.source === enemy)
+      if (dash) {
+        const t = Math.min(1, Math.max(0, (this.time - dash.active) / (dash.end - dash.active)))
+        const x = dash.origin.x + (dash.x - dash.origin.x) * t
+        const z = dash.origin.z + (dash.z - dash.origin.z) * t
+        if (clear(x, z, 0)) {
+          enemy.x = x
+          enemy.z = z
+        }
+        if (this.time + epsilon >= dash.next && distance(enemy, car) <= dash.radius) {
+          this.hurt(enemy.damage)
+          dash.next = Infinity
+          enemy.attackAt = this.time + enemy.interval
+        }
+        return false
+      }
+    }
+    if (!straight || distance(enemy, car) > enemy.range) {
+      this.paths.move(enemy, car, dt * enemy.speed, straight)
+      return false
+    }
+    enemy.heading = Math.atan2(car.x - enemy.x, enemy.z - car.z)
+    if (this.time + epsilon < enemy.attackAt) return false
+    enemy.attackAt = this.time + enemy.interval
+    if (enemy.kind === "spitter") this.effect(enemy, car, "spit", 3, 0.75)
+    else this.hurt(enemy.damage)
+    return enemy.kind === "exploder" && !enemy.boss
+  }
+
+  private special(enemy: Enemy, car: Simulation, straight: boolean) {
+    if (this.time + epsilon < enemy.abilityAt) return
+    const d = distance(enemy, car)
+    for (let i = 0; i < enemy.abilities.length; i++) {
+      const kind = enemy.abilities[enemy.abilityIndex++ % enemy.abilities.length]
+      if (kind === "summon") this.effect(enemy, enemy, kind, 5, 1.2)
+      else if (kind === "quake" && d <= 12) this.effect(enemy, enemy, kind, 12, 1.2)
+      else if (kind === "acid" && straight && d <= 32)
+        this.effect(enemy, car, kind, enemy.major ? 11 : 6, 1.3, 5)
+      else if (kind === "dash" && straight && d <= 30) {
+        enemy.heading = Math.atan2(car.x - enemy.x, enemy.z - car.z)
+        this.effect(enemy, car, kind, 4, 1, 0.9)
+      } else continue
+      enemy.abilityAt = this.time + (enemy.boss === "mutant" || enemy.boss === "mother" ? 4 : 6)
+      break
+    }
+  }
+
+  private effect(
+    source: Enemy,
+    target: Position,
+    kind: Effect["kind"],
+    radius: number,
+    delay: number,
+    duration = 0.35,
+  ) {
+    const active = this.time + delay
+    this.effects.push({
+      kind,
+      radius,
+      source,
+      origin: { x: source.x, z: source.z },
+      x: target.x,
+      z: target.z,
+      start: this.time,
+      active,
+      end: active + duration,
+      next: active,
+    })
+  }
+
+  private resolveEffects(car: Simulation, visible: Visible) {
+    this.effects = this.effects.filter((effect) => {
+      const { source, kind } = effect
+      if (this.time + epsilon >= effect.end) return false
+      // Stop summons on clear. A quake that lands on the lethal tick still
+      // counts, as do already launched projectiles, pools and death blasts.
+      if (
+        !source.hp &&
+        (kind === "summon" ||
+          kind === "dash" ||
+          (kind === "quake" && this.time + epsilon < effect.active))
+      )
+        return false
+      if (kind === "dash" || this.time + epsilon < effect.next) return true
+      if (kind === "summon") {
+        const count = Math.min(source.major ? 5 : 3, rules.maxEnemies - (this.enemies.length - 1))
+        for (let i = 0; i < count; i++) {
+          const point = this.place(car, visible)
+          if (!point) break
+          const kind = ordinary(this.wave, this.random)
+          this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind))
+        }
+      } else if (distance(effect, car) <= effect.radius) {
+        this.hurt(kind === "acid" ? Math.round(source.damage / 3) : source.damage)
+      }
+      effect.next = kind === "acid" ? effect.next + 1 : Infinity
+      return true
+    })
+  }
+}

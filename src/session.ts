@@ -4,7 +4,7 @@ import { createBuildingDamage } from "./building-damage"
 import { positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
-import { Simulation } from "./game"
+import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
 import { clearNotice, compassLabels, showNotice } from "./i18n"
 import { controls, verticalAim } from "./input"
@@ -12,10 +12,14 @@ import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
+import type { createSurvival } from "./survival/mode"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
-export async function createFreeMode(sound: Engine) {
+export async function createSession(sound: Engine, menu: () => void) {
+  const game = get("#game")
+  let survival: ReturnType<typeof createSurvival> | undefined
+  let impact: Position | undefined
   const canvas = get<HTMLCanvasElement>("#stage")
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 1, 0.15, 470)
@@ -45,6 +49,7 @@ export async function createFreeMode(sound: Engine) {
   let dirty = true
   let settleUntil = 0
   const pulse = createPulse(scene, (hit) => {
+    impact = hit.point
     damage.hit(hit, time, reduced.matches)
     sound.impact(hit.kind)
     if (car.breakProp(hit.index)) {
@@ -58,6 +63,7 @@ export async function createFreeMode(sound: Engine) {
     props.reset()
     rails.reset()
     pulse.reset()
+    impact = undefined
     damage.reset()
     sound.stop()
     world.resetWalkers()
@@ -83,7 +89,7 @@ export async function createFreeMode(sound: Engine) {
     }
     const angle = view.aiming ? car.azimuth : car.heading + view.orbit
     positionCamera(camera, car, angle, view)
-    hud(car, angle, compassLabels)
+    return angle
   }
   function crush(index: number) {
     props.crush(index, !reduced.matches)
@@ -98,11 +104,12 @@ export async function createFreeMode(sound: Engine) {
       return
     }
     const dt = last && !paused ? Math.min(0.1, (now - last) / 1000) : 0
-    last = now
+    last = paused ? 0 : now
     const before = car.speed
     const heading = car.heading
     const broken = car.brokenRails.size
-    car.step(input.drive(dt), dt, crush)
+    const progress = survival?.run.progress
+    car.step(input.drive(dt), dt, crush, progress ? progress.stat("speed") / 100 : 1)
     time += dt
     if (car.brokenRails.size > broken) {
       sound.impact("masonry")
@@ -111,11 +118,12 @@ export async function createFreeMode(sound: Engine) {
     rails.update(dt, reduced.matches)
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
-    follow(dt)
+    const angle = follow(dt)
     const aim = verticalAim(view)
     const origin = vehicle(car, reduced.matches ? 0 : pitch, aim)
-    if (input.takeShot() && pulse.ready(time)) {
-      const hit = props.pick(camera, world.scenery)
+    if (!paused && input.takeShot() && (progress ? progress.fire() : pulse.ready(time))) {
+      const surface = props.pick(camera, world.scenery)
+      const hit = survival ? survival.horde.pick(survival.run, camera, surface) : surface
       sound.burst()
       if (!reduced.matches) world.react(time)
       pulse.start(time, origin, hit)
@@ -125,10 +133,16 @@ export async function createFreeMode(sound: Engine) {
       camera.translateZ(kick * 0.65)
       camera.rotateX(kick * 0.016)
     }
+    if (survival) {
+      if (!paused) survival.step(dt, car, impact)
+      survival.horde.update(survival.run, camera, reduced.matches)
+    }
+    impact = undefined
+    hud(car, angle, compassLabels, survival?.run)
     damage.update(time, reduced.matches)
     props.update(dt, time)
     world.update(car, camera, reduced.matches ? 0 : time)
-    if (!paused) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
+    if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
       !!before ||
@@ -148,8 +162,30 @@ export async function createFreeMode(sound: Engine) {
     clearNotice("contextLost")
     dirty = true
   })
+  function clearRun() {
+    survival?.dispose()
+    survival = undefined
+    input.reset()
+    game.removeAttribute("data-survival")
+    world.pedestrians.visible = true
+  }
+  function begin(create: typeof createSurvival) {
+    game.toggleAttribute("data-survival", true)
+    world.pedestrians.visible = false
+    survival = create(scene, camera, {
+      suspend: input.suspend,
+      resume: input.resume,
+      menu,
+      retry() {
+        clearRun()
+        begin(create)
+        canvas.focus()
+      },
+    })
+  }
   return {
-    start() {
+    start(create?: typeof createSurvival) {
+      if (create) begin(create)
       resize()
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
@@ -157,7 +193,7 @@ export async function createFreeMode(sound: Engine) {
     stop() {
       renderer.setAnimationLoop(null)
       window.removeEventListener("resize", resize)
-      input.reset()
+      clearRun()
     },
   }
 }

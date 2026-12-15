@@ -40,6 +40,14 @@ test("expiring a temporary notice does not clear a newer status", () => {
   }
 })
 
+test("each locale preserves the numeric placeholders in survival rules and countdowns", () => {
+  for (const { messages } of [en, ja, zhTW]) {
+    for (const key of ["major", "medium", "random", "nextWave"] as const) {
+      expect(messages[key].match(/\{[^}]+\}/g)).toEqual(["{n}"])
+    }
+  }
+})
+
 test("all catalogs cover the UI and provide native language names and eight compass points", async () => {
   expect([en.name, ja.name, zhTW.name]).toEqual(["English", "日本語", "正體中文"])
   const html = await readFile("index.html", "utf8")

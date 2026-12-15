@@ -7,6 +7,7 @@
     <title data-i18n="title">Tiananmen Square | Tank Simulator</title>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/menu.css" />
+    <link rel="stylesheet" href="/src/survival.css" />
   </head>
   <body>
     <main>
@@ -21,12 +22,11 @@
           <p data-i18n="subtitle">Tank Simulator</p>
         </div>
         <div class="modes">
-          <button type="button" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <rect x="4" y="10" width="16" height="12" rx="3"/>
-              <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
-            </svg>
+          <button type="button" id="start" class="primary">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3v18l14-9z"/></svg>
             <span data-i18n="startGame">Start Game</span>
+            <span data-i18n="loading"></span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
           </button>
           <button type="button" id="free">
             <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -37,8 +37,33 @@
             <span data-i18n="loading"></span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
           </button>
+          <button type="button" id="options" aria-haspopup="dialog">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/>
+              <circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+            </svg>
+            <span data-i18n="gameOptions">Game Options</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
           <p id="loadError" role="alert" data-i18n="loadError" hidden></p>
         </div>
+        <dialog id="optionsDialog" aria-labelledby="optionsTitle">
+          <h2 id="optionsTitle" data-i18n="gameOptions">Game Options</h2>
+          <div class="scrollPanel">
+            <fieldset>
+              <legend data-i18n="damageNumbers"></legend>
+              <div class="numberOptions">
+                <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff"/><span data-i18n="off">Off</span></label>
+                <label for="numbersAll"><input type="radio" name="numbers" value="all" id="numbersAll"/><span data-i18n="allEnemies">All enemies</span></label>
+                <label for="numbersBoss"><input type="radio" name="numbers" value="boss" id="numbersBoss"/><span data-i18n="bossOnly">Bosses only</span></label>
+              </div>
+            </fieldset>
+            <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
+            <h3 data-i18n="rules">Survival rules · Read only</h3>
+            <dl id="rules"></dl>
+          </div>
+          <form method="dialog"><button type="submit" id="back" class="primary" data-i18n="backToMenu"></button></form>
+        </dialog>
       </section>
       <div id="game" hidden>
         <canvas id="stage" tabindex="-1" data-label="stage" aria-describedby="keys" data-i18n="webgl"></canvas>
@@ -77,23 +102,107 @@
           <button type="button" id="fire" data-i18n="fire"></button>
           <div><button type="button" data-code="KeyS" data-label="reverse">↓</button><button type="button" data-code="KeyW" data-label="forward">↑</button></div>
         </div>
+        <div id="survivalHud" class="survival">
+          <div id="runStatus">
+            <div class="wave"><span data-i18n="wave"></span> <strong id="wave"></strong></div>
+            <div class="totals"><span data-i18n="kills"></span> <b id="kills"></b> · <time id="time"></time></div>
+            <div id="intermission" hidden>
+              <b id="nextWave"></b>
+              <div data-i18n="remaining"></div>
+            </div>
+          </div>
+          <div id="events">
+            <div id="boss" hidden>
+              <b id="bossName"></b>
+              <progress id="bossHp" aria-labelledby="bossName"></progress>
+            </div>
+            <div id="warning" role="alert"></div>
+          </div>
+          <div id="resources">
+            <div>
+              <label for="armorBar" data-i18n="armorLabel">Armor</label>
+              <progress id="armorBar"></progress>
+              <b><span id="armorLow" data-label="armorLow" role="img" hidden>!</span> <span id="armor"></span></b>
+            </div>
+            <div>
+              <label for="ammoBar" data-i18n="ammoLabel">Ammo</label>
+              <progress id="ammoBar"></progress>
+              <b><span id="ammoEmpty" data-label="ammoEmpty" role="img" hidden>!</span> <span id="ammo"></span></b>
+            </div>
+          </div>
+          <div id="growth">
+            <b><span data-i18n="level"></span> <span id="level"></span></b>
+            <progress id="experience" data-label="experience"></progress>
+            <span id="xp"></span>
+            <span><span data-i18n="saved"></span> <b id="points"></b></span>
+          </div>
+        </div>
         <p id="notice" role="status"></p>
-        <dialog aria-labelledby="pauseTitle">
+        <dialog id="pauseDialog" aria-labelledby="pauseTitle">
           <h2 id="pauseTitle" data-i18n="paused" tabindex="-1" autofocus>Paused</h2>
-          <dl>
-            <dt data-i18n="drive"></dt><dd>W / S</dd>
-            <dt data-i18n="steer"></dt><dd>A / D</dd>
-            <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
-            <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
-            <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
-            <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
-            <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
-            <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
-            <dt data-i18n="resetScene"></dt><dd>R</dd>
-          </dl>
-          <p data-i18n="tip"></p>
-          <div><button type="button" id="restart" data-i18n="resetScene"></button><button type="button" id="resume" data-i18n="resume"></button></div>
+          <p id="lockDenied" data-i18n="lockDenied" role="alert" hidden></p>
+          <div class="survival" id="pauseStats">
+            <span><span data-i18n="kills"></span> <b id="pauseKills"></b></span>
+            <span><span data-i18n="time"></span> <b id="pauseTime"></b></span>
+          </div>
+          <div class="scrollPanel">
+            <dl id="shortcuts">
+              <dt data-i18n="drive"></dt><dd>W / S</dd>
+              <dt data-i18n="steer"></dt><dd>A / D</dd>
+              <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
+              <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
+              <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
+              <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
+              <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
+              <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
+              <dt class="freeOnly" data-i18n="resetScene"></dt><dd class="freeOnly">R</dd>
+            </dl>
+            <p class="freeOnly" data-i18n="tip"></p>
+            <p class="survival" id="survivalTip" data-i18n="survivalTip"></p>
+            <div class="survival legend">
+              <span><i class="bossIcon"></i><span data-i18n="legendBoss"></span></span>
+              <span><i class="ammoIcon"></i><span data-i18n="ammoLabel"></span></span>
+              <span><i class="repairIcon"></i><span data-i18n="legendRepair"></span></span>
+            </div>
+          </div>
+          <div class="pauseActions">
+            <button type="button" class="freeOnly" id="restart" data-i18n="resetScene"></button>
+            <button type="button" class="primary" id="resume" data-i18n="resume"></button>
+          </div>
           <button type="button" id="backToMenu" data-i18n="backToMenu"></button>
+        </dialog>
+        <dialog id="upgradeDialog" aria-labelledby="upgradeTitle" closedby="none">
+          <h2 id="upgradeTitle" data-i18n="upgrade" tabindex="-1" autofocus>Choose an upgrade</h2>
+          <p role="status">
+            <span id="refreshed" data-i18n="refreshed" hidden></span>
+            <span data-i18n="level"></span> <b id="upgradeLevel"></b> · <span data-i18n="available"></span> <b id="available"></b>
+          </p>
+          <div id="choices"></div>
+          <template id="upgradeCard">
+            <button type="button">
+              <kbd aria-hidden="true"></kbd>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg>
+              <b></b>
+              <span class="rank"></span>
+              <strong></strong>
+            </button>
+          </template>
+          <button type="button" id="savePoints"><span data-i18n="save"></span> (<span id="saveCount"></span>)</button>
+        </dialog>
+        <dialog id="resultsDialog" aria-labelledby="resultsTitle" closedby="none">
+          <h2 id="resultsTitle" data-i18n="gameOver" tabindex="-1" autofocus>Game over</h2>
+          <div class="score"><span data-i18n="cleared"></span> <strong id="cleared"></strong></div>
+          <dl class="records">
+            <dt data-i18n="reached"></dt><dd id="reached"></dd>
+            <dt data-i18n="best"></dt><dd id="best"></dd>
+          </dl>
+          <dl>
+            <dt data-i18n="time"></dt><dd id="finalTime"></dd>
+            <dt data-i18n="kills"></dt><dd id="finalKills"></dd>
+            <dt data-i18n="finalLevel"></dt><dd id="finalLevel"></dd>
+          </dl>
+          <button type="button" class="primary" id="retry" data-i18n="retry"></button>
+          <button type="button" id="resultsMenu" data-i18n="backToMenu"></button>
         </dialog>
       </div>
       <nav data-label="menu">

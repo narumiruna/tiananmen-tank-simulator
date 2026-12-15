@@ -1,0 +1,385 @@
+import * as T from "three"
+import { pickSurface, type Surface } from "../surfaces"
+import { groundAt } from "../terrain"
+import { drawEnemy, type Part, size } from "./figures"
+import { preferences } from "./options"
+import { rules } from "./rules"
+import type { Effect, Enemy, Run } from "./run"
+
+const crowd = rules.maxEnemies + 1
+const amber = 0xffd06e
+const mint = 0x52f3b3
+const dark = 0x14212d
+const colors = {
+  summon: 0xb34bff,
+  quake: 0xff8226,
+  dash: 0xff314b,
+  blast: 0xff3d1d,
+  acid: 0x89e414,
+  spit: 0x89e414,
+}
+
+// A seven-segment font shares the same camera-facing quads as health bars.
+// No DOM nodes, font loading or new textures when many hits land at once.
+const digits = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
+const segments = [
+  [0, 0.42],
+  [0.24, 0.21],
+  [0.24, -0.21],
+  [0, -0.42],
+  [-0.24, -0.21],
+  [-0.24, 0.21],
+  [0, 0],
+]
+
+function damageNumber(quad: Part, amount: number, color: number, rise: number) {
+  const text = Math.round(amount).toString()
+  quad(dark, 0, rise, 0, 0.78 * text.length + 0.26, 1.3, 1)
+  for (let i = 0; i < text.length; i++) {
+    const mask = digits[Number(text[i])]
+    const center = (i - (text.length - 1) / 2) * 0.78
+    for (let j = 0; j < segments.length; j++) {
+      if (!(mask & (1 << j))) continue
+      const [x, y] = segments[j]
+      quad(color, center + x, rise + y, 0, x ? 0.14 : 0.56, x ? 0.46 : 0.14, 1)
+    }
+  }
+}
+
+function contactShadow() {
+  const disc = new T.CircleGeometry(1, 16).rotateX(-Math.PI / 2)
+  const colors = new T.BufferAttribute(new Float32Array(disc.attributes.position.count * 4), 4)
+  for (let i = 0; i < colors.count; i++) colors.setXYZW(i, 1, 1, 1, i ? 0 : 0.7)
+  return disc.setAttribute("color", colors)
+}
+
+export function createHorde(scene: T.Scene) {
+  const root = new T.Group()
+  root.name = "Horde"
+  scene.add(root)
+  const frame = new T.Object3D()
+  const piece = new T.Object3D()
+  const tint = new T.Color()
+  const batches: T.InstancedMesh<T.BufferGeometry, T.Material>[] = []
+  const offsets = new WeakMap<Enemy, number>()
+  let serial = 0
+  let still = false
+
+  function batch(name: string, geometry: T.BufferGeometry, material: T.Material, capacity: number) {
+    const mesh = new T.InstancedMesh(geometry, material, capacity)
+    mesh.name = name
+    mesh.frustumCulled = false
+    mesh.count = 0
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    batches.push(mesh)
+    root.add(mesh)
+    const draw: Part = (color, x, y, z, w, h, d, pitch = 0, roll = 0) => {
+      if (mesh.count === capacity) return
+      piece.position.set(x, y, z)
+      piece.scale.set(w, h, d)
+      piece.rotation.set(pitch, 0, roll)
+      piece.updateMatrix()
+      mesh.setColorAt(mesh.count, tint.setHex(color))
+      mesh.setMatrixAt(mesh.count++, piece.matrix.premultiply(frame.matrix))
+    }
+    return draw
+  }
+
+  const profile = new T.LatheGeometry(
+    [
+      new T.Vector2(0, -0.5),
+      new T.Vector2(0.4, -0.41),
+      new T.Vector2(0.5, -0.22),
+      new T.Vector2(0.5, 0.27),
+      new T.Vector2(0.39, 0.445),
+      new T.Vector2(0, 0.5),
+    ],
+    8,
+  )
+  const solid = batch(
+    "Figures",
+    profile,
+    new T.MeshLambertMaterial({ flatShading: true }),
+    crowd * 32,
+  )
+  const panel = batch("Uniforms", new T.BoxGeometry(), new T.MeshLambertMaterial(), crowd * 16)
+  const spike = batch(
+    "Fangs & crests",
+    new T.ConeGeometry(0.5, 1, 6),
+    new T.MeshLambertMaterial(),
+    crowd * 2 + 12,
+  )
+  const light = batch(
+    "Eyes & markings",
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    crowd * 4 + 4,
+  )
+  const targets = batches.slice()
+
+  const shade = batch(
+    "Contact shadows",
+    contactShadow(),
+    new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
+    crowd + rules.maxSupplies,
+  )
+  const rim = batch(
+    "Boundaries",
+    new T.RingGeometry(0.94, 1, 48).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial(),
+    crowd * 4,
+  )
+  const pool = batch(
+    "Hazards",
+    new T.CircleGeometry(1, 36).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.36 }),
+    crowd * 2,
+  )
+  const drop = batch(
+    "Spores",
+    new T.IcosahedronGeometry(0.5),
+    new T.MeshBasicMaterial(),
+    crowd * 12,
+  )
+  const mark = batch(
+    "Indicators",
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    rules.maxSupplies * 12 + 10,
+  )
+  const box = batch(
+    "Supplies",
+    new T.BoxGeometry(),
+    new T.MeshLambertMaterial(),
+    rules.maxSupplies * 24,
+  )
+  const quad = batch(
+    "Health & damage",
+    new T.PlaneGeometry(),
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
+    // One bar plus up to two impacts and three contacts per second, three digits each.
+    crowd * (2 + 5 * (1 + 3 * 7)),
+  )
+
+  const frustum = new T.Frustum()
+  const projection = new T.Matrix4()
+  const bounds = new T.Sphere()
+  const local = new T.Vector3()
+
+  function place(x: number, y: number, z: number, scale = 1, yaw = 0, tilt = 0) {
+    frame.position.set(x, y, z)
+    frame.rotation.set(tilt, yaw, 0)
+    frame.scale.setScalar(scale)
+    frame.updateMatrix()
+  }
+
+  function figures(run: Run, camera: T.PerspectiveCamera) {
+    camera.updateMatrixWorld()
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(projection)
+    for (const mesh of targets) mesh.count = 0
+    for (const enemy of run.enemies) {
+      const { x, z } = enemy
+      const scale = size(enemy)
+      const { height } = groundAt(x, z, 0.3)
+      bounds.center.set(x, height + 1.5 * scale, z)
+      bounds.radius = 2.2 * scale
+      if (!frustum.intersectsSphere(bounds)) continue
+      let offset = offsets.get(enemy)
+      if (offset === undefined) {
+        offset = serial++ * 2.4
+        offsets.set(enemy, offset)
+      }
+      place(x, height, z, scale, Math.PI - enemy.heading)
+      drawEnemy(enemy, still ? 0 : run.time, offset, solid, panel, spike, light)
+    }
+  }
+
+  function supply(x: number, z: number, repair: boolean, camera: T.Camera, time: number) {
+    const color = repair ? mint : amber
+    const { height, tilt } = groundAt(x, z, 0.8)
+    place(x, height + 0.028, z, 1, 0, tilt)
+    shade(0x2a2025, 0, 0, 0, 2.3, 1, 1.9)
+    rim(color, 0, 0.012, 0, 1.57, 1, 1.57)
+    box(dark, 0, 0.6, 0, 1.84, 1.2, 1.4)
+    box(color, 0, 0.56, 0, 1.88, 0.78, 1.44)
+    box(color, 0, 1.18, 0, 1.96, 0.22, 1.53)
+    box(dark, 0, 1.46, 0, 0.68, 0.11, 0.16)
+    function icon(y: number, z: number, scale: number) {
+      if (repair) {
+        mark(color, 0, y, z, 0.8 * scale, 0.26 * scale, 0.07)
+        mark(color, 0, y, z, 0.26 * scale, 0.8 * scale, 0.08)
+      } else {
+        for (let i = -1; i <= 1; i++)
+          mark(color, i * 0.25 * scale, y, z, 0.15 * scale, 0.69 * scale, 0.07, 0, -0.12)
+      }
+    }
+    for (let side = -1; side <= 1; side += 2) {
+      box(dark, side * 0.28, 1.38, 0, 0.12, 0.22, 0.16)
+      box(dark, side * 0.67, 0.69, 0, 0.15, 1.27, 1.57)
+      box(dark, 0, 0.59, side * 0.73, 0.91, 0.86, 0.07)
+      box(color, side * 0.67, 0.97, 0, 0.18, 0.22, 1.62)
+      icon(0.59, side * 0.79, 0.78)
+    }
+    // The raised badge stays legible from either camera, even across the plaza.
+    frame.quaternion.copy(camera.quaternion)
+    frame.position.y += 2.37 + 0.085 * Math.sin(time * 3.2)
+    frame.scale.setScalar(Math.max(1, frame.position.distanceTo(camera.position) * 0.024))
+    frame.updateMatrix()
+    mark(dark, 0, 0, 0, 1.27, 1.27, 0.08)
+    mark(color, 0, 0, 0.05, 1.15, 1.15, 0.04)
+    mark(dark, 0, 0, 0.08, 1.02, 1.02, 0.04)
+    icon(0, 0.13, 1)
+  }
+
+  function effect(e: Effect, now: number) {
+    if (now < e.start || now >= e.end) return
+    const { x, z, radius, kind, origin } = e
+    const color = colors[kind]
+    const warning = now < e.active
+    const progress = warning
+      ? (now - e.start) / (e.active - e.start)
+      : (now - e.active) / (e.end - e.active)
+    const { height, tilt } = groundAt(x, z, 0.4)
+    place(x, height + 0.047, z, 1, 0, tilt)
+    pool(color, 0, 0, 0, radius, 1, radius)
+    rim(color, 0, 0.011, 0, radius, 1, radius)
+    const r = radius * (warning ? 1 - 0.88 * progress : 0.12 + 0.85 * progress)
+    rim(warning ? 0xfff6dc : color, 0, 0.023, 0, r, 1, r)
+
+    if (kind === "dash") {
+      const dx = x - origin.x
+      const dz = z - origin.z
+      const length = Math.hypot(dx, dz)
+      const heading = Math.atan2(dx, dz)
+      place(origin.x, height + 0.073, origin.z, 1, heading)
+      for (let side = -1; side <= 1; side += 2) {
+        mark(color, radius * side, 0, length / 2, 0.13, 0.055, length)
+        for (let i = 1; i <= 4; i++)
+          mark(
+            color,
+            side * 0.53,
+            0,
+            (length * i) / 5,
+            1.44,
+            0.21,
+            0.074,
+            Math.PI / 2,
+            -side * 0.69,
+          )
+      }
+    } else if (kind === "spit" && warning) {
+      const start = groundAt(origin.x, origin.z, 0.3).height + 1.77 * size(e.source)
+      for (let i = 0; i < 4; i++) {
+        const t = Math.max(0, progress - i * 0.022)
+        const d = 0.64 - i * 0.13
+        place(
+          origin.x + (x - origin.x) * t,
+          start + (height - start) * t + 11 * t * (1 - t),
+          origin.z + (z - origin.z) * t,
+        )
+        drop(i ? color : 0xd9ff4d, 0, 0, 0, d, d, d)
+      }
+    } else if (!warning) {
+      for (let i = 0; i < 7; i++) {
+        const angle = (i * 2 * Math.PI) / 7
+        const bubble = kind === "acid" || kind === "spit"
+        const distance = bubble ? radius * (0.24 + 0.1 * i) : r
+        const lift = still ? 0 : Math.sin(bubble ? now * 3 + i : progress * Math.PI)
+        const d = bubble ? 0.44 : 0.69
+        drop(
+          color,
+          Math.cos(angle) * distance,
+          bubble ? 0.23 + lift * 0.18 : 1.16 * lift,
+          Math.sin(angle) * distance,
+          d,
+          d * 1.4,
+          d,
+        )
+      }
+    }
+  }
+
+  function labels(run: Run, camera: T.PerspectiveCamera) {
+    if (!preferences.bars && preferences.numbers === "off") return
+    const screen = typeof window === "undefined" ? 720 : window.innerHeight
+    const unit =
+      (2 * T.MathUtils.clamp(screen * 0.023, 13, 22)) /
+      (camera.projectionMatrix.elements[5] * screen)
+    function above(enemy: Enemy) {
+      const { x, z, boss } = enemy
+      frame.position.set(x, groundAt(x, z, 0.3).height + (boss ? 3.25 : 2.64) * size(enemy), z)
+      const depth = -local.copy(frame.position).applyMatrix4(camera.matrixWorldInverse).z
+      if (depth < camera.near || !frustum.containsPoint(frame.position)) return false
+      frame.quaternion.copy(camera.quaternion)
+      frame.scale.setScalar(unit * depth)
+      frame.updateMatrix()
+      return true
+    }
+    if (preferences.bars) {
+      for (const enemy of run.enemies) {
+        if (enemy.boss || !above(enemy)) continue
+        const hp = enemy.hp / enemy.maxHp
+        quad(dark, 0, 0.26, 0, 2.56, 0.34, 1)
+        quad(0xff5151, (hp - 1) * 1.2, 0.26, 0, 2.4 * hp, 0.19, 1)
+      }
+    }
+    if (preferences.numbers === "off" || !run.hits.length) return
+    // Reserve vertical space for simultaneous hits, newest nearest the head.
+    const next = new Map<Enemy, number>()
+    for (let i = run.hits.length - 1; i >= 0; i--) {
+      const { enemy, amount, time } = run.hits[i]
+      if (preferences.numbers === "boss" && !enemy.boss) continue
+      if (!above(enemy)) continue
+      const rise = Math.max(next.get(enemy) ?? 0, 1.28 + (still ? 0 : (run.time - time) * 2.6))
+      damageNumber(quad, amount, enemy.boss ? amber : 0xffffff, rise)
+      next.set(enemy, rise + 1.45)
+    }
+  }
+
+  return {
+    update(run: Run, camera: T.PerspectiveCamera, reduced: boolean) {
+      still = reduced
+      for (const mesh of batches) mesh.count = 0
+      figures(run, camera)
+      for (const enemy of run.enemies) {
+        const { x, z } = enemy
+        const { height, tilt } = groundAt(x, z, 0.3)
+        place(x, height + 0.017, z, size(enemy), 0, tilt)
+        shade(0x2a2025, 0.16, 0, -0.12, 1.11, 1, 0.9)
+        if (enemy.boss) rim(0xff395c, 0, 0.02, 0, 1.18, 1, 1.18)
+      }
+      for (const item of run.progress.supplies)
+        supply(item.x, item.z, item.kind === "repair", camera, reduced ? 0 : run.time)
+      for (const e of run.effects) effect(e, run.time)
+      labels(run, camera)
+      for (const mesh of batches) {
+        mesh.visible = mesh.count > 0
+        if (!mesh.visible) continue
+        for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+          if (!attribute) continue
+          attribute.clearUpdateRanges()
+          attribute.addUpdateRange(0, attribute.itemSize * mesh.count)
+          attribute.needsUpdate = true
+        }
+      }
+    },
+    pick(run: Run, camera: T.PerspectiveCamera, hit?: Surface): Surface | undefined {
+      // Input can precede the first render. Raycast only live, currently posed
+      // bodies, not labels, floor markings, pickups or airborne effects.
+      figures(run, camera)
+      for (const mesh of targets) mesh.computeBoundingSphere()
+      const body = pickSurface(camera, targets)
+      if (!body || (hit && hit.distance <= body.distance)) return hit
+      return { ...body, kind: "pavement", index: -1 }
+    },
+    dispose() {
+      root.removeFromParent()
+      for (const mesh of batches) {
+        mesh.dispose()
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    },
+  }
+}
