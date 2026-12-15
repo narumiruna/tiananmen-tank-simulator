@@ -31,7 +31,7 @@ function skyDome(map: T.Texture) {
   return dome
 }
 
-function landscape(scene: T.Object3D, elms: T.Texture) {
+function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const transform = new T.Object3D()
   const box = new T.BoxGeometry()
   const post = new T.CylinderGeometry(1, 1, 1, 12)
@@ -53,6 +53,19 @@ function landscape(scene: T.Object3D, elms: T.Texture) {
     transform.updateMatrix()
     if (!groups.has(geo)) groups.set(geo, [])
     groups.get(geo)?.push({ matrix: transform.matrix.clone(), color: new T.Color(color) })
+  }
+  function drawParts(parent: T.Group) {
+    for (const [geo, items] of groups) {
+      const batch = new T.InstancedMesh(geo, new T.MeshStandardMaterial(), items.length)
+      items.forEach(({ matrix, color }, i) => {
+        batch.setMatrixAt(i, matrix)
+        batch.setColorAt(i, color)
+      })
+      batch.castShadow = geo !== flower
+      batch.receiveShadow = true
+      parent.add(batch)
+    }
+    groups.clear()
   }
   function pole(x: number, z: number) {
     const bronze = 0x544638
@@ -147,6 +160,12 @@ function landscape(scene: T.Object3D, elms: T.Texture) {
     part(box, 0, 0.15 + i * 0.3, flagZ, 9 - 0.6 * i, 0.3, 9 - 0.6 * i, 0xd5cebf)
   part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
   part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
+  for (const s of [-1, 1]) {
+    part(box, 90 * s, 0.205, 25, 4, 0.41, 230, 0x959380)
+    part(box, 90 * s, 0.62, 25, 3.8, 0.55, 230, 0x4e5b33)
+  }
+  drawParts(scene)
+
   // Southern colonnade beyond the monument.
   part(box, 0, 22.3, 166, 45, 5.1, 36, 0xc7b997)
   part(box, 0, 25.2, 166, 48, 0.73, 38, 0xb07636)
@@ -199,7 +218,7 @@ function landscape(scene: T.Object3D, elms: T.Texture) {
   )
   text.rotation.y = Math.PI
   text.position.set(0, 19, monumentZ - 2.36)
-  scene.add(text)
+  buildings.add(text)
   for (const s of [-1, 1]) {
     for (let i = -5; i <= 5; i++) {
       part(box, i * 1.41, 2.98, monumentZ + s * 7.2, 0.25, 1.55, 0.25, 0xe4dcc4)
@@ -256,8 +275,6 @@ function landscape(scene: T.Object3D, elms: T.Texture) {
     ])
       part(box, 100 * s, y, 33, w, h, 99, color)
     for (const z of [-72, 142]) part(box, 103 * s, 1, z, 28, 2, 6, 0xb2a798)
-    part(box, 90 * s, 0.205, 25, 4, 0.41, 230, 0x959380)
-    part(box, 90 * s, 0.62, 25, 3.8, 0.55, 230, 0x4e5b33)
   }
   for (let i = 0; i < 36; i++) {
     const x = -190 + i * 11
@@ -266,16 +283,7 @@ function landscape(scene: T.Object3D, elms: T.Texture) {
     for (let y = 2; y < h; y += 3)
       part(box, x, y, 190.9 + Math.cos(i * 44) * 12, 13, 1.54, 0.3, 0x6d7478)
   }
-  for (const [geo, items] of groups) {
-    const batch = new T.InstancedMesh(geo, new T.MeshStandardMaterial(), items.length)
-    items.forEach(({ matrix, color }, i) => {
-      batch.setMatrixAt(i, matrix)
-      batch.setColorAt(i, color)
-    })
-    batch.castShadow = geo !== flower
-    batch.receiveShadow = true
-    scene.add(batch)
-  }
+  drawParts(buildings)
   // Keep the atlas on the CPU so a hit between branches doesn't stall on a GPU readback.
   const image = elms.image as HTMLImageElement
   const mask = document.createElement("canvas")
@@ -439,9 +447,10 @@ export async function createWorld(scene: T.Scene) {
   // Only scenery and practice props can receive surface effects, not the sky or walkers.
   const scenery = new T.Group()
   scene.add(scenery)
-  scenery.add(ground)
-  landscape(scenery, trees)
-  const flags = createGate(scenery, portrait)
+  const buildings = new T.Group()
+  scenery.add(ground, buildings)
+  landscape(scenery, buildings, trees)
+  const flags = createGate(scenery, buildings, portrait)
   const flag = makeFlag(scenery)
   const walk = createPedestrians(scene)
   let walkClock = 0
@@ -451,6 +460,7 @@ export async function createWorld(scene: T.Scene) {
     wood,
     patina,
     scenery,
+    buildings,
     react(time: number) {
       holdUntil = time + 0.55
     },
