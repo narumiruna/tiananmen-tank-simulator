@@ -1,4 +1,4 @@
-# 天安門廣場場景參考圖
+# 天安門廣場場景參考圖與特效參考影片
 
 這些圖片用來核對[遊戲場景](prd/tank-simulator.md)的布局、建築比例與視角。各圖拍攝或繪製的年代不同，不能合併視為某一天的實景。遊戲沒有使用這些圖片作為貼圖。
 
@@ -21,3 +21,10 @@
 - **人民大會堂正面**：[圖片](https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Great_Hall_of_the_People_%2854135740967%29.jpg/1280px-Great_Hall_of_the_People_%2854135740967%29.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Great_Hall_of_the_People_(54135740967).jpg)。看淺色立柱、深色窗格與寬階梯的比例，對照[西側立面](../src/world.ts)。
 - **東側博物館舊照（1996 年）**：[圖片](https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/1996_-247-19a_Museums_of_the_Chinese_Revolution_and_of_Chinese_History.jpg/330px-1996_-247-19a_Museums_of_the_Chinese_Revolution_and_of_Chinese_History.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1996_-247-19a_Museums_of_the_Chinese_Revolution_and_of_Chinese_History.jpg)。看中央柱廊與兩端較高的量體，區分東西兩側建築。舊照不代表現今的完整立面。
 - **人民英雄紀念碑與南側紀念堂**：[圖片](https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Beijing%2C_Tiananmen_Square_%286169820273%29.jpg/1280px-Beijing%2C_Tiananmen_Square_%286169820273%29.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beijing,_Tiananmen_Square_(6169820273).jpg)。看碑頂出簷、碑身和多層基座的寬度變化，以及紀念堂在碑後露出的高度。
+
+## 開砲特效
+
+以下影片只用來比較動畫節奏。開砲特效的貼圖和音效均由程式產生。
+
+- [Blender Tank Muzzle Flash Simulation Tutorial（0:00–0:04）](https://www.youtube.com/watch?v=VrtS_j3fhRI)：看開場側視鏡頭。短促的亮光消失後，貼地的塵霧仍往外擴散。
+- [World of Tanks 新舊音效與特效對照（10:29–11:03）](https://www.youtube.com/watch?v=gY0EO65dwHI&t=629s)：比較車旁的低層揚塵和前方較高的白煙，以及兩者散開後，視線恢復的速度。

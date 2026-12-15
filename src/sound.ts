@@ -52,44 +52,40 @@ export class Engine {
     if (this.volume && this.context)
       this.volume.gain.setTargetAtTime(0, this.context.currentTime, 0.02)
   }
-  burst() {
+  burst(hit: boolean) {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.master) return
     const tone = ctx.createOscillator()
     const gain = ctx.createGain()
     const t = ctx.currentTime
-    tone.frequency.setValueAtTime(205, t)
-    tone.frequency.exponentialRampToValueAtTime(42, t + 0.22)
+    tone.frequency.setValueAtTime(158, t)
+    tone.frequency.exponentialRampToValueAtTime(61, t + 0.09)
+    tone.frequency.exponentialRampToValueAtTime(37, t + 0.5)
     gain.gain.setValueAtTime(0.001, t)
-    gain.gain.linearRampToValueAtTime(0.49, t + 0.012)
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
+    gain.gain.linearRampToValueAtTime(0.48, t + 0.009)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.62)
     tone.connect(gain).connect(this.master)
-    tone.start()
-    tone.stop(t + 0.41)
-    if (this.noise) {
-      // An arcade snap on top of the soft bass thump, with no external recording.
-      const snap = ctx.createBufferSource()
-      snap.buffer = this.noise
-      const texture = ctx.createBiquadFilter()
-      texture.type = "bandpass"
-      texture.frequency.value = 1100
-      texture.Q.value = 0.7
-      const transient = ctx.createGain()
-      transient.gain.setValueAtTime(0.65, t)
-      transient.gain.exponentialRampToValueAtTime(0.001, t + 0.16)
-      snap.connect(texture).connect(transient).connect(this.master)
-      snap.start(t)
-      snap.stop(t + 0.18)
-    }
+    tone.start(t)
+    tone.stop(t + 0.63)
+    // A sharp attack, a rolling low tail and a separate contact cue.
+    this.playNoise(2700, 1.4, 1, 0)
+    this.playNoise(360, 0.31, 1.55, 0.027)
+    if (hit) this.playNoise(1800, 0.8, 0.72, 0.115)
   }
   impact(wood: boolean) {
+    this.playNoise(wood ? 1150 : 355, 1, 1, 0)
+  }
+  private playNoise(frequency: number, rate: number, level: number, delay: number) {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.master || !this.noise) return
     const source = ctx.createBufferSource()
     source.buffer = this.noise
+    source.playbackRate.value = rate
     const filter = ctx.createBiquadFilter()
-    filter.frequency.value = wood ? 1150 : 355
-    source.connect(filter).connect(this.master)
-    source.start()
+    filter.frequency.value = frequency
+    const gain = ctx.createGain()
+    gain.gain.value = level
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start(ctx.currentTime + delay)
   }
 }

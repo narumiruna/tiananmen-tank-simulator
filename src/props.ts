@@ -2,6 +2,7 @@ import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
 import { coneHalfWidth, type Simulation, trackOffset } from "./game"
+import { pickSurface } from "./surfaces"
 
 const baseHeight = 0.06
 
@@ -212,27 +213,23 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     pieces.instanceMatrix.needsUpdate = cones.instanceMatrix.needsUpdate = true
   }
   reset()
-  // Pick the visible prop instance, not the vehicle, pedestrians or particle groups.
-  const surfaces = scene.children.filter(
-    (mesh) => mesh instanceof T.Mesh && !mesh.material.transparent,
-  )
-  const ray = new T.Raycaster()
-  const center = new T.Vector2()
   return {
     reset,
-    pick(camera: T.Camera) {
-      camera.updateMatrixWorld()
-      ray.setFromCamera(center, camera)
-      const hit = ray.intersectObjects(surfaces, false)[0]
-      const id = hit?.instanceId
-      if (id === undefined || (hit.object !== pieces && hit.object !== cones)) return -1
-      return starts.findIndex(({ start, end }, i) =>
-        car.props[i].kind === "crate"
-          ? hit.object === pieces && id >= start && id < end
-          : hit.object === cones && id === start,
-      )
+    pick(camera: T.Camera, scenery: T.Group) {
+      const hit = pickSurface(camera, [scenery, pieces, cones])
+      if (!hit) return
+      const { object, instanceId: id } = hit
+      let index = -1
+      if (id !== undefined && (object === pieces || object === cones)) {
+        index = starts.findIndex(({ start, end }, i) =>
+          car.props[i].kind === "crate"
+            ? object === pieces && id >= start && id < end
+            : object === cones && id === start,
+        )
+      }
+      return { ...hit, index }
     },
-    crush(index: number) {
+    crush(index: number, showDust: boolean) {
       const prop = car.props[index]
       // Include rotation: during a pivot, points on opposite tracks move in opposite directions.
       const dx = prop.x - car.x
@@ -240,11 +237,13 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
       const vx = car.speed * Math.sin(car.heading) - car.turnRate * dz
       const vz = -car.speed * Math.cos(car.heading) + car.turnRate * dx
       const heading = vx || vz ? Math.atan2(vx, -vz) : car.heading
-      const sprite = dust[puff++ % dust.length]
-      sprite.position.set(prop.x, 0.24, prop.z)
-      sprite.scale.setScalar(0.9)
-      sprite.material.opacity = prop.kind === "crate" ? 0.68 : 0.24
-      sprite.visible = true
+      if (showDust) {
+        const sprite = dust[puff++ % dust.length]
+        sprite.position.set(prop.x, 0.24, prop.z)
+        sprite.scale.setScalar(0.9)
+        sprite.material.opacity = prop.kind === "crate" ? 0.68 : 0.24
+        sprite.visible = true
+      }
       fallen[index] = {
         time: 0,
         heading,

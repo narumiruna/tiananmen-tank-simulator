@@ -95,7 +95,7 @@ async function play() {
     hud(car, angle)
   }
   function crush(index: number) {
-    props.crush(index)
+    props.crush(index, !reduced.matches)
     sound.impact(car.props[index].kind === "crate")
     pitch = 0.026
     settleUntil = time + 1.15
@@ -116,20 +116,23 @@ async function play() {
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     follow(dt)
     const tilt = view.aiming ? T.MathUtils.clamp(-view.height * 0.35, -0.08, 0.055) : 0
-    vehicle(car, reduced.matches ? 0 : pitch, tilt)
+    const origin = vehicle(car, reduced.matches ? 0 : pitch, tilt)
     if (input.takeShot() && pulse.ready(time)) {
-      const index = props.pick(camera)
-      const hit = car.breakProp(index)
-      if (hit) {
-        sound.impact(car.props[index].kind === "crate")
-        props.crush(index)
+      const hit = props.pick(camera, world.scenery)
+      if (hit && car.breakProp(hit.index)) {
+        sound.impact(car.props[hit.index].kind === "crate")
+        props.crush(hit.index, false)
         settleUntil = time + 1.15
       }
-      sound.burst()
+      sound.burst(!!hit)
       if (!reduced.matches) world.react(time)
-      pulse.start(time, car, hit ? car.props[index] : undefined)
+      pulse.start(time, origin, hit)
     }
-    pulse.update(time, reduced.matches)
+    const kick = pulse.update(time, reduced.matches)
+    if (kick) {
+      camera.translateZ(kick * 0.65)
+      camera.rotateX(kick * 0.016)
+    }
     props.update(dt, time)
     world.update(car, camera, reduced.matches ? 0 : time)
     if (!paused) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)

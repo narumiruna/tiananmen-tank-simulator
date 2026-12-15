@@ -68,6 +68,9 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   const hull = model.getObjectByName("Hull")
   const turret = model.getObjectByName("Turret")
   if (!hull || !turret) throw new Error("Missing vehicle nodes")
+  const flashOrigin = new T.Object3D()
+  flashOrigin.position.set(0, 0.55, -5.05)
+  turret.add(flashOrigin)
   weather(hull, patina)
   const padsL = runningGear(hull, "PadL", false)
   const padsR = runningGear(hull, "PadR", false)
@@ -100,5 +103,6 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
     padsR(car.right)
     wheelsL(car.left)
     wheelsR(car.right)
+    return flashOrigin
   }
 }

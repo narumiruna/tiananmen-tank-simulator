@@ -31,7 +31,7 @@ function skyDome(map: T.Texture) {
   return dome
 }
 
-function landscape(scene: T.Scene, elms: T.Texture) {
+function landscape(scene: T.Object3D, elms: T.Texture) {
   const transform = new T.Object3D()
   const box = new T.BoxGeometry()
   const post = new T.CylinderGeometry(1, 1, 1, 12)
@@ -276,15 +276,35 @@ function landscape(scene: T.Scene, elms: T.Texture) {
     batch.receiveShadow = true
     scene.add(batch)
   }
+  // Keep the atlas on the CPU so a hit between branches doesn't stall on a GPU readback.
+  const image = elms.image as HTMLImageElement
+  const mask = document.createElement("canvas")
+  mask.width = image.width
+  mask.height = image.height
+  const pixels = context2D(mask, { willReadFrequently: true })
+  pixels.drawImage(image, 0, 0)
+  class Tree extends T.Sprite {
+    override raycast(ray: T.Raycaster, hits: T.Intersection[]) {
+      const index = hits.length
+      super.raycast(ray, hits)
+      const uv = hits[index]?.uv
+      const { map, alphaTest } = this.material
+      if (!uv || !map) return
+      const { x, y } = map.transformUv(uv)
+      const { data } = pixels.getImageData(x * mask.width, y * mask.height, 1, 1)
+      if (data[3] < alphaTest * 255) hits.pop()
+    }
+  }
   let treeIndex = 0
   const leaves = [0, 1].map((index) => {
     const map = elms.clone()
     map.offset.x = index / 2
     map.repeat.x = 0.5
+    map.updateMatrix()
     return new T.SpriteMaterial({ map, transparent: false, alphaTest: 0.44, color: 0xc7beb0 })
   })
   function addTree(x: number, z: number, size: number) {
-    const tree = new T.Sprite(leaves[treeIndex++ % 2])
+    const tree = new Tree(leaves[treeIndex++ % 2])
     tree.position.set(x, size * 0.476, z)
     tree.scale.set(size * 0.93, size, 1)
     scene.add(tree)
@@ -301,7 +321,7 @@ function landscape(scene: T.Scene, elms: T.Texture) {
   }
 }
 
-function makeFlag(scene: T.Scene) {
+function makeFlag(scene: T.Object3D) {
   const fabric = document.createElement("canvas")
   fabric.width = 384
   fabric.height = 256
@@ -415,10 +435,13 @@ export async function createWorld(scene: T.Scene) {
   )
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
-  scene.add(ground)
-  landscape(scene, trees)
-  const flags = createGate(scene, portrait)
-  const flag = makeFlag(scene)
+  // Only scenery and practice props can receive surface effects, not the sky or walkers.
+  const scenery = new T.Group()
+  scene.add(scenery)
+  scenery.add(ground)
+  landscape(scenery, trees)
+  const flags = createGate(scenery, portrait)
+  const flag = makeFlag(scenery)
   const walk = createPedestrians(scene)
   let walkClock = 0
   let lastWalk = 0
@@ -426,6 +449,7 @@ export async function createWorld(scene: T.Scene) {
   return {
     wood,
     patina,
+    scenery,
     react(time: number) {
       holdUntil = time + 0.55
     },
