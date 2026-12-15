@@ -2,4 +2,5 @@ import Verifier.ArmorReadout
 import Verifier.BestWave
 import Verifier.ImpactFeedback
 import Verifier.Platform
+import Verifier.Pursuit
 import Verifier.SquareMotion83fde9c
