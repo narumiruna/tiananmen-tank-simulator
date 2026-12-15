@@ -6,6 +6,7 @@ import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { Simulation } from "./game"
 import { instruments } from "./hud"
+import { clearNotice, compassLabels, setupLanguage, showNotice } from "./i18n"
 import { controls, verticalAim } from "./input"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
@@ -14,7 +15,8 @@ import { Engine } from "./sound"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
-const notice = get<HTMLElement>("#notice")
+setupLanguage()
+
 async function play() {
   const canvas = get<HTMLCanvasElement>("#stage")
   const renderer = new T.WebGLRenderer({
@@ -86,7 +88,7 @@ async function play() {
     }
     const angle = view.aiming ? car.azimuth : car.heading + view.orbit
     positionCamera(camera, car, angle, view)
-    hud(car, angle)
+    hud(car, angle, compassLabels)
   }
   function crush(index: number) {
     props.crush(index, !reduced.matches)
@@ -146,17 +148,15 @@ async function play() {
     dirty = false
     renderer.render(scene, camera)
   })
-  notice.textContent = ""
-  canvas.addEventListener("webglcontextlost", () => {
-    notice.textContent = "畫面中斷，正在等待顯示裝置恢復…"
-  })
+  clearNotice("loading")
+  canvas.addEventListener("webglcontextlost", () => showNotice("contextLost"))
   canvas.addEventListener("webglcontextrestored", () => {
-    notice.textContent = ""
+    clearNotice("contextLost")
     dirty = true
   })
 }
 
 play().catch((error) => {
   console.error(error)
-  notice.textContent = "無法載入廣場。請確認瀏覽器支援 WebGL 2，再重新整理。"
+  showNotice("loadError")
 })

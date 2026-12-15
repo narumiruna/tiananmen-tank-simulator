@@ -1,6 +1,7 @@
 import { MathUtils } from "three"
 import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
+import { clearNotice, showNotice } from "./i18n"
 import type { Engine } from "./sound"
 
 const minHeight = -0.15
@@ -35,12 +36,10 @@ export function controls(
   }
   const view = { ...initialView }
   const locked = () => document.pointerLockElement === canvas
-  const notice = get("#notice")
   let orbitPointer: number | undefined
   let previousX: number | undefined
   let pendingShot = false
   let noticeTimer = 0
-  const fallback = "無法鎖定游標。可按住左鍵拖曳或用方向鍵瞄準，按 Enter 開砲。"
   function setAim(active: boolean) {
     if (view.aiming === active) return
     // Keep the framing when switching between vehicle-relative and free mouse look.
@@ -72,11 +71,11 @@ export function controls(
   }
   get("#fire").onclick = fire
   function hideFallback() {
-    if (notice.textContent === fallback) notice.textContent = ""
+    clearNotice("pointerLockError")
   }
   function lockFailed() {
     if (!view.aiming || locked()) return
-    notice.textContent = fallback
+    showNotice("pointerLockError")
     window.clearTimeout(noticeTimer)
     noticeTimer = window.setTimeout(hideFallback, 4000)
   }
@@ -150,6 +149,7 @@ export function controls(
   )
   window.addEventListener("keydown", (e) => {
     if (pause.open || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+    if (e.target instanceof HTMLSelectElement) return
     if (
       e.code === "Space" &&
       e.target instanceof HTMLButtonElement &&

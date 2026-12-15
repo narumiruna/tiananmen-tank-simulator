@@ -1,0 +1,56 @@
+import { readFile } from "node:fs/promises"
+import { expect, test, vi } from "vitest"
+import { clearNotice, resolveLocale, showNotice, withFallback } from "../src/i18n"
+import en from "../src/locales/en.json"
+import ja from "../src/locales/ja.json"
+import zhTW from "../src/locales/zh-TW.json"
+
+test("a supported saved choice overrides the browser's preferences", () => {
+  expect(resolveLocale("zh-TW", ["en-US", "ja-JP"])).toBe("zh-TW")
+  expect(resolveLocale("en", ["ja-JP"])).toBe("en")
+})
+
+test("use the first supported browser language when a saved choice is missing or invalid", () => {
+  expect(resolveLocale(null, ["fr", "ja-JP", "en-US"])).toBe("ja")
+  expect(resolveLocale("invalid", ["zh-Hant-TW", "ja"])).toBe("zh-TW")
+  expect(resolveLocale(null, ["en-GB", "ja"])).toBe("en")
+  expect(resolveLocale(null, ["fr-FR"])).toBe("en")
+  expect(resolveLocale(null, [])).toBe("en")
+})
+
+test("missing messages fall back to English without replacing translated messages", () => {
+  const messages = withFallback({ sound: ja.messages.sound })
+  expect(messages.sound).toBe(ja.messages.sound)
+  expect(messages.pause).toBe(en.messages.pause)
+})
+
+test("expiring a temporary notice does not clear a newer status", () => {
+  const notice = { dataset: {}, textContent: "" }
+  vi.stubGlobal("document", { querySelector: () => notice })
+  try {
+    showNotice("pointerLockError")
+    showNotice("contextLost")
+    clearNotice("pointerLockError")
+    expect(notice.textContent).toBe(en.messages.contextLost)
+    clearNotice("contextLost")
+    expect(notice.textContent).toBe("")
+    expect(notice.dataset).not.toHaveProperty("i18n")
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("all catalogs cover the UI and provide native language names and eight compass points", async () => {
+  expect([en.name, ja.name, zhTW.name]).toEqual(["English", "日本語", "正體中文"])
+  const html = await readFile("index.html", "utf8")
+  for (const [, key] of html.matchAll(/data-(?:i18n|label)="([^"]+)"/g)) {
+    expect(en.messages).toHaveProperty(key)
+  }
+  for (const catalog of [en, ja, zhTW]) {
+    expect(Object.keys(catalog.messages).sort()).toEqual(Object.keys(en.messages).sort())
+    expect(catalog.compass).toHaveLength(8)
+    for (const value of [...catalog.compass, ...Object.values(catalog.messages)]) {
+      expect(value.trim()).not.toBe("")
+    }
+  }
+})
