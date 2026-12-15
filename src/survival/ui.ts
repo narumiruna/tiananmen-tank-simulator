@@ -241,10 +241,10 @@ export function createSurvivalUI(run: Run, actions: Actions) {
 
   return {
     update() {
-      // A player can return to the menu before losing their remaining armor.
-      recordBest(run.cleared)
       hud()
       if (upgrade.open || results.open) return
+      // Save new records before a possible menu exit; recheck other tabs at game over.
+      if (run.cleared > preferences.best || run.over) recordBest(run.cleared)
       if (run.over) {
         actions.suspend()
         showResults(run)

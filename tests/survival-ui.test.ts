@@ -53,6 +53,40 @@ test("display preferences are independent and the best clear count never decreas
   expect(next.bars.checked).toBe(true)
 })
 
+test("an older tab cannot replace a newer best with a lower clear count", async () => {
+  const data = storage()
+  const key = `${prefix}best`
+  const first = await import("../src/survival/options")
+  vi.resetModules()
+  const second = await import("../src/survival/options")
+
+  first.recordBest(8)
+  second.recordBest(4)
+  expect(data.get(key)).toBe("8")
+  expect(second.preferences.best).toBe(8)
+
+  second.recordBest(9)
+  first.recordBest(8)
+  expect(first.preferences.best).toBe(9)
+  expect(data.get(key)).toBe("9")
+})
+
+test("a fresh storage read ignores invalid scores and keeps higher in-memory records", async () => {
+  const data = storage()
+  const key = `${prefix}best`
+  const { recordBest, preferences } = await import("../src/survival/options")
+  data.set(key, "5.5")
+  recordBest(4)
+  expect(data.get(key)).toBe("4")
+  data.set(key, "9007199254740992")
+  recordBest(0)
+  expect(preferences.best).toBe(4)
+  data.set(key, String(Number.MAX_SAFE_INTEGER))
+  recordBest(5)
+  expect(preferences.best).toBe(Number.MAX_SAFE_INTEGER)
+  expect(data.get(key)).toBe(String(Number.MAX_SAFE_INTEGER))
+})
+
 test("unrecognized local values revert to survival defaults", async () => {
   const data = storage()
   data.set(`${prefix}numbers`, "invalid")
