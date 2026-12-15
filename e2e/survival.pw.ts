@@ -182,6 +182,26 @@ for (const locale of locales) {
   })
 }
 
+for (const [mode, action] of [
+  ["start", "Escape"],
+  ["free", "Escape"],
+  ["free", "restart"],
+]) {
+  test(`${mode}: braking after ${action} does not reopen pause`, async ({ page }) => {
+    await page.locator(`#${mode}`).click()
+    const stage = page.locator("#stage")
+    await expect(stage).toBeFocused()
+    await page.locator("#pause").click()
+    await expect(page.locator("#pauseTitle")).toBeFocused()
+    if (action === "Escape") await page.keyboard.press("Escape")
+    else await page.locator("#restart").click()
+    await expect(page.locator("#pauseDialog")).toBeHidden()
+    await page.keyboard.press("Space")
+    expect(await page.locator("#pauseDialog").isVisible()).toBe(false)
+    await expect(stage).toBeFocused()
+  })
+}
+
 test("free mode shows the left-click hint only while the pointer is locked", async ({ page }) => {
   await page.locator("#free").click()
   const stage = page.locator("#stage")
