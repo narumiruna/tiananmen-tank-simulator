@@ -40,7 +40,7 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled.
 
-Press `Esc` or `Tab` to leave aim mode without resetting the scene. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
+In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without resetting. Press `Tab` again to reach the language selector. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
 
 | Action                                              | Keyboard and mouse                                       | Touch                               |
 | --------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
