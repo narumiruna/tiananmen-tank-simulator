@@ -5,6 +5,9 @@
     "title": "Tiananmen Square | Tank Simulator",
     "location": "Tiananmen Square",
     "subtitle": "Tank Simulator",
+    "startGame": "Start Game",
+    "freeMode": "Free Mode",
+    "backToMenu": "Back to Main Menu",
     "stage": "Third-person tank driving simulator in Tiananmen Square",
     "webgl": "Use a browser that supports WebGL 2.",
     "menu": "Simulator controls",
@@ -42,7 +45,7 @@
     "tip": "Try shooting the crates and traffic cones or driving over them.",
     "resume": "Resume",
     "loading": "Loading the square…",
-    "loadError": "Could not load the square. Check that your browser supports WebGL 2, then reload the page.",
+    "loadError": "Could not load the square. Check that your browser supports WebGL 2, then try again.",
     "contextLost": "Rendering interrupted. Waiting for the graphics device to recover…",
     "pointerLockError": "Could not lock the pointer. Drag with the left mouse button or use the arrow keys to aim. Press Enter to fire."
   }

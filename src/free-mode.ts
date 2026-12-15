@@ -1,0 +1,163 @@
+import * as T from "three"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { createBuildingDamage } from "./building-damage"
+import { positionCamera } from "./camera"
+import { damageTexture } from "./damage-texture"
+import { get } from "./dom"
+import { Simulation } from "./game"
+import { instruments } from "./hud"
+import { clearNotice, compassLabels, showNotice } from "./i18n"
+import { controls, verticalAim } from "./input"
+import { createProps } from "./props"
+import { createPulse } from "./pulse"
+import { createRailMeshes } from "./rail-mesh"
+import type { Engine } from "./sound"
+import { createVehicle } from "./vehicle"
+import { createWorld } from "./world"
+
+export async function createFreeMode(sound: Engine) {
+  const canvas = get<HTMLCanvasElement>("#stage")
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(47, 1, 0.15, 470)
+  const car = new Simulation()
+  const [world, model] = await Promise.all([
+    createWorld(scene),
+    new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kestrel.glb`),
+  ])
+  const vehicle = createVehicle(model.scene, world.patina)
+  scene.add(model.scene)
+  const props = createProps(scene, car, world.wood)
+  const rails = createRailMeshes(world.scenery, car)
+  const damage = createBuildingDamage(scene, world.buildings, damageTexture())
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  const hud = instruments()
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+  let time = 0
+  let last = 0
+  let pitch = 0
+  let dirty = true
+  let settleUntil = 0
+  const pulse = createPulse(scene, (hit) => {
+    damage.hit(hit, time, reduced.matches)
+    sound.impact(hit.kind)
+    if (car.breakProp(hit.index)) {
+      props.crush(hit.index, false)
+      settleUntil = time + 1.15
+    }
+  })
+  let lastAzimuth = Number.NaN
+  let lastAim = 0
+  const input = controls(canvas, car, sound, () => {
+    props.reset()
+    rails.reset()
+    pulse.reset()
+    damage.reset()
+    sound.stop()
+    world.resetWalkers()
+    time = last = pitch = settleUntil = 0
+    dirty = true
+  })
+  const view = input.view
+  function resize() {
+    camera.aspect = innerWidth / innerHeight
+    camera.fov = Math.min(69, 47 + Math.max(0, 1.28 - camera.aspect) * 28)
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio, 1920 / innerWidth, 1600 / innerHeight))
+    renderer.setSize(innerWidth, innerHeight, false)
+    dirty = true
+  }
+  function follow(dt: number) {
+    if (view.initial && (car.speed || car.turnRate)) {
+      view.orbit = T.MathUtils.damp(view.orbit, 0, 2.3, dt)
+      if (Math.abs(view.orbit) < 0.002) {
+        view.orbit = 0
+        view.initial = false
+      }
+    }
+    const angle = view.aiming ? car.azimuth : car.heading + view.orbit
+    positionCamera(camera, car, angle, view)
+    hud(car, angle, compassLabels)
+  }
+  function crush(index: number) {
+    props.crush(index, !reduced.matches)
+    sound.impact(car.props[index].kind === "crate" ? "wood" : "plastic")
+    pitch = 0.026
+    settleUntil = time + 1.15
+  }
+  function frame(now: number) {
+    const paused = input.paused()
+    if (paused && !dirty) {
+      last = 0
+      return
+    }
+    const dt = last && !paused ? Math.min(0.1, (now - last) / 1000) : 0
+    last = now
+    const before = car.speed
+    const heading = car.heading
+    const broken = car.brokenRails.size
+    car.step(input.drive(dt), dt, crush)
+    time += dt
+    if (car.brokenRails.size > broken) {
+      sound.impact("masonry")
+      settleUntil = Math.max(settleUntil, time + 0.3)
+    }
+    rails.update(dt, reduced.matches)
+    const acceleration = dt ? (car.speed - before) / dt : 0
+    pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
+    follow(dt)
+    const aim = verticalAim(view)
+    const origin = vehicle(car, reduced.matches ? 0 : pitch, aim)
+    if (input.takeShot() && pulse.ready(time)) {
+      const hit = props.pick(camera, world.scenery)
+      sound.burst()
+      if (!reduced.matches) world.react(time)
+      pulse.start(time, origin, hit)
+    }
+    const kick = pulse.update(time, reduced.matches)
+    if (kick) {
+      camera.translateZ(kick * 0.65)
+      camera.rotateX(kick * 0.016)
+    }
+    damage.update(time, reduced.matches)
+    props.update(dt, time)
+    world.update(car, camera, reduced.matches ? 0 : time)
+    if (!paused) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
+    renderer.shadowMap.needsUpdate =
+      dirty ||
+      !!before ||
+      !!car.speed ||
+      heading !== car.heading ||
+      lastAzimuth !== car.azimuth ||
+      lastAim !== aim ||
+      Math.abs(pitch) > 0.0001 ||
+      time < settleUntil
+    lastAzimuth = car.azimuth
+    lastAim = aim
+    dirty = false
+    renderer.render(scene, camera)
+  }
+  canvas.addEventListener("webglcontextlost", () => showNotice("contextLost"))
+  canvas.addEventListener("webglcontextrestored", () => {
+    clearNotice("contextLost")
+    dirty = true
+  })
+  return {
+    start() {
+      resize()
+      window.addEventListener("resize", resize)
+      renderer.setAnimationLoop(frame)
+    },
+    stop() {
+      renderer.setAnimationLoop(null)
+      window.removeEventListener("resize", resize)
+      input.reset()
+    },
+  }
+}
