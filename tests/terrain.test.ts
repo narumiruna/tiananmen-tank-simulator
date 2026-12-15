@@ -41,16 +41,57 @@ test.each(bridges)("drive up and down the bridge at x=$x, then back onto the ave
 test("the riverbank and deck edges still stop the vehicle after the rail falls", () => {
   const bank = start(7, -60)
   drive(bank, 6)
-  expect(bank.z).toBeGreaterThan(bridgeSouth)
+  expect(bank.z - 3.05).toBeCloseTo(bridgeSouth, 5)
   expect(bank.speed).toBe(0)
   expect(bank.brokenRails.size).toBeGreaterThan(0)
   const car = start(13, -87, Math.PI / 2)
   drive(car, 2)
   expect([...car.brokenRails.keys()].some((r) => r.kind === "bridge")).toBe(true)
-  expect(car.x).toBeCloseTo(14.35, 5)
+  expect(car.x + 3.05).toBeCloseTo(16.1, 5)
   expect(car.speed).toBe(0)
   drive(car, 0.5, -1)
-  expect(car.x).toBeLessThan(14)
+  expect(car.x).toBeLessThan(13)
+})
+
+test.each([-1, 1])("a diagonal drive (%i) stops at the outer corner, not the center", (forward) => {
+  const car = start(13, -87, Math.PI / 8)
+  drive(car, 2, forward)
+  const corner = 1.75 * Math.cos(car.heading) + 3.05 * Math.sin(car.heading)
+  expect((car.x - 13) * forward + corner).toBeCloseTo(3.1, 5)
+  expect(car.speed).toBe(0)
+})
+
+test.each([-1, 1])("a pivot (%i) stops at the deck edge and can turn back", (turn) => {
+  const car = start(13, -87)
+  drive(car, 2, 0, turn)
+  const { heading, left, right } = car
+  expect(heading * turn).toBeGreaterThan(0)
+  expect(1.75 * Math.cos(heading) + 3.05 * Math.abs(Math.sin(heading))).toBeCloseTo(3.1, 5)
+  expect(car.turnRate).toBe(0)
+  drive(car, 1, 0, turn)
+  expect([car.heading, car.left, car.right]).toEqual([heading, left, right])
+  drive(car, 0.3, 0, -turn)
+  expect(Math.abs(car.heading)).toBeLessThan(Math.abs(heading))
+})
+
+test("turning while driving keeps the whole body on the narrow bridge", () => {
+  const car = start(13, -87)
+  const body = new T.Box3(new T.Vector3(-1.75, 0, -3.05), new T.Vector3(1.75, 0, 3.05))
+  for (let i = 0; i < 60; i++) {
+    drive(car, 1 / 30, 1, 1)
+    const pose = new T.Matrix4().makeRotationY(-car.heading).setPosition(car.x, 0, car.z)
+    const bounds = body.clone().applyMatrix4(pose)
+    expect(bounds.min.x).toBeGreaterThanOrEqual(9.9)
+    expect(bounds.max.x).toBeLessThanOrEqual(16.1)
+  }
+  expect(car.x).toBeGreaterThan(13)
+  expect(car.heading).toBeGreaterThan(0)
+})
+
+test("the wide center bridge still has room for a full pivot", () => {
+  const car = start(0, -87)
+  drive(car, 6, 0, 1)
+  expect(car.heading).toBeGreaterThan(2 * Math.PI)
 })
 
 test.each([-1, 1])("side %i: only the nearby garden panels fall, not the flower bed", (side) => {

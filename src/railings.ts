@@ -1,3 +1,4 @@
+import { footprint, halfLength, halfWidth } from "./footprint"
 import type { Simulation } from "./game"
 import { bridgeLength, bridgeNorth, bridges, gardenPaths, gardenZ } from "./terrain"
 
@@ -42,12 +43,9 @@ export function alongZ(rail: Rail) {
 // Test the rectangular body, including the space between tracks, against each
 // nearby panel on both world axes and both vehicle axes. Pivots count too.
 export function collideWithRails(car: Simulation) {
-  const c = Math.cos(car.heading)
-  const s = Math.sin(car.heading)
-  const absCos = Math.abs(c)
-  const absSin = Math.abs(s)
-  const halfWidth = 1.75
-  const halfLength = 3.05
+  const { cos, sin, halfX, halfZ } = footprint(car.heading)
+  const absCos = Math.abs(cos)
+  const absSin = Math.abs(sin)
   for (const rail of railings) {
     const dx = rail.x - car.x
     const dz = rail.z - car.z
@@ -56,10 +54,9 @@ export function collideWithRails(car: Simulation) {
     const vertical = alongZ(rail)
     const w = (vertical ? depth : length) / 2
     const d = (vertical ? length : depth) / 2
-    if (Math.abs(dx) > w + halfWidth * absCos + halfLength * absSin) continue
-    if (Math.abs(dz) > d + halfWidth * absSin + halfLength * absCos) continue
-    if (Math.abs(dx * c + dz * s) > halfWidth + w * absCos + d * absSin) continue
-    if (Math.abs(dx * s - dz * c) > halfLength + w * absSin + d * absCos) continue
+    if (Math.abs(dx) > w + halfX || Math.abs(dz) > d + halfZ) continue
+    if (Math.abs(dx * cos + dz * sin) > halfWidth + w * absCos + d * absSin) continue
+    if (Math.abs(dx * sin - dz * cos) > halfLength + w * absSin + d * absCos) continue
     car.brokenRails.set(rail, Math.sign(vertical ? -dx : dz) || 1)
   }
 }
