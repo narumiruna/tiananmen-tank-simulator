@@ -511,6 +511,30 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("a failed load leaves the error and retry controls in view on short screens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 480 })
+    await page.route("**/models/kestrel.glb", (route) => route.abort(), { times: 1 })
+    await page.locator("#language").selectOption("ja")
+    await page.locator("#free").tap()
+    const error = page.locator("#loadError")
+    await expect(error).toBeVisible()
+    await expect(page.locator("#free")).toBeFocused()
+    for (const locale of locales) {
+      await page.locator("#language").selectOption(locale)
+      for (const height of [480, 360]) {
+        await page.setViewportSize({ width: 320, height })
+        for (const selector of ["#loadError", "#start", "#free", "#options"]) {
+          await expect(page.locator(selector)).toBeInViewport({ ratio: 1 })
+        }
+      }
+    }
+    await page.locator("#free").tap()
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(error).toBeHidden()
+  })
+
   test("all locales: boss, warnings, pause, gestures and upgrades in both orientations", async ({
     page,
   }) => {
