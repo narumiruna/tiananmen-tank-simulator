@@ -336,6 +336,33 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await expect(page.locator("#stage")).toBeFocused()
 })
 
+test("returning from a hidden tab skips elapsed time even without a hidden frame", async ({
+  page,
+}) => {
+  await start(page)
+  await page.keyboard.down("w")
+  await expect(page.locator("#speed")).not.toHaveText("0")
+  const frames = await page.evaluate(async () => {
+    const { run, car } = window
+    const state = () => ({ time: run.time, z: car.z, speed: car.speed })
+    await new Promise(requestAnimationFrame)
+    const before = state()
+    // Headless Chromium keeps tabs visible. Dispatch both events between frames.
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+    Reflect.deleteProperty(document, "hidden")
+    document.dispatchEvent(new Event("visibilitychange"))
+    await new Promise(requestAnimationFrame)
+    const first = state()
+    await new Promise(requestAnimationFrame)
+    return { before, first, second: state() }
+  })
+  await page.keyboard.up("w")
+  expect(frames.first).toEqual(frames.before)
+  expect(frames.second.time).toBeGreaterThan(frames.first.time)
+  expect(frames.second.speed).toBeLessThan(frames.first.speed)
+})
+
 test("WebGL loss freezes the run and drops driving input until recovery", async ({ page }) => {
   await start(page)
   const stage = page.locator("#stage")
