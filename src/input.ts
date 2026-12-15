@@ -44,6 +44,7 @@ export function controls(
   const view = { ...initialView }
   const locked = () => document.pointerLockElement === canvas
   let orbitPointer: number | undefined
+  let orbitGesture = false
   let previousX: number | undefined
   let pendingShot = false
   let noticeTimer = 0
@@ -291,7 +292,9 @@ export function controls(
     } else {
       if (locked()) return
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (touches.size > 1) setAim(false)
+      // Only a fresh touch can start a solo drag after a two-finger orbit.
+      orbitGesture = touches.size > 1
+      if (orbitGesture) setAim(false)
     }
     canvas.setPointerCapture(e.pointerId)
   }
@@ -309,7 +312,7 @@ export function controls(
     if (finger) {
       const dx = e.clientX - finger.x
       if (touches.size > 1) orbit(dx * 0.5, (e.clientY - finger.y) * 0.5)
-      else aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
+      else if (!orbitGesture) aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
       finger.x = e.clientX
       finger.y = e.clientY
     } else if (e.pointerId === orbitPointer) orbit(e.movementX, e.movementY)

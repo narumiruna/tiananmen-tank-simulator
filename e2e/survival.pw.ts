@@ -567,6 +567,32 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("lifting one finger after orbit does not start a new one-finger gesture", async ({
+    page,
+  }) => {
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const first = { x: 130, y: 200, id: 1 }
+    const second = { x: 200, y: 200, id: 2 }
+    const angle = await page.evaluate(() => window.car.azimuth)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] })
+    first.x += 30
+    second.x += 30
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first, second] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [second] })
+    first.x++
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    expect(await page.locator("#stage").getAttribute("data-aiming")).toBeNull()
+    expect(await page.evaluate(() => window.car.azimuth)).toBe(angle)
+
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first] })
+    first.x += 30
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(page.locator("#stage")).toHaveAttribute("data-aiming", "")
+  })
+
   test("a failed load leaves the error and retry controls in view on short screens", async ({
     page,
   }) => {
