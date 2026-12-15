@@ -6,6 +6,7 @@ import { preferences } from "../src/survival/options"
 import { rules } from "../src/survival/rules"
 import { type Boss, type Kind, Run } from "../src/survival/run"
 import { createHorde } from "../src/survival/scene"
+import { deckHeight } from "../src/terrain"
 
 const defaults = { ...preferences }
 afterEach(() => {
@@ -91,6 +92,110 @@ test("supply markers and warning effects do not intercept the crosshair", () => 
   horde.update(run, camera, false)
   for (const name of ["Spores", "Hazards", "Boundaries", "Supplies", "Indicators"])
     expect(mesh(name).count).toBe(0)
+})
+
+function bridgeLayers(scene: T.Scene) {
+  const layers: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>[] = []
+  scene.traverseVisible((item) => {
+    if (item instanceof T.Mesh && item.geometry instanceof T.RingGeometry) layers.push(item)
+  })
+  return layers
+}
+
+test.each([
+  [0, -78, 11],
+  [13, -84, 11],
+  [-26, -80, 3],
+  [0, -89, 14],
+])("warning circles follow the deck and approach at x=%i, z=%i, radius=%i", (x, z, radius) => {
+  const { run, camera, horde, scene, spawn } = fixture()
+  const source = spawn("spitter")
+  run.enemies.length = 0
+  run.effects.push({
+    kind: "acid",
+    source,
+    origin: source,
+    x,
+    z,
+    radius,
+    start: 0,
+    active: 1,
+    next: 1,
+    end: 6,
+  })
+  run.time = 0.5
+  horde.update(run, camera, false)
+  scene.updateMatrixWorld()
+  const ray = new T.Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  // Check the fill, the shrinking warning ring and both sides of the outer rim.
+  for (const fraction of [-0.97, -0.54, -0.2, 0.2, 0.54, 0.97]) {
+    const at = z + radius * fraction
+    ray.ray.origin.set(x + 0.01, 4, at)
+    const hits = ray.intersectObject(scene)
+    for (const name of Math.abs(fraction) > 0.5 ? ["Hazards", "Boundaries"] : ["Hazards"]) {
+      const hit = hits.find(({ object }) => object.visible && object.name === name)
+      if (!hit) throw new Error(`Missing ${name} at ${at}`)
+      const gap = hit.point.y - deckHeight(at)
+      expect(gap, `${name} at ${at}`).toBeGreaterThan(0.02)
+      expect(gap, `${name} at ${at}`).toBeLessThan(0.14)
+    }
+  }
+
+  const layers = bridgeLayers(scene)
+  expect(layers).toHaveLength(3)
+  for (const layer of layers) {
+    const { index, attributes } = layer.geometry
+    if (!index) throw new Error("Missing triangle indices")
+    let span = 0
+    for (let i = 0; i < index.count; i += 3) {
+      const zs = [i, i + 1, i + 2].map((j) => attributes.position.getZ(index.getX(j)))
+      span = Math.max(span, (Math.max(...zs) - Math.min(...zs)) * layer.scale.z)
+    }
+    expect(span).toBeLessThan(1.5)
+  }
+})
+
+test("overlapping bridge warnings reuse their layers and release them on disposal", () => {
+  const { run, camera, horde, scene, spawn } = fixture()
+  const source = spawn("brute")
+  run.enemies.length = 0
+  for (const z of [-79, -84]) {
+    run.effects.push({
+      kind: "quake",
+      source,
+      origin: source,
+      x: 0,
+      z,
+      radius: 12,
+      start: 0,
+      active: 1,
+      next: 1,
+      end: 1.35,
+    })
+  }
+  horde.update(run, camera, false)
+  const layers = bridgeLayers(scene)
+  expect(layers).toHaveLength(6)
+  run.effects.shift()
+  run.time = 1.1
+  horde.update(run, camera, true)
+  const remaining = bridgeLayers(scene)
+  expect(remaining).toHaveLength(3)
+  for (const layer of remaining) {
+    expect(layers).toContain(layer)
+    expect(layer.position.z).toBe(-84)
+  }
+  run.effects.length = 0
+  horde.update(run, camera, false)
+  expect(bridgeLayers(scene)).toHaveLength(0)
+  let disposed = 0
+  for (const layer of layers) {
+    layer.geometry.addEventListener("dispose", () => disposed++)
+    layer.material.addEventListener("dispose", () => disposed++)
+  }
+  horde.dispose()
+  expect(disposed).toBe(12)
 })
 
 test("the two label preferences are independent and distinguish ordinary enemies from both boss sizes", () => {

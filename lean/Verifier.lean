@@ -1,5 +1,6 @@
 import Verifier.ArmorReadout
 import Verifier.BestWave
+import Verifier.BridgeWarning
 import Verifier.Gear
 import Verifier.ImpactFeedback
 import Verifier.Platform

@@ -1,6 +1,6 @@
 import * as T from "three"
 import { pickSurface, type Surface } from "../surfaces"
-import { groundAt } from "../terrain"
+import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
 import { drawEnemy, type Part, size } from "./figures"
 import { preferences } from "./options"
 import { rules } from "./rules"
@@ -51,6 +51,53 @@ function contactShadow() {
   const colors = new T.BufferAttribute(new Float32Array(disc.attributes.position.count * 4), 4)
   for (let i = 0; i < colors.count; i++) colors.setXYZW(i, 1, 1, 1, i ? 0 : 0.7)
   return disc.setAttribute("color", colors)
+}
+
+// Only warnings near the bridges need individual curved surfaces. Reuse each
+// layer across frames, including when a different effect takes its place.
+function bridgeLayers(root: T.Group, fill: boolean) {
+  const layers: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>[] = []
+  let used = 0
+  return {
+    clear() {
+      while (used) layers[--used].visible = false
+    },
+    draw(x: number, z: number, radius: number, lift: number, color: number) {
+      let mesh = layers[used++]
+      if (!mesh) {
+        // At the largest radius (14), each triangle spans less than 1.5 along z.
+        const geometry = new T.RingGeometry(fill ? 0 : 0.94, 1, 72, fill ? 18 : 1)
+        geometry.rotateX(-Math.PI / 2)
+        const material = new T.MeshBasicMaterial({
+          transparent: fill,
+          opacity: fill ? 0.36 : 1,
+          depthWrite: !fill,
+        })
+        mesh = new T.Mesh(geometry, material)
+        mesh.name = fill ? "Hazards" : "Boundaries"
+        layers.push(mesh)
+        root.add(mesh)
+      }
+      if (mesh.position.z !== z || mesh.scale.x !== radius) {
+        const vertices = mesh.geometry.attributes.position
+        for (let i = 0; i < vertices.count; i++) {
+          vertices.setY(i, deckHeight(z + radius * vertices.getZ(i)))
+        }
+        vertices.needsUpdate = true
+        mesh.geometry.boundingSphere = null
+      }
+      mesh.position.set(x, lift, z)
+      mesh.scale.set(radius, 1, radius)
+      mesh.material.color.setHex(color)
+      mesh.visible = true
+    },
+    dispose() {
+      for (const mesh of layers) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    },
+  }
 }
 
 export function createHorde(scene: T.Scene) {
@@ -135,6 +182,8 @@ export function createHorde(scene: T.Scene) {
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.36 }),
     crowd * 2,
   )
+  const bridgePools = bridgeLayers(root, true)
+  const bridgeRims = bridgeLayers(root, false)
   const drop = batch(
     "Spores",
     new T.IcosahedronGeometry(0.5),
@@ -242,10 +291,21 @@ export function createHorde(scene: T.Scene) {
       : (now - e.active) / (e.end - e.active)
     const { height, tilt } = groundAt(x, z, 0.4)
     place(x, height + 0.047, z, 1, 0, tilt)
-    pool(color, 0, 0, 0, radius, 1, radius)
-    rim(color, 0, 0.011, 0, radius, 1, radius)
     const r = radius * (warning ? 1 - 0.88 * progress : 0.12 + 0.85 * progress)
-    rim(warning ? 0xfff6dc : color, 0, 0.023, 0, r, 1, r)
+    const inner = warning ? 0xfff6dc : color
+    if (
+      z - radius < bridgeSouth &&
+      z + radius > bridgeNorth &&
+      Math.abs(x) - radius < approachWidth / 2
+    ) {
+      bridgePools.draw(x, z, radius, 0.047, color)
+      bridgeRims.draw(x, z, radius, 0.058, color)
+      bridgeRims.draw(x, z, r, 0.07, inner)
+    } else {
+      pool(color, 0, 0, 0, radius, 1, radius)
+      rim(color, 0, 0.011, 0, radius, 1, radius)
+      rim(inner, 0, 0.023, 0, r, 1, r)
+    }
 
     if (kind === "dash") {
       const dx = x - origin.x
@@ -351,6 +411,8 @@ export function createHorde(scene: T.Scene) {
       }
       for (const item of run.progress.supplies)
         supply(item.x, item.z, item.kind === "repair", camera, reduced ? 0 : run.time)
+      bridgePools.clear()
+      bridgeRims.clear()
       for (const e of run.effects) effect(e, run.time)
       labels(run, camera)
       for (const mesh of batches) {
@@ -375,6 +437,8 @@ export function createHorde(scene: T.Scene) {
     },
     dispose() {
       root.removeFromParent()
+      bridgePools.dispose()
+      bridgeRims.dispose()
       for (const mesh of batches) {
         mesh.dispose()
         mesh.geometry.dispose()
