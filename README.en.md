@@ -59,7 +59,7 @@ Lifting one finger during a two-finger orbit keeps the camera still. Lift both f
 
 Press `Esc` to dismiss the regular pause menu or choose **Reset scene** in Free Mode. Focus returns to the game, so you can brake immediately with the space bar.
 
-North is always up on the minimap. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. If the browser supports fullscreen, a fullscreen button appears when you enter either mode.
+North is always up on the minimap. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. Your browser remembers mute across visits. If storage is blocked, mute lasts only until you leave or reload the page. If the browser supports fullscreen, a fullscreen button appears when you enter either mode.
 
 ## Models and scene
 

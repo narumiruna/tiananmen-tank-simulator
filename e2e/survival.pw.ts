@@ -50,6 +50,22 @@ async function levelUp(page: Page) {
   await expect(page.locator("#choices button")).toHaveCount(3)
 }
 
+test("sound stays muted after reload until the player enables it again", async ({ page }) => {
+  const sound = page.locator("#sound")
+  await expect(sound).toHaveAttribute("aria-pressed", "true")
+  await sound.press("Space")
+  await expect(sound).toHaveAttribute("aria-pressed", "false")
+  await page.reload()
+  expect(await sound.getAttribute("aria-pressed")).toBe("false")
+  await page.locator("#free").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(sound.locator(".no")).toBeVisible()
+  await sound.click()
+  await expect(sound).toHaveAttribute("aria-pressed", "true")
+  await page.reload()
+  await expect(sound).toHaveAttribute("aria-pressed", "true")
+})
+
 for (const locale of locales) {
   test(`${locale}: options, score, replay and free mode share one scene`, async ({ page }) => {
     await page.locator("#language").selectOption(locale)
