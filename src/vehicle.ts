@@ -10,6 +10,7 @@ function weather(model: T.Object3D, patina: T.Texture) {
     if (!(mesh instanceof T.Mesh)) return
     mesh.castShadow = mesh.receiveShadow = true
     const g = mesh.geometry
+    // The barrel keeps its original UVs and shares the turret's weathered materials.
     if (g.hasAttribute("uv")) return
     const p = g.getAttribute("position")
     const uv = []
@@ -66,11 +67,10 @@ function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
 
 export function createVehicle(model: T.Group, patina: T.Texture) {
   const hull = model.getObjectByName("Hull")
-  const turret = model.getObjectByName("Turret")
-  if (!hull || !turret) throw new Error("Missing vehicle nodes")
-  const flashOrigin = new T.Object3D()
-  flashOrigin.position.set(0, 0.55, -5.05)
-  turret.add(flashOrigin)
+  const turret = hull?.getObjectByName("Turret")
+  const barrel = turret?.getObjectByName("Barrel")
+  const flashOrigin = barrel?.getObjectByName("FlashOrigin")
+  if (!hull || !turret || !barrel || !flashOrigin) throw new Error("Missing vehicle nodes")
   weather(hull, patina)
   const padsL = runningGear(hull, "PadL", false)
   const padsR = runningGear(hull, "PadR", false)
@@ -94,11 +94,13 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.018
   model.add(shadow)
-  return (car: Simulation, pitch: number, tilt: number) => {
+  return (car: Simulation, pitch: number, aim: number) => {
     model.position.set(car.x, 0, car.z)
     model.rotation.y = -car.heading
     hull.rotation.x = pitch
-    turret.rotation.set(tilt, car.heading - car.azimuth, 0, "YXZ")
+    turret.rotation.y = car.heading - car.azimuth
+    // Preserve the original animation limits in radians over the full input range.
+    barrel.rotation.x = aim * (aim > 0 ? 0.0525 : 0.08)
     padsL(car.left)
     padsR(car.right)
     wheelsL(car.left)
