@@ -71,6 +71,13 @@ async function play(button: HTMLButtonElement) {
   }
 }
 
+// Back restores focus here while Enter may still be repeating.
+for (const button of [start, free, options]) {
+  button.onkeydown = (event) => {
+    if (event.key === "Enter" && event.repeat) event.preventDefault()
+  }
+}
+
 start.onclick = () => play(start)
 free.onclick = () => play(free)
 get("#backToMenu").onclick = backToMenu
