@@ -88,7 +88,7 @@ npx playwright install --with-deps --only-shell chromium
 npm run test:browser
 ```
 
-Playwright starts Vite on `127.0.0.1:5174`. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover the three languages, pointer lock, touch input, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
+Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover the three languages, pointer lock, touch input, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
 
 [GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
 

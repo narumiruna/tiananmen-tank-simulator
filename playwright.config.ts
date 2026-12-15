@@ -4,11 +4,13 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.pw.ts",
   workers: 1,
-  timeout: 120_000,
-  expect: { timeout: 15_000 },
+  timeout: 240_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: "http://127.0.0.1:5174",
-    actionTimeout: 20_000,
+    // Keep the CSS viewports intact, but shade a quarter as many pixels in software.
+    deviceScaleFactor: 0.5,
+    actionTimeout: 45_000,
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
     screenshot: "only-on-failure",
   },

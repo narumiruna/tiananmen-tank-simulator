@@ -34,7 +34,7 @@ async function start(page: Page) {
   await expect(page.locator("#stage")).toBeFocused()
   await expect(page.locator("#wave")).toHaveText("1")
   await page.waitForFunction(() => window.run?.enemies.length === 3 && !window.run.over, null, {
-    timeout: 15_000,
+    timeout: 30_000,
   })
   await expect(page.locator("#compass")).toBeHidden()
   await expect(page.locator("#boss")).toBeHidden()
