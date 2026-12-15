@@ -6,7 +6,7 @@ import zhTW from "./locales/zh-TW.json"
 const catalogs = { en, ja, "zh-TW": zhTW }
 type Locale = keyof typeof catalogs
 type Message = keyof typeof en.messages
-type Notice = "loading" | "loadError" | "contextLost" | "pointerLockError"
+type Notice = "contextLost" | "pointerLockError"
 const locales = Object.keys(catalogs) as Locale[]
 const storageKey = "tiananmen-tank-simulator.language"
 let messages = en.messages

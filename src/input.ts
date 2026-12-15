@@ -20,7 +20,8 @@ export function controls(
   resetScene: () => void,
 ) {
   const pause = get<HTMLDialogElement>("dialog")
-  const audio = get<HTMLButtonElement>("#sound")
+  const game = get("#game")
+  const paused = () => game.hidden || pause.open || document.hidden
   const screen = get<HTMLButtonElement>("#screen")
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
@@ -64,7 +65,7 @@ export function controls(
     if (dx || dy) aim(dx * dt * 370, dy * dt * 230)
   }
   function fire() {
-    if (pause.open || document.hidden) return
+    if (paused()) return
     sound.unlock()
     setAim(true)
     pendingShot = true
@@ -91,7 +92,7 @@ export function controls(
   document.addEventListener("pointerlockchange", () => {
     hideFallback()
     if (locked()) {
-      if (!view.aiming || pause.open || document.hidden) document.exitPointerLock()
+      if (!view.aiming || paused()) document.exitPointerLock()
     } else {
       setAim(false)
       keys.clear()
@@ -100,6 +101,7 @@ export function controls(
   function clear() {
     if (locked()) document.exitPointerLock()
     setAim(false)
+    window.clearTimeout(noticeTimer)
     hideFallback()
     pendingShot = false
     keys.clear()
@@ -130,14 +132,10 @@ export function controls(
   get("#resume").addEventListener("click", () => pause.close())
   get("#restart").addEventListener("click", reset)
   function unlock(e: Event) {
-    if (e.isTrusted && !pause.open && !document.hidden) sound.unlock()
+    if (e.isTrusted && !paused()) sound.unlock()
   }
   window.addEventListener("keydown", unlock, true)
   window.addEventListener("pointerup", unlock, true)
-  audio.onclick = () => {
-    sound.toggle()
-    audio.setAttribute("aria-pressed", String(sound.enabled))
-  }
   camera.onclick = switchView
   screen.hidden = !document.fullscreenEnabled
   screen.onclick = async () => {
@@ -148,7 +146,7 @@ export function controls(
     screen.setAttribute("aria-pressed", String(!!document.fullscreenElement)),
   )
   window.addEventListener("keydown", (e) => {
-    if (pause.open || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+    if (paused() || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
     if (e.target instanceof HTMLSelectElement) return
     if (
       e.code === "Space" &&
@@ -212,7 +210,7 @@ export function controls(
     if (locked() && view.aiming) aim(e.movementX, e.movementY)
   }
   canvas.onpointerdown = (e) => {
-    if (pause.open) return
+    if (paused()) return
     if (e.pointerType === "mouse") {
       if (e.button === 0 && !locked()) void enter()
       if (e.button !== 2) return
@@ -234,7 +232,7 @@ export function controls(
     previousX = undefined
   }
   canvas.onpointermove = (e) => {
-    if (pause.open || locked()) return
+    if (paused() || locked()) return
     const finger = touches.get(e.pointerId)
     if (finger) {
       const dx = e.clientX - finger.x
@@ -255,7 +253,8 @@ export function controls(
   }
   return {
     view,
-    paused: () => pause.open || document.hidden,
+    paused,
+    reset,
     takeShot() {
       const shot = pendingShot
       pendingShot = false

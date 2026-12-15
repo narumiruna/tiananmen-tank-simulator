@@ -21,10 +21,12 @@ main {
   inset: 0;
   user-select: none;
 }
-main > * {
+:where(main, #game) > * {
   position: absolute;
   pointer-events: none;
 }
+#menu,
+#game,
 #stage,
 .shade {
   inset: 0;
@@ -455,7 +457,7 @@ dialog p {
     max-width: min(65vw, 520px);
   }
 }
-@media (max-height: 480px), (max-width: 460px) {
+@media (max-height: 650px), (max-width: 460px) {
   dialog {
     padding: 18px;
   }
@@ -468,13 +470,13 @@ dialog p {
   }
 }
 @media (max-width: 460px) {
-  h1 {
+  header h1 {
     max-width: 6em;
     font-size: 16px;
     letter-spacing: normal;
   }
   header span:lang(en),
-  .gate {
+  header .gate {
     display: none;
   }
   dialog button,

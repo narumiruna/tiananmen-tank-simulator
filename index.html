@@ -6,27 +6,96 @@
     <meta name="theme-color" content="#263235" />
     <title data-i18n="title">Tiananmen Square | Tank Simulator</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/menu.css" />
   </head>
   <body>
     <main>
-      <canvas id="stage" data-label="stage" aria-describedby="keys" data-i18n="webgl"></canvas>
-      <div class="shade"></div>
-      <svg id="reticle" viewBox="-28 -28 56 56" aria-hidden="true">
-        <circle r="16" stroke="var(--gold)" stroke-dasharray="17.13 8" stroke-dashoffset="-4"/>
-        <path d="M-24 0h14M10 0h14M0-24v14M0 10v14"/>
-        <circle r="1.8" fill="currentColor" stroke="none"/>
-        <path class="hit" d="m-11-11 5 5m12 0 5-5m-22 22 5-5m12 0 5 5"/>
-      </svg>
-      <header>
-        <svg aria-hidden="true" viewBox="0 0 52 44" class="gate" fill="currentColor">
-          <path d="M11 15q8-3 9-8h12q1 5 9 8l6-2-4 5H9l-4-5zM16 7l-2-4 6 2h12l6-2-2 4zM12 19h28l7 5 4-1-3 4H4l-3-4 4 1zM6 29h40l3 11H30v-5a4 4 0 0 0-8 0v5H3zm6 11v-5a2 2 0 0 1 4 0v5zm24 0v-5a2 2 0 0 1 4 0v5z" fill-rule="evenodd" />
-        </svg>
-        <div>
-          <h1 data-i18n="location">Tiananmen Square</h1>
-          <span data-i18n="subtitle"></span>
+      <section id="menu" aria-labelledby="menuTitle">
+        <div class="branding">
+          <div class="emblem">
+            <svg aria-hidden="true" viewBox="0 0 52 44" class="gate" fill="currentColor">
+              <path id="gateMark" d="M11 15q8-3 9-8h12q1 5 9 8l6-2-4 5H9l-4-5zM16 7l-2-4 6 2h12l6-2-2 4zM12 19h28l7 5 4-1-3 4H4l-3-4 4 1zM6 29h40l3 11H30v-5a4 4 0 0 0-8 0v5H3zm6 11v-5a2 2 0 0 1 4 0v5zm24 0v-5a2 2 0 0 1 4 0v5z" fill-rule="evenodd" />
+            </svg>
+          </div>
+          <h1 id="menuTitle" data-i18n="location">Tiananmen Square</h1>
+          <p data-i18n="subtitle">Tank Simulator</p>
         </div>
-      </header>
-      <canvas id="compass" aria-hidden="true" width="900" height="104"></canvas>
+        <div class="modes">
+          <button type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="4" y="10" width="16" height="12" rx="3"/>
+              <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+            </svg>
+            <span data-i18n="startGame">Start Game</span>
+          </button>
+          <button type="button" id="free">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="m17 7-3 7-7 3 3-7z"/>
+            </svg>
+            <span data-i18n="freeMode">Free Mode</span>
+            <span data-i18n="loading"></span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <p id="loadError" role="alert" data-i18n="loadError" hidden></p>
+        </div>
+      </section>
+      <div id="game" hidden>
+        <canvas id="stage" tabindex="-1" data-label="stage" aria-describedby="keys" data-i18n="webgl"></canvas>
+        <div class="shade"></div>
+        <svg id="reticle" viewBox="-28 -28 56 56" aria-hidden="true">
+          <circle r="16" stroke="var(--gold)" stroke-dasharray="17.13 8" stroke-dashoffset="-4"/>
+          <path d="M-24 0h14M10 0h14M0-24v14M0 10v14"/>
+          <circle r="1.8" fill="currentColor" stroke="none"/>
+          <path class="hit" d="m-11-11 5 5m12 0 5-5m-22 22 5-5m12 0 5 5"/>
+        </svg>
+        <header>
+          <svg aria-hidden="true" viewBox="0 0 52 44" class="gate" fill="currentColor">
+            <use href="#gateMark"/>
+          </svg>
+          <div>
+            <h1 data-i18n="location">Tiananmen Square</h1>
+            <span data-i18n="subtitle"></span>
+          </div>
+        </header>
+        <canvas id="compass" aria-hidden="true" width="900" height="104"></canvas>
+        <div id="locator"><canvas id="map" width="420" height="420" data-label="map"></canvas></div>
+        <div id="keys">
+          <span><kbd>W</kbd><kbd>S</kbd><span data-i18n="drive"></span></span>
+          <span><kbd>A</kbd><kbd>D</kbd><span data-i18n="turn"></span></span>
+          <span class="free"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span data-i18n="enterAim"></span></span>
+          <span class="aim" data-i18n="fireMouse"></span>
+          <span class="aim"><kbd>Esc</kbd><span data-i18n="exitAim"></span></span>
+          <span><kbd>R</kbd><span data-i18n="reset"></span></span>
+        </div>
+        <div class="instruments">
+          <div class="readout"><b id="gear">N</b><strong id="speed">0</strong><span>km/h</span></div>
+          <div class="ticks"><i id="meter"></i></div>
+        </div>
+        <div class="touch">
+          <div><button type="button" data-code="KeyA" data-label="left">←</button><button type="button" data-code="KeyD" data-label="right">→</button></div>
+          <button type="button" id="fire" data-i18n="fire"></button>
+          <div><button type="button" data-code="KeyS" data-label="reverse">↓</button><button type="button" data-code="KeyW" data-label="forward">↑</button></div>
+        </div>
+        <p id="notice" role="status"></p>
+        <dialog aria-labelledby="pauseTitle">
+          <h2 id="pauseTitle" data-i18n="paused" tabindex="-1" autofocus>Paused</h2>
+          <dl>
+            <dt data-i18n="drive"></dt><dd>W / S</dd>
+            <dt data-i18n="steer"></dt><dd>A / D</dd>
+            <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
+            <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
+            <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
+            <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
+            <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
+            <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
+            <dt data-i18n="resetScene"></dt><dd>R</dd>
+          </dl>
+          <p data-i18n="tip"></p>
+          <div><button type="button" id="restart" data-i18n="resetScene"></button><button type="button" id="resume" data-i18n="resume"></button></div>
+          <button type="button" id="backToMenu" data-i18n="backToMenu"></button>
+        </dialog>
+      </div>
       <nav data-label="menu">
         <div class="language">
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -49,41 +118,6 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="3.8" d="M8 6v12M16 6v12"/></svg>
         </button>
       </nav>
-      <div id="locator"><canvas id="map" width="420" height="420" data-label="map"></canvas></div>
-      <div id="keys">
-        <span><kbd>W</kbd><kbd>S</kbd><span data-i18n="drive"></span></span>
-        <span><kbd>A</kbd><kbd>D</kbd><span data-i18n="turn"></span></span>
-        <span class="free"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span data-i18n="enterAim"></span></span>
-        <span class="aim" data-i18n="fireMouse"></span>
-        <span class="aim"><kbd>Esc</kbd><span data-i18n="exitAim"></span></span>
-        <span><kbd>R</kbd><span data-i18n="reset"></span></span>
-      </div>
-      <div class="instruments">
-        <div class="readout"><b id="gear">N</b><strong id="speed">0</strong><span>km/h</span></div>
-        <div class="ticks"><i id="meter"></i></div>
-      </div>
-      <div class="touch">
-        <div><button type="button" data-code="KeyA" data-label="left">←</button><button type="button" data-code="KeyD" data-label="right">→</button></div>
-        <button type="button" id="fire" data-i18n="fire"></button>
-        <div><button type="button" data-code="KeyS" data-label="reverse">↓</button><button type="button" data-code="KeyW" data-label="forward">↑</button></div>
-      </div>
-      <p id="notice" role="status" data-i18n="loading">Loading the square…</p>
-      <dialog aria-labelledby="pauseTitle">
-        <h2 id="pauseTitle" data-i18n="paused" tabindex="-1" autofocus>Paused</h2>
-        <dl>
-          <dt data-i18n="drive"></dt><dd>W / S</dd>
-          <dt data-i18n="steer"></dt><dd>A / D</dd>
-          <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
-          <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
-          <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
-          <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
-          <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
-          <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
-          <dt data-i18n="resetScene"></dt><dd>R</dd>
-        </dl>
-        <p data-i18n="tip"></p>
-        <div><button type="button" id="restart" data-i18n="resetScene"></button><button type="button" id="resume" data-i18n="resume"></button></div>
-      </dialog>
     </main>
     <script type="module" src="/src/index.ts"></script>
   </body>
