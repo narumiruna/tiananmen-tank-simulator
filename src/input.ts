@@ -3,6 +3,15 @@ import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import type { Engine } from "./sound"
 
+const minHeight = -0.15
+const maxHeight = 0.62
+
+// Normalize each side of the neutral view independently, with positive values looking up.
+export function verticalAim(view: { aiming: boolean; height: number }) {
+  if (!view.aiming) return 0
+  return view.height < 0 ? view.height / minHeight : -view.height / maxHeight
+}
+
 export function controls(
   canvas: HTMLCanvasElement,
   car: Simulation,
@@ -48,7 +57,7 @@ export function controls(
   function aim(dx: number, dy: number) {
     setAim(true)
     car.azimuth += dx * 0.0026
-    view.height = MathUtils.clamp(view.height + dy * 0.0017, -0.15, 0.62)
+    view.height = MathUtils.clamp(view.height + dy * 0.0017, minHeight, maxHeight)
   }
   function aimKeys(dt: number) {
     const dx = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))
@@ -196,7 +205,7 @@ export function controls(
   function orbit(dx: number, dy: number) {
     view.initial = false
     view.orbit -= dx * 0.006
-    view.height = MathUtils.clamp(view.height + dy * 0.004, -0.15, 0.62)
+    view.height = MathUtils.clamp(view.height + dy * 0.004, minHeight, maxHeight)
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onmousemove = (e) => {

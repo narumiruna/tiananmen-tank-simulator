@@ -1,0 +1,66 @@
+import { readFile } from "node:fs/promises"
+import { Box3, Texture, Vector3 } from "three"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { afterEach, expect, test, vi } from "vitest"
+import { Simulation } from "../src/game"
+import { verticalAim } from "../src/input"
+import { createVehicle } from "../src/vehicle"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+test("vertical aim uses the full range on each side of neutral and ignores free look", () => {
+  for (const [height, aim] of [
+    [-0.15, 1],
+    [-0.075, 0.5],
+    [0, 0],
+    [0.31, -0.5],
+    [0.62, -1],
+  ]) {
+    expect(verticalAim({ aiming: true, height })).toBeCloseTo(aim)
+    expect(verticalAim({ aiming: false, height })).toBe(0)
+  }
+})
+
+test("only the barrel pitches, carrying the flash at its tip as the turret turns", async () => {
+  const file = await readFile("public/models/kestrel.glb")
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "")
+  const hull = scene.getObjectByName("Hull")
+  const turret = scene.getObjectByName("Turret")
+  const barrel = scene.getObjectByName("Barrel")
+  if (!hull || !turret || !barrel) throw new Error("Missing vehicle nodes")
+  expect(barrel.parent).toBe(turret)
+  const tip = new Box3().setFromObject(barrel, true).min.z
+  const marker = barrel.getObjectByName("FlashOrigin")
+  expect(marker?.getWorldPosition(new Vector3()).z).toBeCloseTo(tip, 5)
+  const pivot = barrel.position.clone()
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ({ fillRect: vi.fn() }) }),
+  })
+  const update = createVehicle(scene, new Texture())
+  const car = new Simulation()
+  const flash = update(car, 0, 0)
+  expect(flash).toBe(marker)
+  const neutral = flash.getWorldPosition(new Vector3())
+
+  for (const [aim, angle] of [
+    [1, 0.0525],
+    [-1, -0.08],
+  ]) {
+    car.azimuth += 0.6
+    update(car, 0.02, aim)
+    expect(hull.rotation.x).toBeCloseTo(0.02)
+    expect(turret.rotation.x).toBe(0)
+    expect(turret.rotation.y).toBeCloseTo(car.heading - car.azimuth)
+    expect(barrel.position).toEqual(pivot)
+    expect(barrel.rotation.x).toBeCloseTo(angle, 5)
+    update(car, 0, aim)
+    const height = flash.getWorldPosition(new Vector3()).y
+    expect((height - neutral.y) * aim).toBeGreaterThan(0)
+  }
+
+  car.reset()
+  update(car, 0, 0)
+  expect(flash.getWorldPosition(new Vector3()).distanceTo(neutral)).toBeCloseTo(0, 5)
+})
