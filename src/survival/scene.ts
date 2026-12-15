@@ -106,7 +106,7 @@ export function createHorde(scene: T.Scene) {
   scene.add(root)
   const frame = new T.Object3D()
   const piece = new T.Object3D()
-  const tint = new T.Color()
+  const palette = new Map<number, T.Color>()
   const batches: T.InstancedMesh<T.BufferGeometry, T.Material>[] = []
   const offsets = new WeakMap<Enemy, number>()
   let serial = 0
@@ -126,7 +126,12 @@ export function createHorde(scene: T.Scene) {
       piece.scale.set(w, h, d)
       piece.rotation.set(pitch, 0, roll)
       piece.updateMatrix()
-      mesh.setColorAt(mesh.count, tint.setHex(color))
+      let tint = palette.get(color)
+      if (!tint) {
+        tint = new T.Color(color)
+        palette.set(color, tint)
+      }
+      mesh.setColorAt(mesh.count, tint)
       mesh.setMatrixAt(mesh.count++, piece.matrix.premultiply(frame.matrix))
     }
     return draw
