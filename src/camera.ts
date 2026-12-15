@@ -1,0 +1,35 @@
+import type * as T from "three"
+import { monumentZ, type Position } from "./game"
+
+export function positionCamera(
+  camera: T.PerspectiveCamera,
+  car: Position,
+  angle: number,
+  view: { high: boolean; height: number; zoom: number },
+) {
+  const tilt = (view.high ? 0.76 : 0.073) + view.height
+  const distance =
+    (view.high ? 14 + 14 * view.zoom : 13.85 * view.zoom) * Math.max(1, 0.62 / camera.aspect)
+  // Keep the center of the high view clear of the model, including at maximum zoom.
+  const offset = view.high ? Math.asin(6.4 / distance) : 0.164 * Math.min(1, view.zoom)
+  // Lift the camera over the vehicle instead of backing through a building.
+  const dx = -Math.sin(angle)
+  const dz = Math.cos(angle)
+  const sideRoom = (87 - car.x * Math.sign(dx)) / Math.abs(dx)
+  const endRoom = dz > 0 ? (137 - car.z) / dz : (-91 - car.z) / dz
+  const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
+  const behind = -car.x * dx + (monumentZ - car.z) * dz
+  const free =
+    behind > 0 && across < 12 ? Math.max(4, behind - 8 + across * across * 0.19) : Infinity
+  const lift = Math.max(
+    Math.min(Math.PI / 2, tilt + offset),
+    Math.acos(Math.min(1, free / distance, sideRoom / distance, endRoom / distance)),
+  )
+  const radius = distance * Math.cos(lift)
+  camera.position.set(
+    car.x - radius * Math.sin(angle),
+    1.05 + distance * Math.sin(lift),
+    car.z + radius * Math.cos(angle),
+  )
+  camera.rotation.set(offset - lift, -angle, 0, "YXZ")
+}

@@ -17,7 +17,9 @@ npm run dev
 
 **準星模式**：在場景內按左鍵，游標會隱藏，準星固定在畫面中央。移動滑鼠可連續環視並微調高低，不會改變車身行駛方向。按右鍵或 `Enter` 開砲，砲口會短暫照亮周圍，鏡頭向後一震，煙塵往兩側散開。
 
-**命中效果**：準星指向建築、地面、樹木、路燈或其他場景物件時，開砲後會在接觸處看到火花、亮環和煙塵，並聽見撞擊聲。準星上的叉號表示命中，不代表物件損壞。只有木箱、交通錐和虛構練習棚會碎裂或倒下。路人聽到聲響會短暫停步，但不會受傷。開啟系統的「減少動態效果」後，保留較小的閃光與固定大小的亮環，不會震動鏡頭或揚起煙塵。
+**命中效果**：開砲後約 115 毫秒，準星指向的場景表面會出現亮環，並響起撞擊聲。地面、牆面、樹木、木箱和交通錐各有不同的顏色、飛散效果和音效。俯視時，準星落在車身前方。按 `R` 重置也會取消尚未出現的命中效果和音效。
+
+準星上的叉號表示命中，不代表物件損壞。只有木箱、交通錐和虛構練習棚會碎裂或倒下。路人聽到聲響會短暫停步，但不會受傷。開啟系統的「減少動態效果」後，保留較小的閃光與固定大小的亮環，不會震動鏡頭或產生飛散粒子。
 
 按 `Esc` 或 `Tab` 退出準星模式，不會重置場景。若瀏覽器不允許鎖定游標，可按住左鍵拖曳，或直接用方向鍵調整準星。
 
@@ -50,7 +52,7 @@ Install [prek](https://prek.j178.dev/installation/) and run `prek install` to en
 
 For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
 
-To check the [Lean proofs for straight-line braking and direction changes](lean/Verifier/SquareMotion83fde9c.lean), run `cd lean && lake build` from the repository root. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
+Run `cd lean && lake build` from the repository root to check the [braking and direction-change proofs](lean/Verifier/SquareMotion83fde9c.lean) and the impact feedback models. The [original model](lean/Verifier/ImpactFeedback922e2f2.lean) preserves three counterexamples from `922e2f2` and checks effect reuse. The [regression model](lean/Verifier/ImpactFeedback.lean) checks the two 650 ms input sequences, delayed contact, reset, and measured high-view traces. These handwritten models do not run TypeScript, Three.js, or Web Audio. This check uses Lean 4.35.0 and runs separately from `npm run ci`.
 
 ## Automation
 

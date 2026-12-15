@@ -1,0 +1,68 @@
+import { afterEach, expect, test, vi } from "vitest"
+import { Engine } from "../src/sound"
+
+afterEach(() => vi.unstubAllGlobals())
+
+class Source {
+  start = vi.fn()
+  stop = vi.fn()
+  onended?: () => void
+  connect = (node: NodeStub) => node
+  frequency = { setValueAtTime() {}, exponentialRampToValueAtTime() {} }
+  playbackRate = { value: 1 }
+}
+
+class NodeStub {
+  connect = (node: NodeStub) => node
+  frequency = { value: 0 }
+  gain = {
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    setTargetAtTime() {},
+  }
+}
+
+test("stop cancels playing and scheduled effects, but not the motor or finished effects", () => {
+  const sources: Source[] = []
+  function source() {
+    const node = new Source()
+    sources.push(node)
+    return node
+  }
+  class AudioContext {
+    state = "running"
+    currentTime = 0
+    createBuffer = () => ({ getChannelData: () => new Float32Array(1) })
+    createOscillator = source
+    createBufferSource = source
+    createGain = () => new NodeStub()
+    createBiquadFilter = () => new NodeStub()
+    createDynamicsCompressor = () => ({
+      ...new NodeStub(),
+      threshold: {},
+      knee: {},
+      ratio: {},
+      attack: {},
+      release: {},
+    })
+  }
+  vi.stubGlobal("window", { AudioContext })
+  vi.stubGlobal("AudioContext", AudioContext)
+  const sound = new Engine()
+  sound.unlock()
+  sound.burst()
+  expect(sources).toHaveLength(4)
+  const [motor, tone, attack, tail] = sources
+  expect(tail.start).toHaveBeenCalledWith(0.027)
+  sound.stop()
+  expect(motor.stop).not.toHaveBeenCalled()
+  for (const node of [tone, attack, tail]) expect(node.stop).toHaveBeenLastCalledWith()
+  sound.impact("wood")
+  sound.impact("plastic")
+  sources[4].onended?.()
+  sound.stop()
+  expect(sources[4].stop).not.toHaveBeenCalled()
+  expect(sources[5].stop).toHaveBeenCalledOnce()
+  expect(tail.stop).toHaveBeenCalledOnce()
+})

@@ -5,19 +5,42 @@ import type { Surface } from "./surfaces"
 
 export const pulseCooldown = 0.65
 export const feedbackDuration = 1.25
+export const contactDelay = 0.115
+
+// Compare game time at microsecond precision, not the rounding error of accumulated seconds.
+function elapsed(time: number, start: number) {
+  return Math.round((time - start) * 1_000_000) / 1_000_000
+}
+
+const finishes = {
+  masonry: { color: 0xffbe60, dust: 0xc4af95, width: 0.066, length: 0.25, size: 1 },
+  pavement: { color: 0xffdc93, dust: 0xe0d6c9, width: 0.11, length: 0.12, size: 0.82 },
+  wood: { color: 0xc88043, dust: 0xe0aa69, width: 0.15, length: 0.24, size: 0.72 },
+  foliage: { color: 0x93c147, dust: 0xafc67a, width: 0.24, length: 0.09, size: 0.46 },
+  plastic: { color: 0xff7128, dust: 0xffd2a6, width: 0.12, length: 0.1, size: 0.5 },
+}
+
+type Finish = (typeof finishes)[Surface["kind"]]
 
 export function feedbackFrame(age: number, reduced: boolean) {
   const t = T.MathUtils.clamp(age / pulseCooldown, 0, 1)
   const tail = T.MathUtils.clamp(age / feedbackDuration, 0, 1)
+  const contactAge = Math.max(0, age - contactDelay)
+  const contactTail = Math.min(1, contactAge / (feedbackDuration - contactDelay))
+  const active = age >= contactDelay
   return {
     glowSize: reduced ? 0.95 : 5.8 + 4.5 * Math.min(1, age * 11),
     glowAlpha: (1 - T.MathUtils.smoothstep(age, 0.035, 0.15)) * (reduced ? 0.4 : 1),
-    hitSize: reduced ? 1.35 : 3.5 + 5 * Math.sqrt(t),
-    hitAlpha: (1 - T.MathUtils.smoothstep(age, 0.19, 0.42)) * (reduced ? 0.5 : 1),
-    ringSize: reduced ? 1.4 : 0.95 + 4.65 * Math.sqrt(tail),
-    ringAlpha: 0.75 * (1 - tail) ** 2,
+    contactAge,
+    contactTail,
+    hitSize: reduced ? 1.35 : 3.5 + 5 * Math.sqrt(contactAge / pulseCooldown),
+    hitAlpha: active
+      ? (1 - T.MathUtils.smoothstep(contactAge, 0.19, 0.42)) * (reduced ? 0.5 : 1)
+      : 0,
+    ringSize: reduced ? 2.05 : 0.95 + 4.65 * Math.sqrt(contactTail),
+    ringAlpha: active ? 0.75 * (1 - contactTail) ** 2 : 0,
     dustAlpha: reduced ? 0 : 0.8 * Math.min(1, 10 * tail) * (1 - tail) ** 1.45,
-    sparks: reduced ? 0 : 1 - T.MathUtils.smoothstep(age, 0.21, 0.52),
+    sparks: reduced || !active ? 0 : 1 - T.MathUtils.smoothstep(contactAge, 0.21, 0.52),
     kick: reduced ? 0 : Math.cos(age * 24) * Math.exp(-age * 10) * (1 - t),
     tail,
   }
@@ -32,12 +55,12 @@ function sparks() {
     const angle = i * 2.39996
     const direction = new T.Vector3(Math.cos(angle), Math.sin(angle), 0.2 + (i % 7) * 0.16)
     streak.lookAt(direction)
-    mesh.setColorAt(i, new T.Color(i % 3 ? 0xffba52 : 0xfff3c5))
+    mesh.setColorAt(i, new T.Color(i % 3 ? 0xffffff : 0xffe0b9))
     return { direction, rotation: streak.quaternion.clone(), reach: 3.7 + 1.8 * Math.sin(25.6 * i) }
   })
   return {
     mesh,
-    update(age: number, alpha: number) {
+    update(age: number, alpha: number, finish: Finish) {
       mesh.visible = alpha > 0
       if (!mesh.visible) return
       material.opacity = alpha
@@ -45,7 +68,7 @@ function sparks() {
       rays.forEach(({ direction, rotation, reach }, i) => {
         streak.position.copy(direction).multiplyScalar(0.3 + reach * spread)
         streak.quaternion.copy(rotation)
-        streak.scale.set(0.066, 0.066, reach * 0.25 * alpha)
+        streak.scale.set(finish.width, finish.width, reach * finish.length * alpha)
         streak.updateMatrix()
         mesh.setMatrixAt(i, streak.matrix)
       })
@@ -89,6 +112,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
     dust.material.rotation = -angle
     return { vapor, dust, x: Math.cos(angle), y: Math.sin(angle) }
   })
+  let finish: Finish = finishes.masonry
   let began = -Infinity
   function reset() {
     launch.visible = impact.visible = false
@@ -97,14 +121,21 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
   reset()
   return {
     reset,
-    start(time: number, origin: T.Object3D, hit?: Surface) {
+    start(time: number, origin: T.Object3D) {
       began = time
       launch.visible = true
+      impact.visible = false
       flash.material.rotation = Math.random() * 2 * Math.PI
       origin.getWorldPosition(launch.position)
       origin.getWorldQuaternion(launch.quaternion)
-      impact.visible = !!hit
-      if (!hit) return
+    },
+    contact(hit: Surface) {
+      impact.visible = true
+      finish = finishes[hit.kind]
+      ring.material.color.setHex(finish.color)
+      spray.mesh.material.color.setHex(finish.color)
+      bloom.material.color.setHex(finish.color)
+      for (const { dust } of clouds) dust.material.color.setHex(finish.dust)
       impact.position.copy(hit.point).addScaledVector(hit.normal, 0.035)
       flare.material.rotation = Math.random() * 2 * Math.PI
       impact.quaternion.setFromUnitVectors(forward, hit.normal)
@@ -114,7 +145,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
     },
     update(time: number, reduced: boolean) {
       if (!launch.visible) return
-      const age = time - began
+      const age = elapsed(time, began)
       if (age >= feedbackDuration) return reset()
       const frame = feedbackFrame(age, reduced)
       flash.visible = frame.glowAlpha > 0
@@ -122,16 +153,17 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
       flash.material.opacity = frame.glowAlpha
       if (impact.visible) {
         flare.visible = frame.hitAlpha > 0
-        flare.scale.setScalar(frame.hitSize)
+        flare.scale.setScalar(frame.hitSize * (reduced ? 1 : finish.size))
         flare.material.opacity = frame.hitAlpha
         bloom.visible = !reduced && flare.visible
-        bloom.scale.setScalar(frame.hitSize * 1.45)
+        bloom.scale.setScalar(frame.hitSize * finish.size * 1.45)
         bloom.material.opacity = frame.hitAlpha * 0.85
         ring.scale.setScalar(frame.ringSize)
         ring.material.opacity = frame.ringAlpha
-        spray.update(age, frame.sparks)
+        spray.update(frame.contactAge, frame.sparks, finish)
       }
       const spread = Math.sqrt(frame.tail)
+      const contactSpread = Math.sqrt(frame.contactTail)
       clouds.forEach(({ vapor, dust, x, y }, i) => {
         vapor.visible = frame.dustAlpha > 0
         dust.visible = impact.visible && vapor.visible
@@ -146,17 +178,18 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
         vapor.scale.setScalar(2.8 + spread * (5 + x))
         vapor.material.opacity = frame.dustAlpha * (low ? 0.68 : 1)
         if (!dust.visible) return
-        dust.position.set(x, y, 0.45 + (i % 3) * 0.3).multiplyScalar(0.4 + spread * 2.9)
-        dust.position.addScaledVector(up, frame.tail * 2.2)
-        dust.scale.setScalar(1.8 + spread * (3.4 + y))
-        dust.material.opacity = frame.dustAlpha * T.MathUtils.smoothstep(age, 0.1, 0.32)
+        dust.position.set(x, y, 0.45 + (i % 3) * 0.3).multiplyScalar(0.4 + contactSpread * 2.9)
+        dust.position.addScaledVector(up, frame.contactTail * 2.2)
+        dust.scale.setScalar(1.8 + contactSpread * (3.4 + y))
+        dust.material.opacity =
+          frame.dustAlpha * T.MathUtils.smoothstep(frame.contactAge, 0.05, 0.22)
       })
       return frame
     },
   }
 }
 
-export function createPulse(scene: T.Scene) {
+export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
   const reticle = get<SVGSVGElement>("#reticle")
   const maps = burstTextures()
   // A second burst can start while the previous smoke is still fading.
@@ -167,10 +200,12 @@ export function createPulse(scene: T.Scene) {
   scene.add(light)
   let current = 0
   let began = -Infinity
-  const ready = (time: number) => time - began >= pulseCooldown
+  let pending: Surface | undefined
+  const ready = (time: number) => elapsed(time, began) >= pulseCooldown
   return {
     ready,
     reset() {
+      pending = undefined
       for (const burst of bursts) burst.reset()
       began = -Infinity
       light.intensity = 0
@@ -179,12 +214,20 @@ export function createPulse(scene: T.Scene) {
     start(time: number, origin: T.Object3D, hit?: Surface) {
       began = time
       current = (current + 1) % bursts.length
-      bursts[current].start(time, origin, hit)
+      pending = hit
+      bursts[current].start(time, origin)
       origin.getWorldPosition(light.position)
-      reticle.dataset.burst = hit ? "hit" : "miss"
+      reticle.dataset.burst = hit ? "pending" : "miss"
     },
     update(time: number, reduced: boolean) {
       if (began === -Infinity) return 0
+      const age = elapsed(time, began)
+      if (pending && age >= contactDelay) {
+        bursts[current].contact(pending)
+        reticle.dataset.burst = "hit"
+        onContact(pending)
+        pending = undefined
+      }
       if (ready(time) && reticle.dataset.burst) delete reticle.dataset.burst
       let kick = 0
       for (const burst of bursts) {
@@ -193,7 +236,7 @@ export function createPulse(scene: T.Scene) {
         light.intensity = !reduced && frame ? 185 * frame.glowAlpha : 0
         kick = frame?.kick ?? 0
       }
-      if (time - began >= feedbackDuration) began = -Infinity
+      if (age >= feedbackDuration) began = -Infinity
       return kick
     },
   }

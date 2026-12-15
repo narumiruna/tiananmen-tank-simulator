@@ -1,6 +1,28 @@
+import { readFile } from "node:fs/promises"
 import * as T from "three"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { expect, test } from "vitest"
+import { positionCamera } from "../src/camera"
+import { Simulation } from "../src/game"
 import { pickSurface } from "../src/surfaces"
+
+test("the center of the high view clears the player model at both zoom limits", async () => {
+  const data = await readFile("public/models/kestrel.glb")
+  const { scene: vehicle } = await new GLTFLoader().parseAsync(new Uint8Array(data).buffer, "")
+  const car = new Simulation()
+  vehicle.position.set(car.x, 0, car.z)
+  vehicle.rotation.y = -car.heading
+  vehicle.updateMatrixWorld()
+  const camera = new T.PerspectiveCamera(47, 16 / 9)
+  const ground = new T.Mesh(new T.PlaneGeometry(100, 100))
+  ground.rotation.x = -Math.PI / 2
+  for (const zoom of [0.74, 1, 1.6]) {
+    for (const height of [-0.15, 0, 0.62]) {
+      positionCamera(camera, car, car.heading, { high: true, zoom, height })
+      expect(pickSurface(camera, [vehicle, ground])?.object).toBe(ground)
+    }
+  }
+})
 
 test("a nested facade receives the effect instead of the prop behind it", () => {
   const camera = new T.PerspectiveCamera()

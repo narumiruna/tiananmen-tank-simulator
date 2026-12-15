@@ -1,4 +1,15 @@
+import type { SurfaceKind } from "./surfaces"
+
+const contacts: Record<SurfaceKind, [frequency: number, rate: number, level: number]> = {
+  masonry: [1800, 0.8, 0.72],
+  pavement: [680, 0.58, 1.1],
+  foliage: [3500, 0.54, 0.38],
+  wood: [1150, 1, 1],
+  plastic: [355, 1, 1],
+}
+
 export class Engine {
+  private effects = new Set<AudioScheduledSourceNode>()
   private context?: AudioContext
   private motor?: OscillatorNode
   private volume?: GainNode
@@ -49,10 +60,17 @@ export class Engine {
     this.volume.gain.setTargetAtTime(0.075 + speed * 0.009, t, 0.03)
   }
   stop() {
+    for (const source of this.effects) source.stop()
+    this.effects.clear()
     if (this.volume && this.context)
       this.volume.gain.setTargetAtTime(0, this.context.currentTime, 0.02)
   }
-  burst(hit: boolean) {
+  private startEffect(source: AudioScheduledSourceNode, when: number) {
+    this.effects.add(source)
+    source.onended = () => this.effects.delete(source)
+    source.start(when)
+  }
+  burst() {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.master) return
     const tone = ctx.createOscillator()
@@ -65,17 +83,15 @@ export class Engine {
     gain.gain.linearRampToValueAtTime(0.48, t + 0.009)
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.62)
     tone.connect(gain).connect(this.master)
-    tone.start(t)
+    this.startEffect(tone, t)
     tone.stop(t + 0.63)
-    // A sharp attack, a rolling low tail and a separate contact cue.
-    this.playNoise(2700, 1.4, 1, 0)
+    this.playNoise(2700, 1.4, 1)
     this.playNoise(360, 0.31, 1.55, 0.027)
-    if (hit) this.playNoise(1800, 0.8, 0.72, 0.115)
   }
-  impact(wood: boolean) {
-    this.playNoise(wood ? 1150 : 355, 1, 1, 0)
+  impact(kind: SurfaceKind) {
+    this.playNoise(...contacts[kind])
   }
-  private playNoise(frequency: number, rate: number, level: number, delay: number) {
+  private playNoise(frequency: number, rate: number, level: number, delay = 0) {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.master || !this.noise) return
     const source = ctx.createBufferSource()
@@ -86,6 +102,6 @@ export class Engine {
     const gain = ctx.createGain()
     gain.gain.value = level
     source.connect(filter).connect(gain).connect(this.master)
-    source.start(ctx.currentTime + delay)
+    this.startEffect(source, ctx.currentTime + delay)
   }
 }

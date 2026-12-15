@@ -2,7 +2,7 @@ import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
 import { coneHalfWidth, type Simulation, trackOffset } from "./game"
-import { pickSurface } from "./surfaces"
+import { pickSurface, type Surface } from "./surfaces"
 
 const baseHeight = 0.06
 
@@ -215,19 +215,23 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
   reset()
   return {
     reset,
-    pick(camera: T.Camera, scenery: T.Group) {
+    pick(camera: T.Camera, scenery: T.Group): Surface | undefined {
       const hit = pickSurface(camera, [scenery, pieces, cones])
       if (!hit) return
       const { object, instanceId: id } = hit
+      let kind: Surface["kind"] = "masonry"
+      if (object instanceof T.Sprite) kind = "foliage"
+      else if (object.userData.pavement) kind = "pavement"
       let index = -1
       if (id !== undefined && (object === pieces || object === cones)) {
+        kind = object === pieces ? "wood" : "plastic"
         index = starts.findIndex(({ start, end }, i) =>
           car.props[i].kind === "crate"
             ? object === pieces && id >= start && id < end
             : object === cones && id === start,
         )
       }
-      return { ...hit, index }
+      return { ...hit, index, kind }
     },
     crush(index: number, showDust: boolean) {
       const prop = car.props[index]

@@ -435,6 +435,7 @@ export async function createWorld(scene: T.Scene) {
   )
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
+  ground.userData.pavement = true
   // Only scenery and practice props can receive surface effects, not the sky or walkers.
   const scenery = new T.Group()
   scene.add(scenery)

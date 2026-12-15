@@ -1,7 +1,8 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { positionCamera } from "./camera"
 import { get } from "./dom"
-import { monumentZ, Simulation } from "./game"
+import { Simulation } from "./game"
 import { instruments } from "./hud"
 import { controls } from "./input"
 import { createProps } from "./props"
@@ -32,7 +33,6 @@ async function play() {
   const vehicle = createVehicle(model.scene, world.patina)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
-  const pulse = createPulse(scene)
   const hud = instruments()
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   let time = 0
@@ -40,11 +40,19 @@ async function play() {
   let pitch = 0
   let dirty = true
   let settleUntil = 0
+  const pulse = createPulse(scene, (hit) => {
+    sound.impact(hit.kind)
+    if (car.breakProp(hit.index)) {
+      props.crush(hit.index, false)
+      settleUntil = time + 1.15
+    }
+  })
   let lastAzimuth = Number.NaN
   let lastTilt = 0
   const input = controls(canvas, car, sound, () => {
     props.reset()
     pulse.reset()
+    sound.stop()
     world.resetWalkers()
     time = last = pitch = settleUntil = 0
     dirty = true
@@ -69,34 +77,12 @@ async function play() {
       }
     }
     const angle = view.aiming ? car.azimuth : car.heading + view.orbit
-    const tilt = (view.high ? 0.76 : 0.073) + view.height
-    const distance = (view.high ? 19 : 13.85) * view.zoom * Math.max(1, 0.62 / camera.aspect)
-    const offset = (view.high ? 0.09 : 0.164) * Math.min(1, view.zoom)
-    // Lift the camera over the vehicle instead of backing through a building.
-    const dx = -Math.sin(angle)
-    const dz = Math.cos(angle)
-    const sideRoom = (87 - car.x * Math.sign(dx)) / Math.abs(dx)
-    const endRoom = dz > 0 ? (137 - car.z) / dz : (-91 - car.z) / dz
-    const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
-    const behind = -car.x * dx + (monumentZ - car.z) * dz
-    const free =
-      behind > 0 && across < 12 ? Math.max(4, behind - 8 + across * across * 0.19) : Infinity
-    const lift = Math.max(
-      tilt + offset,
-      Math.acos(Math.min(1, free / distance, sideRoom / distance, endRoom / distance)),
-    )
-    const radius = distance * Math.cos(lift)
-    camera.position.set(
-      car.x - radius * Math.sin(angle),
-      1.05 + distance * Math.sin(lift),
-      car.z + radius * Math.cos(angle),
-    )
-    camera.rotation.set(offset - lift, -angle, 0, "YXZ")
+    positionCamera(camera, car, angle, view)
     hud(car, angle)
   }
   function crush(index: number) {
     props.crush(index, !reduced.matches)
-    sound.impact(car.props[index].kind === "crate")
+    sound.impact(car.props[index].kind === "crate" ? "wood" : "plastic")
     pitch = 0.026
     settleUntil = time + 1.15
   }
@@ -119,12 +105,7 @@ async function play() {
     const origin = vehicle(car, reduced.matches ? 0 : pitch, tilt)
     if (input.takeShot() && pulse.ready(time)) {
       const hit = props.pick(camera, world.scenery)
-      if (hit && car.breakProp(hit.index)) {
-        sound.impact(car.props[hit.index].kind === "crate")
-        props.crush(hit.index, false)
-        settleUntil = time + 1.15
-      }
-      sound.burst(!!hit)
+      sound.burst()
       if (!reduced.matches) world.react(time)
       pulse.start(time, origin, hit)
     }

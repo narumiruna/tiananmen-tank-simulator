@@ -1,6 +1,14 @@
 import * as T from "three"
 
-export type Surface = { point: T.Vector3; normal: T.Vector3; distance: number }
+export type SurfaceKind = "pavement" | "masonry" | "foliage" | "wood" | "plastic"
+
+export type Surface = {
+  point: T.Vector3
+  normal: T.Vector3
+  distance: number
+  kind: SurfaceKind
+  index: number
+}
 
 export function pickSurface(camera: T.Camera, surfaces: T.Object3D[]) {
   camera.updateMatrixWorld()
