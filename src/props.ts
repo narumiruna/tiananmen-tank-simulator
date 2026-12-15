@@ -258,18 +258,22 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
         side: Math.sign(dx * Math.cos(heading) + dz * Math.sin(heading)),
       }
     },
-    update(dt: number, time: number) {
+    update(dt: number, time: number, reduced = false) {
       tracks.update(car, time)
       for (const sprite of dust) {
         if (!sprite.visible) continue
+        if (reduced) {
+          sprite.visible = false
+          continue
+        }
         sprite.scale.addScalar(dt * 4)
         sprite.position.y += dt * 0.48
         sprite.material.opacity *= Math.exp(-dt * 3.8)
         sprite.visible = sprite.material.opacity > 0.015
       }
       fallen.forEach((hit, i) => {
-        if (hit.time < 0 || hit.time > 1) return
-        hit.time += dt
+        if (hit.time < 0 || hit.time >= 1) return
+        hit.time = reduced ? 1 : hit.time + dt
         const { x, z, kind } = car.props[i]
         const { start, end } = starts[i]
         if (kind === "cone") {
