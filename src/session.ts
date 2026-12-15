@@ -157,6 +157,10 @@ export async function createSession(sound: Engine, menu: () => void) {
     dirty = false
     renderer.render(scene, camera)
   }
+  document.addEventListener("visibilitychange", () => {
+    // A hidden tab may never get a paused frame to clear the timestamp.
+    last = 0
+  })
   canvas.addEventListener("webglcontextrestored", () => {
     last = 0
     dirty = true
