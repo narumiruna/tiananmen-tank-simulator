@@ -1,6 +1,8 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { createBuildingDamage } from "./building-damage"
 import { positionCamera } from "./camera"
+import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { Simulation } from "./game"
 import { instruments } from "./hud"
@@ -33,6 +35,7 @@ async function play() {
   const vehicle = createVehicle(model.scene, world.patina)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
+  const damage = createBuildingDamage(scene, world.buildings, damageTexture())
   const hud = instruments()
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   let time = 0
@@ -41,6 +44,7 @@ async function play() {
   let dirty = true
   let settleUntil = 0
   const pulse = createPulse(scene, (hit) => {
+    damage.hit(hit, time, reduced.matches)
     sound.impact(hit.kind)
     if (car.breakProp(hit.index)) {
       props.crush(hit.index, false)
@@ -52,6 +56,7 @@ async function play() {
   const input = controls(canvas, car, sound, () => {
     props.reset()
     pulse.reset()
+    damage.reset()
     sound.stop()
     world.resetWalkers()
     time = last = pitch = settleUntil = 0
@@ -114,6 +119,7 @@ async function play() {
       camera.translateZ(kick * 0.65)
       camera.rotateX(kick * 0.016)
     }
+    damage.update(time, reduced.matches)
     props.update(dt, time)
     world.update(car, camera, reduced.matches ? 0 : time)
     if (!paused) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)

@@ -14,6 +14,7 @@ afterEach(() => {
 })
 
 const wall: Surface = {
+  object: new T.Mesh(),
   point: new T.Vector3(9, 3, 0),
   normal: new T.Vector3(-1, 0, 0),
   distance: 9,

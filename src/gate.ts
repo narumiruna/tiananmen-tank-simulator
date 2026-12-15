@@ -168,6 +168,7 @@ function instances(geometry: THREE.BufferGeometry) {
     colors.push(new THREE.Color(color))
   }
   function draw(scene: THREE.Object3D) {
+    if (!matrices.length) return
     const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial(), matrices.length)
     matrices.forEach((m, i) => {
       mesh.setMatrixAt(i, m)
@@ -452,7 +453,7 @@ function rail(
 }
 
 function bridges(b: Builder, walls: Builder) {
-  const { box, bead } = b
+  const { box } = b
   rail(walls, -43.5, 14.5, -98.35, 87)
   for (const x of [-43.5, 43.5]) {
     walls.box(x, 14.89, -113.72, 0.28, 0.85, 30.45, 0xd8d1c1)
@@ -480,6 +481,9 @@ function bridges(b: Builder, walls: Builder) {
     }
     for (const side of sides) rail(b, x + (w / 2 - 0.16) * side, 0.08, -98, 18.5, true)
   }
+}
+
+function flowerbeds({ box, bead }: Builder) {
   const rand = THREE.MathUtils.seededRandom
   for (const side of sides) {
     for (const x of [7.25, 19.5, 39.5]) {
@@ -587,14 +591,14 @@ function flags(scene: THREE.Object3D, { post, bead }: Builder) {
   return update
 }
 
-export function createGate(scene: THREE.Object3D, portrait: THREE.Texture): (time: number) => void {
-  const builder = build(scene)
+export function createGate(scene: THREE.Group, buildings: THREE.Group, portrait: THREE.Texture) {
+  const builder = build(buildings)
   const wall = new THREE.Group()
   wall.scale.set(1.26, 0.84, 1)
   const upper = new THREE.Group()
   upper.scale.set(0.91, 1.12, 1)
   upper.position.y = 14.5 * (wall.scale.y - upper.scale.y)
-  scene.add(wall, upper)
+  buildings.add(wall, upper)
   const walls = build(wall)
   const tower = build(upper)
   portrait.colorSpace = THREE.SRGBColorSpace
@@ -613,7 +617,10 @@ export function createGate(scene: THREE.Object3D, portrait: THREE.Texture): (tim
   walls.draw()
   tower.draw()
   huabiao(builder)
-  const update = flags(scene, builder)
   builder.draw()
+  const decorations = build(scene)
+  flowerbeds(decorations)
+  const update = flags(scene, decorations)
+  decorations.draw()
   return update
 }

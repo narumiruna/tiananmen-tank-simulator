@@ -3,6 +3,7 @@ import * as T from "three"
 export type SurfaceKind = "pavement" | "masonry" | "foliage" | "wood" | "plastic"
 
 export type Surface = {
+  object: T.Object3D
   point: T.Vector3
   normal: T.Vector3
   distance: number
