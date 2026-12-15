@@ -140,7 +140,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     impact = undefined
     hud(car, angle, compassLabels, survival?.run)
     damage.update(time, reduced.matches)
-    props.update(dt, time)
+    props.update(dt, time, reduced.matches)
     world.update(car, camera, reduced.matches ? 0 : time)
     if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =

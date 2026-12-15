@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Scene, Texture, Vector3 } from "three"
+import { InstancedMesh, Matrix4, Scene, Sprite, Texture, Vector3 } from "three"
 import { expect, test, vi } from "vitest"
 import { contact, limits, maxSpeed, Simulation, startZ, trackOffset } from "../src/game"
 import { createProps } from "../src/props"
@@ -86,7 +86,8 @@ function makeScene(car: Simulation) {
     const objects = scene.children.filter(
       (mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh && mesh.castShadow,
     )
-    return { props, objects }
+    const dust = scene.children.filter((child) => child instanceof Sprite)
+    return { props, objects, dust }
   } finally {
     vi.unstubAllGlobals()
   }
@@ -111,6 +112,36 @@ test("opposite tracks tip cones in opposite directions during a pivot", () => {
   expect(pose.elements[14]).toBeLessThan(car.z)
   cones.getMatrixAt(1, pose)
   expect(pose.elements[14]).toBeGreaterThan(car.z)
+})
+
+test.each([false, true])("reduced motion settles props immediately (mid-fall: %s)", (midFall) => {
+  const car = new Simulation()
+  car.props = car.props.filter((prop, i) => i < 2 || prop.practiceShed)
+  const { props, objects, dust } = makeScene(car)
+  const poses = () => objects.map((mesh) => mesh.instanceMatrix.array.slice(0, mesh.count * 16))
+  const initial = poses()
+  function topple() {
+    for (const i of car.props.keys()) props.crush(i, true)
+  }
+  topple()
+  props.update(0.1, 0.1, false)
+  const moving = poses()
+  expect(dust.some((sprite) => sprite.visible)).toBe(true)
+  props.update(0.9, 1, false)
+  const landed = poses()
+  expect(moving).not.toEqual(landed)
+
+  props.reset()
+  expect(poses()).toEqual(initial)
+  topple()
+  if (midFall) props.update(0.1, 0.1, false)
+  props.update(0, 0.1, true)
+  expect(poses()).toEqual(landed)
+  expect(dust.every((sprite) => !sprite.visible)).toBe(true)
+  props.update(0.1, 0.2, false)
+  expect(poses()).toEqual(landed)
+  props.reset()
+  expect(poses()).toEqual(initial)
 })
 
 test("tipping cones and tumbling boards stay above the pavement", () => {
