@@ -120,14 +120,60 @@ test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (fo
   expect(car.speed).toBe(0)
 })
 
+const rates = [10, 30, 60, 144]
+
+test.each(rates)("passing the monument keeps the camera level at %i FPS", (fps) => {
+  for (const aspect of [16 / 10, 390 / 844]) {
+    const camera = new T.PerspectiveCamera(47, aspect)
+    for (const high of [false, true]) {
+      const view = { high, zoom: 1.6, height: 0 }
+      positionCamera(camera, start(25, monumentZ), 0, view)
+      const height = camera.position.y
+      const pitch = camera.rotation.x
+      for (const side of [-1, 1]) {
+        const car = start(side * 11.9, monumentZ + 0.5)
+        car.speed = maxSpeed
+        for (let i = 0; i < fps; i++) {
+          drive(car, 1 / fps)
+          positionCamera(camera, car, 0, view)
+          expect(camera.rotation.x).toBeCloseTo(pitch, 9)
+          expect(camera.position.y).toBeCloseTo(height, 9)
+        }
+        expect(car.z).toBeLessThan(monumentZ - 10)
+      }
+    }
+  }
+})
+
+test("orbiting past the monument blends the lift without jumping at its edges", () => {
+  const camera = new T.PerspectiveCamera(47, 390 / 844)
+  const car = start(12.1, monumentZ)
+  const view = { high: false, zoom: 1.6, height: 0 }
+  function pitch(angle: number) {
+    positionCamera(camera, car, angle, view)
+    return camera.rotation.x
+  }
+  const edges = [7.5, 9.5].map((half) => Math.atan(car.x / half - 1))
+  for (const angle of [0, Math.acos(12 / car.x), ...edges]) {
+    expect(Math.abs(pitch(angle - 1e-6) - pitch(angle + 1e-6))).toBeLessThan(0.001)
+  }
+  const normal = pitch(0)
+  const partial = pitch(0.45)
+  const raised = pitch(Math.PI / 2)
+  expect(partial).toBeLessThan(normal)
+  expect(partial).toBeGreaterThan(raised)
+  expect(camera.position.x).toBeCloseTo(8)
+  expect(camera.position.distanceTo(new T.Vector3(car.x, 1.05, car.z))).toBeCloseTo(
+    13.85 * view.zoom * (0.62 / camera.aspect),
+  )
+})
+
 function lampGap(car: Simulation) {
   const base = new T.Vector3(46 - car.x, 0, 47 - car.z)
   base.applyAxisAngle(new T.Vector3(0, 1, 0), car.heading)
   const body = new T.Box3(new T.Vector3(-1.75, 0, -3.05), new T.Vector3(1.75, 0, 3.05))
   return body.distanceToPoint(base) - 0.52
 }
-
-const rates = [10, 30, 60, 144]
 
 test.each(rates)("lamp bases leave parallel lanes open at %i FPS", (fps) => {
   for (const side of [-1, 1]) {

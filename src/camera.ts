@@ -1,9 +1,9 @@
-import type * as T from "three"
+import { MathUtils, type PerspectiveCamera } from "three"
 import { monumentZ, type Simulation } from "./game"
 import { bridgeNorth } from "./terrain"
 
 export function positionCamera(
-  camera: T.PerspectiveCamera,
+  camera: PerspectiveCamera,
   car: Pick<Simulation, "x" | "z" | "ground">,
   angle: number,
   view: { high: boolean; height: number; zoom: number },
@@ -20,12 +20,19 @@ export function positionCamera(
   const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
   const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
   const behind = -car.x * dx + (monumentZ - car.z) * dz
-  const free =
-    behind > 0 && across < 12 ? Math.max(4, behind - 8 + across * across * 0.19) : Infinity
-  const lift = Math.max(
+  let lift = Math.max(
     Math.min(Math.PI / 2, tilt + offset),
-    Math.acos(Math.min(1, free / distance, sideRoom / distance, endRoom / distance)),
+    Math.acos(Math.min(1, sideRoom / distance, endRoom / distance)),
   )
+  // The square steps look wider on a diagonal. Fade only the extra lift
+  // between the top step and the second step from the ground.
+  const stepOffset = across / (Math.abs(dx) + Math.abs(dz))
+  if (behind > 0 && stepOffset < 9.5) {
+    const free = Math.max(4, behind - 8 + across * across * 0.19)
+    const raised = Math.acos(Math.min(1, free / distance))
+    const weight = 1 - MathUtils.smoothstep(stepOffset, 7.5, 9.5)
+    lift += Math.max(0, raised - lift) * weight
+  }
   const radius = distance * Math.cos(lift)
   camera.position.set(
     car.x - radius * Math.sin(angle),
