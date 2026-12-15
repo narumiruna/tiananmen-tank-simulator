@@ -6,6 +6,7 @@
     "useIgnoreFile": true
   },
   "formatter": {
+    "includes": ["**", "!.changeset/**"],
     "indentStyle": "space",
     "lineWidth": 100,
     "indentWidth": 2
