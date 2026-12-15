@@ -166,9 +166,10 @@ export function instruments() {
   let lastAngle = Number.NaN
   return (car: Simulation, angle: number, labels: string[], run?: Run) => {
     const kmh = Math.round(Math.abs(car.speed) * 3.6)
+    const direction = !kmh ? "N" : car.speed > 0 ? "D" : "R"
+    if (gear.textContent !== direction) gear.textContent = direction
     if (speed.textContent !== String(kmh)) {
       speed.textContent = String(kmh)
-      gear.textContent = !kmh ? "N" : car.speed > 0 ? "D" : "R"
       const ticks = Math.round((kmh / (maxSpeed * 3.6)) * 20)
       bar.style.width = `${Math.min(20, Math.max(1, ticks)) * 5}%`
     }
