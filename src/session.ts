@@ -6,7 +6,7 @@ import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
-import { clearNotice, compassLabels, showNotice } from "./i18n"
+import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
@@ -157,9 +157,8 @@ export async function createSession(sound: Engine, menu: () => void) {
     dirty = false
     renderer.render(scene, camera)
   }
-  canvas.addEventListener("webglcontextlost", () => showNotice("contextLost"))
   canvas.addEventListener("webglcontextrestored", () => {
-    clearNotice("contextLost")
+    last = 0
     dirty = true
   })
   function clearRun() {

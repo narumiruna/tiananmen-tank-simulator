@@ -307,6 +307,40 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await expect(page.locator("#stage")).toBeFocused()
 })
 
+test("WebGL loss freezes the run and drops driving input until recovery", async ({ page }) => {
+  await start(page)
+  const stage = page.locator("#stage")
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  const loss = await page.evaluateHandle(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#stage")
+    const ext = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context")
+    if (!canvas || !ext) throw new Error("WEBGL_lose_context is unavailable")
+    const lost = new Promise<void>((resolve) => {
+      canvas.addEventListener("webglcontextlost", () => resolve(), { once: true })
+    })
+    ext.loseContext()
+    await lost
+    return { ext, time: window.run.time, z: window.car.z }
+  })
+  await expect(page.locator("#notice")).toHaveAttribute("data-i18n", "contextLost")
+  await page.keyboard.down("w")
+  const before = await loss.evaluate(async ({ time, z }) => {
+    for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame)
+    return { time, z }
+  })
+  expect(await page.evaluate(() => ({ time: window.run.time, z: window.car.z }))).toEqual(before)
+  await expect(stage).not.toHaveAttribute("data-locked")
+  await loss.evaluate(({ ext }) => ext.restoreContext())
+  await expect(page.locator("#notice")).toBeEmpty()
+  await page.waitForFunction((t) => window.run.time > t, before.time)
+  expect(await page.evaluate(() => window.car.z)).toBe(before.z)
+  await page.keyboard.up("w")
+  await page.keyboard.down("w")
+  await expect(page.locator("#speed")).not.toHaveText("0")
+  await page.keyboard.up("w")
+})
+
 test("armor reads full only when a repair kit would be left in place", async ({ page }) => {
   await start(page)
   await page.evaluate(() => {
