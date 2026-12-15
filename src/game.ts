@@ -1,3 +1,16 @@
+import { collideWithRails, type Rail } from "./railings"
+import {
+  approachWidth,
+  bridgeNorth,
+  bridgeSouth,
+  bridges,
+  gardens,
+  gardenZ,
+  groundAt,
+} from "./terrain"
+
+export { gardenPaths, gardens, gardenZ } from "./terrain"
+
 export const startHeading = Math.PI / 6
 export const startZ = 12
 export const trackOffset = 1.32
@@ -5,15 +18,12 @@ const trackHalfWidth = 0.375
 const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
-export const limits = { west: -83, east: 83, north: -68, south: 126 }
+export const limits = { west: -83, east: 83, north: bridgeNorth + 3.6, south: 126 }
 export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
   [-1, 1].map((side) => ({ x: side * 46, z })),
 )
 export const monumentZ = 85
 export const flagZ = 34
-export const gardens = [-38, 38]
-export const gardenPaths = gardens.map((x) => x - Math.sign(x) * 5.6)
-export const gardenZ = -10
 export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
@@ -102,11 +112,15 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
 
 function clear(x: number, z: number) {
   if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
+  if (z < -70.6 && Math.abs(x) > approachWidth / 2) return false
+  if (
+    z < bridgeSouth + 2.9 &&
+    !bridges.some((bridge) => Math.abs(x - bridge.x) <= bridge.width / 2 - 1.75)
+  )
+    return false
   if (Math.abs(x) < 7 && Math.abs(z - flagZ) < 7) return false
-  if (Math.abs(z - gardenZ) < 30.5) {
-    if (gardens.some((garden) => Math.abs(x - garden) < 6.9)) return false
-    if (gardenPaths.some((path) => Math.abs(x - path) < 4.6)) return false
-  }
+  if (Math.abs(z - gardenZ) < 30.1 && gardens.some((garden) => Math.abs(x - garden) < 6.9))
+    return false
   if (Math.abs(x) < 13 && Math.abs(z - monumentZ) < 13) return false
   return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
 }
@@ -129,6 +143,11 @@ export class Simulation {
   left = 0
   right = 0
   props = createProps()
+  brokenRails = new Map<Rail, number>()
+
+  get ground() {
+    return groundAt(this.x, this.z, trackHalfLength)
+  }
 
   reset() {
     Object.assign(this, new Simulation())
@@ -176,6 +195,7 @@ export class Simulation {
     this.heading += rotation
     const distance = this.move(motion.travel, direction)
     if (!distance && !rotation) return
+    collideWithRails(this)
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
     this.props.forEach((prop, index) => {
