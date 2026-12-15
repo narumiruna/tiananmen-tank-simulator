@@ -11,6 +11,13 @@ export function footprint(heading: number) {
   return {
     halfX,
     halfZ,
+    touchesCircle(dx: number, dz: number, radius: number) {
+      if (Math.abs(dx) > halfX + radius || Math.abs(dz) > halfZ + radius) return false
+      // Distance from the center to the closest point on the rotated body.
+      const across = Math.max(0, Math.abs(dx * cos + dz * sin) - halfWidth)
+      const along = Math.max(0, Math.abs(dx * sin - dz * cos) - halfLength)
+      return across ** 2 + along ** 2 <= radius ** 2
+    },
     // Test both world axes and both body axes. The world bounds alone
     // would block an angled vehicle that clears the corner of a flower bed.
     touches(dx: number, dz: number, w: number, d: number) {

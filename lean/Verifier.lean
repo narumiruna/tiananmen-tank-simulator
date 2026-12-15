@@ -3,6 +3,7 @@ import Verifier.BestWave
 import Verifier.BridgeWarning
 import Verifier.Gear
 import Verifier.ImpactFeedback
+import Verifier.Lamp
 import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit
