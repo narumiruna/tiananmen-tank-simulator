@@ -83,15 +83,19 @@ export async function createPreview(
   let frame = 0
   let pending: { design: Design; changed: Face | "all" } | undefined
 
+  function draw() {
+    if (pending) {
+      livery.update(pending.design, pending.changed)
+      pending = undefined
+    }
+    renderer.render(scene, camera)
+  }
+
   function render() {
     if (frame || !canvas.clientWidth) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      if (pending) {
-        livery.update(pending.design, pending.changed)
-        pending = undefined
-      }
-      renderer.render(scene, camera)
+      draw()
     })
   }
 
@@ -266,6 +270,7 @@ export async function createPreview(
   window.addEventListener("blur", blur, { signal })
 
   return {
+    ...(import.meta.hot && { debug: { renderer, render: draw } }),
     orient,
     center,
     setDrawing(enabled: boolean) {

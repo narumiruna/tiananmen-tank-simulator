@@ -127,6 +127,18 @@ Run `cd lean && lake build` from the repository root to check the [braking and d
 
 The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys aligned with `en.json`, the fallback catalog. To add a language, register its catalog in [src/i18n.ts](src/i18n.ts) and update [the catalog tests](tests/i18n.test.ts).
 
+### Develop locally with Pi
+
+1. Run `npm ci`, then `npm run dev` from the project root. Open the local URL that Vite prints in **one** game tab.
+2. Start Pi in the same project root and trust the project. If Pi is already running, use `/reload` to load the [project extension](.pi/extensions/game/index.ts).
+3. Wait for `Game: menu` in the Pi status bar. If you see `multiple tabs`, close the extra game tabs. Pi detects the Vite port automatically. No separate service is needed.
+
+In a game mode, ask “What are the FPS and draw calls? Are there runtime errors?” Pi can inspect game state, recent unhandled errors, and Three.js statistics. It can capture the 3D canvas without HTML overlays. The studio renders on demand, so 0 FPS is normal when idle.
+
+In Itasha Studio, try “Set the base color to `#ffb7c5`, switch to the side view, and show me a preview.” Pi can draw strokes, add PNG, JPEG, or WebP files from this project, and move, scale, and rotate stickers. Pi and manual edits share undo and redo history. Finish active strokes or sticker edits and close dialogs first. You still control saving and applying the design.
+
+The [Game Bridge](dev/bridge.ts) accepts only local WebSocket connections. Production builds and `npm start` do not provide it. Tool results, including requested frames, enter the Pi conversation and may go to your configured model provider.
+
 ## Automation
 
 ```sh

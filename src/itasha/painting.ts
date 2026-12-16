@@ -200,6 +200,18 @@ export function createPainting(
       design.color = color
       changed("all", true)
     },
+    ...(import.meta.hot && {
+      position,
+      draw(points: SurfacePoint[], brush: Brush) {
+        if (!points.length || gesture || selection || loading) return
+        const before = snapshot()
+        face = points[0].face
+        const stroke = createStroke(design, brush)
+        for (const [i, point] of points.entries()) stroke.draw(point, points[i - 1])
+        stroke.render()
+        commit(before)
+      },
+    }),
     undo: () => restore("undo"),
     redo: () => restore("redo"),
     clear() {

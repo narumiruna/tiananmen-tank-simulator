@@ -1,8 +1,11 @@
+import { connectBridge } from "./dev/bridge"
 import { get } from "./dom"
 import { setupLanguage, translate } from "./i18n"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
 import { setupOptions } from "./survival/options"
+
+if (import.meta.hot) connectBridge()
 
 setupLanguage()
 setupOptions()
