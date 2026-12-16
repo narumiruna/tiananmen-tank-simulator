@@ -129,6 +129,6 @@ This game is a private npm package. Do not publish it to npm. Add a changeset fo
 npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change for players."
 ```
 
-Biome skips formatting files in `.changeset/` to preserve the YAML front matter in release notes.
+Biome excludes `.changeset/*.md` from all checks and formatting to preserve the YAML front matter in release notes. It still checks `.changeset/config.json`.
 
 Use a minor bump for new features. The [release workflow](.github/workflows/release.yml) manages version pull requests. It uses `PAT_TOKEN` if set. Otherwise, it uses the built-in `GITHUB_TOKEN`. For the built-in token, enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings.

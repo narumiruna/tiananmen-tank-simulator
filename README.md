@@ -127,6 +127,6 @@ prek run zizmor --all-files
 npm run changeset -- --patch tiananmen-tank-simulator -m "說明這項變更對玩家的影響。"
 ```
 
-為保留版本說明開頭的 YAML 中繼資料，Biome 不會格式化 `.changeset/` 中的檔案。
+為保留版本說明開頭的 YAML 中繼資料，Biome 完全排除 `.changeset/*.md`，但仍會檢查 `.changeset/config.json`。
 
 新增功能時，請使用 `minor` 版本更新。[發布工作流程](.github/workflows/release.yml)會管理版本更新 PR。若已設定 `PAT_TOKEN`，工作流程會使用該權杖，否則使用內建的 `GITHUB_TOKEN`。使用內建權杖時，請在儲存庫的 Actions 設定中啟用 **Allow GitHub Actions to create and approve pull requests**。

@@ -5,8 +5,10 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "files": {
+    "includes": ["**", "!!.changeset/*.md"]
+  },
   "formatter": {
-    "includes": ["**", "!.changeset/**"],
     "indentStyle": "space",
     "lineWidth": 100,
     "indentWidth": 2
