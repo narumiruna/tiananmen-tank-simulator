@@ -15,7 +15,7 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** Select **Survival Mode** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** Select **Survival Mode** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** for a read-only summary of normal Survival rules. You can set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
@@ -24,10 +24,18 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
 - **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. Enable **Limit ammo** in **Game Options** to spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
-- The current setting applies when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
+- The current ammo setting applies when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and game options locally. If storage is blocked, they last only for the current page.
 - **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. Choose **Survival Mode** after reloading or returning to the menu to resume without counting time away. Finishing the run clears its checkpoint but keeps your best score.
+
+### Developer mode
+
+At the bottom of **Game Options**, enable **Developer mode** to adjust player stats, upgrades, supplies, and waves. The preview shows stats at maximum rank as you edit. Unlimited ammo leaves 31 fields editable. Enable **Limit ammo** for all [37 fields, units, ranges, and steps](docs/prd/survival-mode.md#開發者模式數值限制) (Traditional Chinese). Disabled fields retain their last applied values.
+
+- The switch and your edits take effect only when you select **Apply settings**. **Restore defaults** changes only the draft. Press `Esc` to discard it. Scroll through upgrade cards on mobile or press the matching number key (up to `9`).
+- Test runs have a separate save and never count toward your best score. Matching values resume the run. If values differ, you’ll be asked to confirm a restart before play. Changing **Limit ammo** alone won’t restart the run.
+- Returning to the menu keeps the switch as set. Reloading turns it off but keeps the last applied values in your browser. To resume normal play, turn developer mode off and apply.
 
 ## Itasha Studio
 

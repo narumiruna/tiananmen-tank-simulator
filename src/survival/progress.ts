@@ -1,5 +1,5 @@
 import type { Position } from "../game"
-import { rules, type Stat, statKeys, threshold, value } from "./rules"
+import { isAmmoField, rules, type Stat, statKeys, type Tuning, threshold, value } from "./rules"
 
 export type Supply = Position & { kind: "repair" | "ammo" }
 
@@ -35,8 +35,9 @@ export class Progress {
     speed: 0,
     crush: 0,
   }
-  armor = this.stat("armor")
-  ammo = this.stat("capacity")
+  readonly tuning: Tuning
+  armor: number
+  ammo: number
   level = 1
   xp = 0
   points = 0
@@ -50,9 +51,12 @@ export class Progress {
   private supplyTime = 0
   private previous?: Position
 
-  constructor(random: () => number, ammoLimited = false) {
+  constructor(random: () => number, ammoLimited = false, tuning = rules) {
     this.random = random
     this.ammoLimited = ammoLimited
+    this.tuning = tuning
+    this.armor = this.stat("armor")
+    this.ammo = this.stat("capacity")
   }
 
   checkpoint() {
@@ -89,24 +93,32 @@ export class Progress {
     this.previous = undefined
   }
 
-  stat(key: Stat) {
-    return value(key, this.ranks[key])
+  stat(key: Stat, rank = this.ranks[key]) {
+    return value(key, rank, this.tuning)
+  }
+
+  get target() {
+    return threshold(this.level, this.tuning)
   }
 
   earn(xp: number) {
-    this.xp += xp * rules.xpMultiplier
+    // Keep fractional XP exact across multiple level-ups.
+    let hundredths = Math.round((this.xp + xp * this.tuning.xpMultiplier) * 100)
     const before = this.level
-    while (this.xp >= threshold(this.level)) {
-      this.xp -= threshold(this.level)
-      this.level++
-      this.points++
+    while (hundredths >= this.target * 100) {
+      // A flat XP curve can grant many levels in one wave.
+      const levels = this.tuning.xpStep ? 1 : Math.floor(hundredths / (this.target * 100))
+      hundredths -= this.target * 100 * levels
+      this.level += levels
+      this.points += levels * this.tuning.pointsPerLevel
     }
+    this.xp = hundredths / 100
     if (this.level > before && this.armor > 0) this.draw()
   }
 
   choose(key: Stat | null) {
     if (key === null) {
-      if (rules.savePoints) this.choices = []
+      this.choices = []
       return
     }
     if (!this.choices.includes(key)) return
@@ -119,13 +131,11 @@ export class Progress {
     this.choices = []
     if (!this.points) return
     const available = statKeys.filter(
-      (key) =>
-        this.ranks[key] < rules.maxRank &&
-        (this.ammoLimited || (key !== "capacity" && key !== "refill")),
+      (key) => this.ranks[key] < this.tuning.maxRank && (this.ammoLimited || !isAmmoField(key)),
     )
     // Reserve valid saved offers before replacing any that no longer apply.
     const pool = available.filter((key) => !saved?.includes(key))
-    const count = saved?.length ?? rules.choices
+    const count = saved?.length ?? this.tuning.choices
     for (let i = 0; i < count; i++) {
       const key = saved?.[i]
       if (key && available.includes(key)) this.choices.push(key)
@@ -137,7 +147,7 @@ export class Progress {
   }
 
   private get inactive() {
-    return this.armor <= 0 || (rules.pauseOnLevel && this.choices.length > 0)
+    return this.armor <= 0 || this.choices.length > 0
   }
 
   fire() {
@@ -155,10 +165,8 @@ export class Progress {
     this.cooldown = Math.max(0, this.cooldown - dt)
     const maxArmor = this.stat("armor")
     const capacity = this.stat("capacity")
-    if (rules.armorRegen === "continuous") {
-      this.armor += dt * this.stat("regen")
-      if (this.armor + epsilon >= maxArmor) this.armor = maxArmor
-    }
+    this.armor += dt * this.stat("regen")
+    if (this.armor + epsilon >= maxArmor) this.armor = maxArmor
     if (this.ammoLimited && this.ammo < capacity) {
       this.partialAmmo += dt * this.stat("refill")
       const rounds = Math.floor(this.partialAmmo + epsilon)
@@ -175,10 +183,10 @@ export class Progress {
       if (!inReach(box, player, i < existing ? from : undefined)) continue
       if (box.kind === "repair") {
         if (this.armor >= maxArmor) continue
-        this.armor = Math.min(maxArmor, this.armor + rules.repair)
+        this.armor = Math.min(maxArmor, this.armor + this.tuning.repair)
       } else {
         if (!this.ammoLimited || this.ammo >= capacity) continue
-        this.ammo = Math.min(capacity, this.ammo + rules.refill)
+        this.ammo = Math.min(capacity, this.ammo + this.tuning.ammoBox)
       }
       this.supplies.splice(i, 1)
     }
@@ -187,19 +195,20 @@ export class Progress {
   }
 
   private spawnSupplies(dt: number, spawn: () => Position | undefined) {
-    if (this.supplies.length >= rules.maxSupplies) return
+    const { maxSupplies, supplyEvery, repairChance } = this.tuning
+    if (this.supplies.length >= maxSupplies) return
     this.supplyTime += dt
-    while (this.supplyTime + epsilon >= rules.supplyEvery) {
+    while (this.supplyTime + epsilon >= supplyEvery) {
       const pos = spawn()
       if (!pos) {
         // Retry one pending box when a reachable location becomes available.
-        this.supplyTime = rules.supplyEvery
+        this.supplyTime = supplyEvery
         return
       }
-      const kind = this.ammoLimited && this.random() >= 0.5 ? "ammo" : "repair"
+      const kind = this.ammoLimited && this.random() >= repairChance / 100 ? "ammo" : "repair"
       this.supplies.push({ x: pos.x, z: pos.z, kind })
-      this.supplyTime = Math.max(0, this.supplyTime - rules.supplyEvery)
-      if (this.supplies.length === rules.maxSupplies) this.supplyTime = 0
+      this.supplyTime = Math.max(0, this.supplyTime - supplyEvery)
+      if (this.supplies.length === maxSupplies) this.supplyTime = 0
     }
   }
 }

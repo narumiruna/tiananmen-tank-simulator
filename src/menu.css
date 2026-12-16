@@ -103,6 +103,19 @@
   background: #291a1bf5;
   line-height: 1.5;
 }
+#developerActive:not([hidden]) {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+.optionActions {
+  display: flex;
+  gap: 0.75rem;
+}
+#replaceDialog p {
+  line-height: 1.55;
+}
 #optionsDialog {
   width: min(35rem, 94vw);
   accent-color: var(--gold);
@@ -122,7 +135,7 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-#optionsDialog label {
+#optionsDialog :where(.numberOptions, .scrollPanel, #developerForm) > label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -141,7 +154,7 @@
   flex: auto;
   justify-content: center;
 }
-#optionsDialog input {
+#optionsDialog input:where(:not([type="number"])) {
   margin: 0;
   width: 1rem;
   height: 1rem;
@@ -151,7 +164,8 @@
   border-color: var(--gold);
   background: #ffd27818;
 }
-#optionsDialog label:has(:focus-visible) {
+#optionsDialog label:has(:focus-visible:not([type="number"])),
+#developerFields :is(summary, input):focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
@@ -175,6 +189,125 @@
   text-align: left;
   color: inherit;
   text-wrap: pretty;
+}
+#developerForm {
+  margin-top: 1.25rem;
+  padding: 1rem 0 0.5rem;
+  border-top: 1px solid #fff3;
+}
+#developerForm p {
+  margin: 0.5rem 0;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+#developerFields details {
+  border: 1px solid #ffffff36;
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0 0.75rem;
+  background: #0d161b88;
+  font-size: 0.9rem;
+}
+#developerFields details[open] {
+  padding-bottom: 0.5rem;
+}
+#developerFields summary {
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: bold;
+  padding: 0.75rem 0;
+  line-height: 1.3;
+}
+#developerFields summary:hover,
+#developerFields details[open] summary,
+#developerFields output {
+  color: var(--gold);
+}
+#developerFields summary::marker {
+  color: var(--gold);
+}
+#optionsDialog #developerFields label,
+.statRow {
+  display: grid;
+  grid-template-columns: 1fr 6rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid #ffffff1c;
+  padding-block: 0.3rem;
+}
+#optionsDialog #developerFields label {
+  cursor: pointer;
+}
+.statRow {
+  grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr)) minmax(0, 0.85fr);
+}
+.statHead {
+  color: #b9cbd3;
+  text-align: center;
+  font-size: 0.8125rem;
+  position: sticky;
+  top: 0;
+  background: #121b21;
+  z-index: 1;
+}
+#statBase {
+  grid-column: 2;
+}
+#developerFields output {
+  text-align: center;
+  font-size: 1rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+#optionsDialog #developerFields input {
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  padding: 0.35rem;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #fff5;
+  border-radius: 6px;
+  text-align: center;
+  color: inherit;
+  background: #263944;
+  scroll-margin-block: 3rem 4.5rem;
+}
+#optionsDialog #developerFields input:disabled {
+  cursor: not-allowed;
+  border-color: #ffffff26;
+  background: transparent;
+}
+#developerFields :is(label, .statRow):has(:disabled),
+#developerFields .statRow:has(:disabled) output {
+  cursor: not-allowed;
+  color: #a1b0b7;
+}
+#optionsDialog:has(#ammoLimited:checked) .ammoHint {
+  display: none;
+}
+#optionsDialog #developerFields input[aria-invalid="true"] {
+  border-color: #ff987b;
+  background: #452f31;
+}
+#developerError {
+  color: #ffb39e;
+}
+@media (max-width: 480px) {
+  .statRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.82fr);
+  }
+  .statRow:not(.statHead) span {
+    grid-column: 1 / -1;
+  }
+  #statBase {
+    grid-column: 1;
+  }
+  #developerFields details {
+    padding-inline: 0.5rem;
+  }
 }
 @media (max-aspect-ratio: 1 / 1) {
   #menu:not([hidden]) {

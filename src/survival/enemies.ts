@@ -116,9 +116,13 @@ export function ordinary(wave: number, random: () => number, slot?: number) {
   return pool[Math.floor(random() * pool.length)]
 }
 
-export function leader(wave: number, random: () => number): { kind: Kind; boss: Boss } {
-  if (wave % rules.majorEvery === 0) {
-    const boss = majors.at(wave / rules.majorEvery - 1) ?? "mutant"
+export function leader(
+  wave: number,
+  random: () => number,
+  majorEvery = rules.majorEvery,
+): { kind: Kind; boss: Boss } {
+  if (wave % majorEvery === 0) {
+    const boss = majors.at(wave / majorEvery - 1) ?? "mutant"
     if (boss === "mutant") return { kind: kinds[Math.floor(random() * kinds.length)], boss }
     const kind = boss === "mother" ? "walker" : boss === "plague" ? "spitter" : "brute"
     return { kind, boss }
@@ -136,9 +140,10 @@ export function enemyAt(
   random: () => number,
   kind: Kind,
   boss: Boss | null = null,
+  majorEvery = rules.majorEvery,
 ): Enemy {
   const base = species[kind]
-  const major = !!boss && wave % rules.majorEvery === 0
+  const major = !!boss && wave % majorEvery === 0
   const n = wave - 1
   const hp = Math.round((major ? 1600 : boss ? 650 : base.hp) * (1 + 0.12 * n))
   return {
