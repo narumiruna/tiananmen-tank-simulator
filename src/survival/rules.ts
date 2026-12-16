@@ -80,6 +80,16 @@ export const rules = Object.freeze(
   Object.fromEntries(tuningFields.map((key) => [key, limits[key].initial])),
 ) as Tuning
 
+export const overheadRules: Tuning = Object.freeze({
+  ...rules,
+  damage: 40,
+  damageStep: 8,
+  rate: 8,
+  rateStep: 1,
+  radius: 1.5,
+  radiusStep: 0.25,
+})
+
 export function isAmmoField(key: Field) {
   return (
     key === "capacity" ||

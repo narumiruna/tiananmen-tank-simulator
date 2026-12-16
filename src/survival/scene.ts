@@ -1,10 +1,12 @@
 import * as T from "three"
+import type { GameCamera } from "../camera"
 import { pickSurface, type Surface } from "../surfaces"
 import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
 import { drawEnemy, type Part, size } from "./figures"
 import { preferences } from "./options"
 import { rules, value } from "./rules"
 import type { Effect, Enemy, Run } from "./run"
+import { maxShots, shotSpeed } from "./shots"
 
 const amber = 0xffd06e
 const mint = 0x52f3b3
@@ -204,6 +206,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     maxSupplies * 12 + 10,
   )
   const box = batch("Supplies", new T.BoxGeometry(), new T.MeshLambertMaterial(), maxSupplies * 24)
+  const streak = batch(
+    "Overhead shots",
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    maxShots * 2,
+  )
   const quad = batch(
     "Health & damage",
     new T.PlaneGeometry(),
@@ -224,7 +232,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     frame.updateMatrix()
   }
 
-  function figures(run: Run, camera: T.PerspectiveCamera) {
+  function figures(run: Run, camera: GameCamera) {
     camera.updateMatrixWorld()
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projection)
@@ -362,7 +370,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     }
   }
 
-  function labels(run: Run, camera: T.PerspectiveCamera) {
+  function labels(run: Run, camera: GameCamera) {
     if (!preferences.bars && preferences.numbers === "off") return
     const screen = typeof window === "undefined" ? 720 : window.innerHeight
     const unit =
@@ -371,10 +379,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     function above(enemy: Enemy) {
       const { x, z, boss } = enemy
       frame.position.set(x, groundAt(x, z, 0.3).height + (boss ? 3.25 : 2.64) * size(enemy), z)
+      // At 90° a vertical lift alone would draw the bar on the enemy's head.
+      if (run.overhead) frame.position.z -= size(enemy)
       const depth = -local.copy(frame.position).applyMatrix4(camera.matrixWorldInverse).z
       if (depth < camera.near || !frustum.containsPoint(frame.position)) return false
       frame.quaternion.copy(camera.quaternion)
-      frame.scale.setScalar(unit * depth)
+      frame.scale.setScalar(unit * (camera instanceof T.OrthographicCamera ? 1 : depth))
       frame.updateMatrix()
       return true
     }
@@ -400,7 +410,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   }
 
   return {
-    update(run: Run, camera: T.PerspectiveCamera, reduced: boolean) {
+    update(run: Run, camera: GameCamera, reduced: boolean) {
       still = reduced
       for (const mesh of batches) mesh.count = 0
       figures(run, camera)
@@ -410,6 +420,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         place(x, height + 0.017, z, size(enemy), 0, tilt)
         shade(0x2a2025, 0.16, 0, -0.12, 1.11, 1, 0.9)
         if (enemy.boss) rim(0xff395c, 0, 0.02, 0, 1.18, 1, 1.18)
+      }
+      for (const shot of run.shots) {
+        if (shot.age * shotSpeed < 4.8) continue
+        place(shot.x, groundAt(shot.x, shot.z, 0.3).height + 2.2, shot.z, 1, -shot.angle)
+        streak(0xff7615, 0, 0, 0.35, 0.19, 0.19, 1.1)
+        streak(0xfff2a0, 0, 0, -0.1, 0.22, 0.22, 0.55)
       }
       for (const item of run.progress.supplies)
         supply(item.x, item.z, item.kind === "repair", camera, reduced ? 0 : run.time)

@@ -114,8 +114,6 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     const size = flagBaseSize - 2 * flagSteps.run * i
     part(box, 0, (i + 0.5) * flagSteps.rise, flagZ, size, flagSteps.rise, size, 0xd5cebf)
   }
-  part(post, 0, 12.2, flagZ, flagPoleRadius, 22.5, flagPoleRadius, 0xcfc6b7)
-  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
   for (const s of [-1, 1]) {
     for (const [start, end] of [
       [-90, hallSteps.z - hallSteps.length / 2],
@@ -127,6 +125,11 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     }
   }
   drawParts(scene)
+  const mast = new T.Group()
+  scene.add(mast)
+  part(post, 0, 12.2, flagZ, flagPoleRadius, 22.5, flagPoleRadius, 0xcfc6b7)
+  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
+  drawParts(mast)
 
   // Southern colonnade beyond the monument.
   part(box, 0, 22.3, 166, 45, 5.1, 36, 0xc7b997)
@@ -165,6 +168,12 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     [13, 5.3, 0.5],
     [9, 6, 1.1],
     [6.4, 7, 1],
+  ])
+    part(box, 0, y, monumentZ, size, h, size * 0.77, 0xc6bcb0)
+  drawParts(buildings)
+  const tower = new T.Group()
+  buildings.add(tower)
+  for (const [size, y, h] of [
     [5.8, 19, 23],
     [6.5, 30.8, 0.68],
     [7.1, 31.5, 0.73],
@@ -191,7 +200,8 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   )
   text.rotation.y = Math.PI
   text.position.set(0, 19, monumentZ - 2.36)
-  buildings.add(text)
+  tower.add(text)
+  drawParts(tower)
   for (const s of [-1, 1]) {
     const west = s < 0
     const stone = west ? 0xd6c7b1 : 0xd3bf9c
@@ -306,6 +316,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       addTree(s * (55 + i * 3.6), -107, h * 1.3)
     }
   }
+  return { tower, mast }
 }
 
 function makeFlag(scene: T.Object3D) {
@@ -428,9 +439,9 @@ export async function createWorld(scene: T.Scene) {
   scene.add(scenery)
   const buildings = new T.Group()
   scenery.add(ground, buildings)
-  landscape(scenery, buildings, trees)
+  const { tower, mast } = landscape(scenery, buildings, trees)
   const flags = createGate(scenery, buildings, portrait)
-  const flag = makeFlag(scenery)
+  const flag = makeFlag(mast)
   const pedestrians = new T.Group()
   scene.add(pedestrians)
   const walk = createPedestrians(pedestrians)
@@ -450,7 +461,19 @@ export async function createWorld(scene: T.Scene) {
       walkClock = lastWalk = holdUntil = 0
       walk(0)
     },
-    update(car: Position, camera: T.Camera, time: number) {
+    update(car: Position, camera: T.Camera, time: number, overhead = false) {
+      // Project tall landmarks north onto the ground. Keep both bases and
+      // their collisions intact when the player passes behind a landmark.
+      const reach = overhead ? Math.tan(Math.PI / 2 + camera.rotation.x) : 0
+      const column = monumentZ - car.z
+      const pole = flagZ - car.z
+      tower.visible = !(overhead && Math.abs(car.x) < 7 && column > 0 && column < 34 * reach + 6)
+      mast.visible = !(
+        overhead &&
+        pole > 0 &&
+        pole < 24 * reach + 3 &&
+        (Math.abs(car.x) < 3.5 || (car.x > 0 && car.x < 9 && pole > 16 * reach - 3))
+      )
       sun.target.position.set(car.x, 0, car.z)
       sun.position.set(car.x - 65, 60, car.z + 40)
       dome.position.copy(camera.position)

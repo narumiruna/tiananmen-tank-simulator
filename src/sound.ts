@@ -76,6 +76,9 @@ export class Engine {
     source.onended = () => this.effects.delete(source)
     source.start(when)
   }
+  autoBurst() {
+    this.playNoise(1600, 2.8, 0.35)
+  }
   burst() {
     const ctx = this.context
     if (!this.enabled || !ctx || !this.master) return

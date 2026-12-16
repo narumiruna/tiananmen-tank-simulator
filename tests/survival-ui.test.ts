@@ -3,6 +3,14 @@ import { gameSaveKey } from "../src/save-key"
 import { rules } from "../src/survival/rules"
 
 const prefix = "tiananmen-tank-simulator.survival."
+const defaults = {
+  numbers: "off",
+  bars: false,
+  ammoLimited: false,
+  overheadAngle: 60,
+  best: 0,
+  overheadBest: 0,
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -22,6 +30,7 @@ function storage() {
 function controls() {
   const bars = { checked: false, onchange() {} }
   const ammoLimited = { checked: false, onchange() {} }
+  const overheadAngle = { value: "", onchange() {} }
   const numbers = ["off", "all", "boss"].map((value) => ({ value, checked: false, onchange() {} }))
   const options = { onclick() {} }
   const active = { hidden: true }
@@ -29,6 +38,7 @@ function controls() {
   const elements = new Map<string, object>([
     ["#bars", bars],
     ["#ammoLimited", ammoLimited],
+    ["#overheadAngle", overheadAngle],
     ["#options", options],
     ["#developerActive", active],
     [
@@ -49,7 +59,7 @@ function controls() {
     querySelector: (selector: string) => elements.get(selector),
     createElement: () => ({}),
   })
-  return { bars, numbers, ammoLimited, options, active, summary }
+  return { bars, numbers, ammoLimited, overheadAngle, options, active, summary }
 }
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
@@ -76,10 +86,10 @@ test("display preferences are independent and the best clear count never decreas
   const { bars, numbers } = controls()
   const { setupOptions, preferences, recordBest } = await import("../src/survival/options")
   setupOptions()
-  expect(preferences).toEqual({ numbers: "off", bars: false, ammoLimited: false, best: 0 })
+  expect(preferences).toEqual(defaults)
   expect(numbers[0].checked).toBe(true)
   numbers[1].onchange()
-  expect(preferences).toEqual({ numbers: "all", bars: false, ammoLimited: false, best: 0 })
+  expect(preferences).toEqual({ ...defaults, numbers: "all" })
   bars.checked = true
   bars.onchange()
   recordBest(8)
@@ -92,10 +102,51 @@ test("display preferences are independent and the best clear count never decreas
   const restored = await import("../src/survival/options")
   const next = controls()
   restored.setupOptions()
-  expect(restored.preferences).toEqual({ numbers: "boss", bars: true, ammoLimited: true, best: 8 })
+  expect(restored.preferences).toEqual({
+    ...defaults,
+    numbers: "boss",
+    bars: true,
+    ammoLimited: true,
+    best: 8,
+  })
   expect(next.ammoLimited.checked).toBe(true)
   expect(next.numbers.map((input) => input.checked)).toEqual([false, false, true])
   expect(next.bars.checked).toBe(true)
+})
+
+test.each([60, 90, 45])("the %i° overhead view persists across reloads", async (angle) => {
+  const data = storage()
+  const { overheadAngle } = controls()
+  const { setupOptions, preferences } = await import("../src/survival/options")
+  setupOptions()
+  expect(overheadAngle.value).toBe("60")
+  overheadAngle.value = String(angle)
+  overheadAngle.onchange()
+  expect(preferences.overheadAngle).toBe(angle)
+  expect(data.get(`${prefix}overheadAngle`)).toBe(String(angle))
+
+  vi.resetModules()
+  const next = controls()
+  const restored = await import("../src/survival/options")
+  restored.setupOptions()
+  expect(restored.preferences.overheadAngle).toBe(angle)
+  expect(next.overheadAngle.value).toBe(String(angle))
+})
+
+test("each survival mode keeps its own best even when another tab sets a record", async () => {
+  const data = storage()
+  const { preferences, recordBest } = await import("../src/survival/options")
+  recordBest(8)
+  recordBest(3, true)
+  expect(preferences).toMatchObject({ best: 8, overheadBest: 3 })
+  expect(data.get(`${prefix}overheadBest`)).toBe("3")
+  data.set(`${prefix}overheadBest`, "12")
+  recordBest(5, true)
+  recordBest(9)
+  expect(preferences).toMatchObject({ best: 9, overheadBest: 12 })
+  vi.resetModules()
+  const restored = await import("../src/survival/options")
+  expect(restored.preferences).toEqual(preferences)
 })
 
 test("developer values are path-scoped, validated and never turn on the switch at load", async () => {
@@ -237,8 +288,10 @@ test("unrecognized local values revert to survival defaults", async () => {
   data.set(`${prefix}bars`, "yes")
   data.set(`${prefix}ammoLimited`, "yes")
   data.set(`${prefix}best`, "5.5")
+  data.set(`${prefix}overheadBest`, "-1")
+  data.set(`${prefix}overheadAngle`, "90deg")
   const { preferences } = await import("../src/survival/options")
-  expect(preferences).toEqual({ numbers: "off", bars: false, ammoLimited: false, best: 0 })
+  expect(preferences).toEqual(defaults)
 })
 
 test("blocked storage keeps the current page's preferences and high score usable", async () => {
@@ -246,11 +299,21 @@ test("blocked storage keeps the current page's preferences and high score usable
     throw new Error("Storage blocked")
   }
   vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked })
-  const { numbers } = controls()
+  const { numbers, overheadAngle } = controls()
   const { setupOptions, recordBest, preferences } = await import("../src/survival/options")
   setupOptions()
+  expect(overheadAngle.value).toBe("60")
+  overheadAngle.value = "45"
+  overheadAngle.onchange()
   numbers[2].onchange()
   recordBest(5)
   recordBest(2)
-  expect(preferences).toEqual({ numbers: "boss", bars: false, ammoLimited: false, best: 5 })
+  recordBest(4, true)
+  expect(preferences).toEqual({
+    ...defaults,
+    numbers: "boss",
+    overheadAngle: 45,
+    best: 5,
+    overheadBest: 4,
+  })
 })

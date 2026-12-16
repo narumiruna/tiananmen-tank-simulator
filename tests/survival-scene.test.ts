@@ -1,5 +1,7 @@
 import * as T from "three"
 import { afterEach, expect, test, vi } from "vitest"
+import { createOverheadView } from "../src/camera"
+import { Simulation } from "../src/game"
 import { pickSurface } from "../src/surfaces"
 import { enemyAt } from "../src/survival/enemies"
 import { preferences } from "../src/survival/options"
@@ -13,12 +15,12 @@ afterEach(() => {
   Object.assign(preferences, defaults)
 })
 
-function fixture(tuning = rules) {
+function fixture(tuning: typeof rules | "overhead" = rules) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 16 / 9, 0.15, 470)
   camera.position.set(0, 1.1, 10)
-  const horde = createHorde(scene, tuning)
   const run = new Run(() => 0, true, tuning)
+  const horde = createHorde(scene, run.progress.tuning)
   function spawn(kind: Kind, boss: Boss | null = null, wave = 1) {
     const enemy = enemyAt({ x: 0, z: 0 }, camera.position, wave, 0, () => 0, kind, boss)
     run.enemies.push(enemy)
@@ -232,6 +234,30 @@ test("the two label preferences are independent and distinguish ordinary enemies
   run.hits.length = 0
   expect(count()).toBe(0)
 })
+
+test.each([60, 90, 45] as const)(
+  "overhead %i° keeps health bars above the model at every zoom",
+  (angle) => {
+    const { run, horde, mesh, spawn } = fixture("overhead")
+    const car = new Simulation()
+    const view = createOverheadView(angle)
+    view.resize(16 / 9)
+    const walker = spawn("walker")
+    walker.z = car.z
+    preferences.bars = true
+    const backing = new T.Matrix4()
+    for (const zoom of [0.74, 1, 1.6]) {
+      view.follow(car, zoom)
+      horde.update(run, view.camera, false)
+      const labels = mesh("Health & damage")
+      expect(labels.count).toBe(2)
+      labels.getMatrixAt(0, backing)
+      const center = new T.Vector3().setFromMatrixPosition(backing).project(view.camera)
+      const head = new T.Vector3(walker.x, 2.5, walker.z).project(view.camera)
+      expect((center.y - head.y) * 360).toBeGreaterThan(12)
+    }
+  },
+)
 
 test("animation follows game time, respects reduced motion and releases its scene resources", () => {
   const { run, camera, scene, horde, mesh, spawn } = fixture()

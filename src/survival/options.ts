@@ -5,11 +5,15 @@ import { isAmmoField, rules, statKeys, type Tuning } from "./rules"
 
 export let developerSettings: Tuning | undefined
 
+export type OverheadAngle = 60 | 90 | 45
+
 type Preferences = {
   numbers: "off" | "all" | "boss"
   bars: boolean
   ammoLimited: boolean
+  overheadAngle: OverheadAngle
   best: number
+  overheadBest: number
 }
 
 const prefix = "tiananmen-tank-simulator.survival."
@@ -31,8 +35,14 @@ function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   }
 }
 
-function readBest() {
-  const best = Number(read("best"))
+function parseAngle(value: string | null): OverheadAngle {
+  if (value === "90") return 90
+  if (value === "45") return 45
+  return 60
+}
+
+function parseBest(raw: string | null) {
+  const best = Number(raw)
   return Number.isSafeInteger(best) && best > 0 ? best : 0
 }
 
@@ -41,12 +51,31 @@ export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
   ammoLimited: read("ammoLimited") === "true",
-  best: readBest(),
+  overheadAngle: parseAngle(read("overheadAngle")),
+  best: parseBest(read("best")),
+  overheadBest: parseBest(read("overheadBest")),
 }
 
-export function recordBest(cleared: number) {
-  preferences.best = Math.max(preferences.best, readBest())
-  if (cleared > preferences.best) set("best", cleared)
+export function recordBest(cleared: number, overhead = false) {
+  const key = overhead ? "overheadBest" : "best"
+  preferences[key] = Math.max(preferences[key], parseBest(read(key)))
+  if (cleared > preferences[key]) set(key, cleared)
+}
+
+// A storage event can reach this tab after its final frame was rendered.
+export function watchBest(overhead: boolean, signal: AbortSignal, show: (score: number) => void) {
+  const key = overhead ? "overheadBest" : "best"
+  window.addEventListener(
+    "storage",
+    (event) => {
+      if (event.key !== prefix + key) return
+      const score = parseBest(event.newValue)
+      if (score <= preferences[key]) return
+      preferences[key] = score
+      show(score)
+    },
+    { signal },
+  )
 }
 
 function showRules() {
@@ -106,6 +135,9 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  const angle = get<HTMLSelectElement>("#overheadAngle")
+  angle.value = String(preferences.overheadAngle)
+  angle.onchange = () => set("overheadAngle", parseAngle(angle.value))
   let saved = readDeveloper()
   let syncDeveloper: (() => void) | undefined
   const ammoLimited = get<HTMLInputElement>("#ammoLimited")
@@ -115,7 +147,8 @@ export function setupOptions() {
     syncDeveloper?.()
     showRules()
   }
-  for (const input of dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')) {
+  const radios = dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')
+  for (const input of radios) {
     const value = input.value as Preferences["numbers"]
     input.checked = value === preferences.numbers
     input.onchange = () => set("numbers", value)
@@ -135,6 +168,7 @@ export function setupOptions() {
         }
       },
     )
+    for (const input of radios) input.autofocus = input.checked
     dialog.showModal()
     get(".scrollPanel", dialog).scrollTop = 0
   }

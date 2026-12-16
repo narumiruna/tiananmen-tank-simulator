@@ -13,7 +13,7 @@ vi.mock("../src/survival/options", () => ({ setupOptions() {} }))
 vi.mock("../src/survival/mode", () => ({
   prepareSurvival: vi.fn(() => ({ create: createSurvival, needsConfirmation: false })),
 }))
-vi.mock("../src/i18n", () => ({ setupLanguage() {} }))
+vi.mock("../src/i18n", () => ({ setupLanguage() {}, translate() {} }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -24,14 +24,16 @@ afterEach(() => {
 
 async function openMenu() {
   const menu = { hidden: false }
-  const game = { hidden: true }
+  const stage = { dataset: { label: "stage", overheadLabel: "overheadStage" }, focus: vi.fn() }
+  const left = { dataset: { label: "left", overheadLabel: "moveLeft" } }
+  const game = { hidden: true, querySelectorAll: () => [stage, left] }
   const free = { disabled: false, onclick: async () => {}, focus: vi.fn() }
   const start = { ...free, focus: vi.fn() }
+  const overhead = { ...free, focus: vi.fn() }
   const options = { disabled: false }
   const itasha = { ...free, focus: vi.fn() }
   const back = { onclick() {} }
   const error = { hidden: true }
-  const stage = { focus: vi.fn() }
   const replace = Object.assign(new EventTarget(), { returnValue: "replace", showModal: vi.fn() })
   const audio = {
     pressed: "true",
@@ -46,6 +48,7 @@ async function openMenu() {
     ["#free", free],
     ["#itasha", itasha],
     ["#start", start],
+    ["#overhead", overhead],
     ["#options", options],
     ["#backToMenu", back],
     ["#sound", audio],
@@ -56,7 +59,21 @@ async function openMenu() {
   vi.stubGlobal("window", {})
   vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
   await import("../src/index")
-  return { menu, game, start, options, free, itasha, back, error, stage, audio, replace }
+  return {
+    menu,
+    game,
+    start,
+    overhead,
+    options,
+    free,
+    itasha,
+    back,
+    error,
+    stage,
+    left,
+    audio,
+    replace,
+  }
 }
 
 test("the menu restores only explicit mute and removes it when sound is enabled", async () => {
@@ -144,19 +161,42 @@ test("one click starts survival; mode changes reuse the scene without concurrent
   expect(free.disabled && options.disabled && start.disabled).toBe(true)
   await free.onclick()
   await loading
-  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null)
+  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null, false)
   expect(stage.focus).toHaveBeenCalledOnce()
   back.onclick()
   expect(start.focus).toHaveBeenCalledOnce()
   const design = { color: "#abcdef", panels: {} } as Awaited<ReturnType<typeof activeDesign>>
   vi.mocked(activeDesign).mockResolvedValueOnce(design)
   await free.onclick()
-  expect(session.start).toHaveBeenLastCalledWith(undefined, design)
+  expect(session.start).toHaveBeenLastCalledWith(undefined, design, false)
   back.onclick()
   await start.onclick()
-  expect(session.start).toHaveBeenLastCalledWith(createSurvival, null)
+  expect(session.start).toHaveBeenLastCalledWith(createSurvival, null, false)
   expect(createSession).toHaveBeenCalledOnce()
   expect(session.stop).toHaveBeenCalledTimes(2)
+})
+
+test("overhead survival uses the active design and restores labels and focus on mode changes", async () => {
+  const session = { start: vi.fn(), stop: vi.fn() }
+  vi.mocked(createSession).mockResolvedValue(session)
+  const design = { color: "#abcdef", panels: {} } as Awaited<ReturnType<typeof activeDesign>>
+  vi.mocked(activeDesign).mockResolvedValueOnce(design)
+  const { overhead, start, free, back, stage, left } = await openMenu()
+  const loading = overhead.onclick()
+  expect(overhead.disabled && start.disabled && free.disabled).toBe(true)
+  await start.onclick()
+  await loading
+  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, design, true)
+  expect(stage.focus).toHaveBeenCalledOnce()
+  expect(stage.dataset.label).toBe("overheadStage")
+  expect(left.dataset.label).toBe("moveLeft")
+  back.onclick()
+  expect(overhead.focus).toHaveBeenCalledOnce()
+  await start.onclick()
+  expect(session.start).toHaveBeenLastCalledWith(createSurvival, null, false)
+  expect(stage.dataset.label).toBe("stage")
+  expect(left.dataset.label).toBe("left")
+  expect(createSession).toHaveBeenCalledOnce()
 })
 
 test("a mismatched test run requires a fresh confirmation before starting the session", async () => {
@@ -183,7 +223,7 @@ test("a mismatched test run requires a fresh confirmation before starting the se
     }
     replace.showModal.mockClear()
   }
-  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null)
+  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null, false)
 })
 
 test("a failed load keeps the menu usable and permits a retry", async () => {

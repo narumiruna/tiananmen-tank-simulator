@@ -1,6 +1,6 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
-import { preferences, recordBest } from "./options"
+import { preferences, recordBest, watchBest } from "./options"
 import type { Stat } from "./rules"
 import type { Run } from "./run"
 
@@ -109,7 +109,9 @@ function showResults(run: Run) {
   const { level } = run.progress
   get("#cleared").textContent = String(run.cleared)
   get("#reached").textContent = String(run.wave)
-  get("#best").textContent = run.developer ? m.notRanked : String(preferences.best)
+  get("#best").textContent = run.developer
+    ? m.notRanked
+    : String(run.overhead ? preferences.overheadBest : preferences.best)
   get("#finalTime").textContent = clock(run.time)
   get("#finalKills").textContent = String(run.kills)
   get("#finalLevel").textContent =
@@ -247,17 +249,22 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   save.addEventListener("click", () => choose(null), { signal })
   get("#retry").addEventListener("click", actions.retry, { signal })
   get("#resultsMenu").addEventListener("click", actions.menu, { signal })
-  get("#stage").setAttribute("aria-describedby", "survivalTip shortcuts")
+  get("#stage").setAttribute(
+    "aria-describedby",
+    run.overhead ? "survivalTip overheadShortcuts" : "survivalTip shortcuts",
+  )
 
   return {
     update() {
       hud()
       if (upgrade.open || results.open) return
       // Save new records before a possible menu exit; recheck other tabs at game over.
-      if (!run.developer && (run.cleared > preferences.best || run.over)) recordBest(run.cleared)
+      const best = run.overhead ? preferences.overheadBest : preferences.best
+      if (!run.developer && (run.cleared > best || run.over)) recordBest(run.cleared, run.overhead)
       if (run.over) {
         actions.suspend()
         showResults(run)
+        if (!run.developer) watchBest(run.overhead, signal, readout("#best"))
         results.showModal()
       } else if (progress.choices.length) {
         actions.suspend()

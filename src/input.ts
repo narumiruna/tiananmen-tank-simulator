@@ -36,6 +36,8 @@ export function controls(
   const held = (code: string) => keys.has(code) || !!drivePointers.get(code)?.size
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-code]")
   const initialView = {
+    overhead: false,
+    cursor: undefined as { x: number; y: number } | undefined,
     orbit: -startHeading,
     height: 0,
     zoom: 1,
@@ -71,10 +73,10 @@ export function controls(
   function aimKeys(dt: number) {
     const dx = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))
     const dy = Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"))
-    if (dx || dy) aim(dx * dt * 370, dy * dt * 230)
+    if (!view.overhead && (dx || dy)) aim(dx * dt * 370, dy * dt * 230)
   }
   function fire() {
-    if (paused()) return
+    if (paused() || view.overhead) return
     sound.unlock()
     setAim(true)
     pendingShot = true
@@ -168,6 +170,7 @@ export function controls(
     pause.showModal()
   }
   function switchView() {
+    if (view.overhead) return
     view.high = !view.high
     view.height = 0
     view.orbit = 0
@@ -256,7 +259,10 @@ export function controls(
     contextLost = false
     clearNotice("contextLost")
   })
-  window.addEventListener("blur", clear)
+  window.addEventListener("blur", () => {
+    if (view.overhead) showPause()
+    else clear()
+  })
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       clear()
@@ -286,8 +292,18 @@ export function controls(
   canvas.onmousemove = (e) => {
     if (!paused() && locked() && view.aiming) aim(e.movementX, e.movementY)
   }
+  function point(e: PointerEvent) {
+    view.cursor = { x: e.clientX, y: e.clientY }
+  }
+  canvas.onpointerenter = (e) => {
+    if (view.overhead && !paused() && e.pointerType === "mouse") point(e)
+  }
   canvas.onpointerdown = (e) => {
     if (paused()) return
+    if (view.overhead) {
+      point(e)
+      return
+    }
     if (e.pointerType === "mouse") {
       if (e.button === 0) {
         if (locked()) fire()
@@ -315,6 +331,7 @@ export function controls(
   }
   canvas.onpointermove = (e) => {
     if (paused() || locked()) return
+    if (view.overhead) return point(e)
     const finger = touches.get(e.pointerId)
     if (finger) {
       const dx = e.clientX - finger.x

@@ -59,6 +59,12 @@ export class Progress {
     this.ammo = this.stat("capacity")
   }
 
+  // Split a long simulation step at the next automatic shot instead of losing
+  // the unused part of a frame to the cooldown clamp.
+  get shotBoundary() {
+    return this.cooldown > epsilon ? this.cooldown : 1 / this.stat("rate")
+  }
+
   checkpoint() {
     return {
       ranks: { ...this.ranks },

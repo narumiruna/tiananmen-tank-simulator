@@ -1,4 +1,5 @@
 import * as T from "three"
+import type { GameCamera } from "../camera"
 import type { Position, Simulation } from "../game"
 import { gameSaveKey } from "../save-key"
 import { createSurvivalSave } from "./checkpoint"
@@ -9,16 +10,19 @@ import { createSurvivalUI } from "./ui"
 
 type Actions = Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">
 
-export function prepareSurvival() {
-  const settings = developerSettings
+export function prepareSurvival(overhead = false) {
+  const settings = overhead ? undefined : developerSettings
   const { ammoLimited } = preferences
-  const key = gameSaveKey(location.pathname, settings ? "developer" : "survival")
+  const key = gameSaveKey(
+    location.pathname,
+    overhead ? "overhead" : settings ? "developer" : "survival",
+  )
   const store = createSurvivalSave(key, () => localStorage, settings)
   let checkpoint = store.load()
   return {
     needsConfirmation: store.needsConfirmation,
-    create(scene: T.Scene, camera: T.PerspectiveCamera, car: Simulation, actions: Actions) {
-      const run = new Run(Math.random, ammoLimited, settings)
+    create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
+      const run = new Run(Math.random, ammoLimited, overhead ? "overhead" : settings)
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)
@@ -33,7 +37,7 @@ export type CreateSurvival = ReturnType<typeof prepareSurvival>["create"]
 
 function attachSurvival(
   scene: T.Scene,
-  camera: T.PerspectiveCamera,
+  camera: GameCamera,
   car: Simulation,
   actions: Actions,
   run: Run,

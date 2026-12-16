@@ -160,6 +160,9 @@ test("the playable model changes paint across modes, retry, reload and factory r
   await page.keyboard.press("r")
   await expect.poll(color).toEqual({ pink: true, green: false })
   await exit()
+  await page.click("#overhead")
+  await expect.poll(color).toEqual({ pink: true, green: false })
+  await exit()
   await apply("#00ff00")
   await start(page)
   await expect.poll(color).toEqual({ pink: false, green: true })
@@ -196,7 +199,7 @@ test("sound stays muted after reload until the player enables it again", async (
   await expect(sound).toHaveAttribute("aria-pressed", "true")
 })
 
-for (const mode of ["options", "free", "start"]) {
+for (const mode of ["options", "free", "start", "overhead"]) {
   test(`${mode}: holding Enter on Back stays on the main menu`, async ({ page }) => {
     const opener = page.locator(`#${mode}`)
     const destination = page.locator(mode === "options" ? "#numbersOff" : "#stage")
@@ -218,6 +221,96 @@ for (const mode of ["options", "free", "start"]) {
     await expect(destination).toBeFocused()
   })
 }
+
+test("overhead keeps its own run, free cursor and unlimited fire across camera changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 600 })
+  const angle = page.locator("#overheadAngle")
+  const stage = page.locator("#stage")
+  const open = async () => {
+    await page.locator("#overhead").click()
+    await expect(stage).toBeFocused()
+    await expect(page.locator("#game")).toHaveAttribute("data-overhead", "")
+    await page.waitForFunction(() => window.run?.overhead && window.run.shots.length > 1)
+    await expect(page.locator("#ammoRow")).toBeHidden()
+    await expect(page.locator("#reticle")).toBeHidden()
+    await expect(page.locator("#camera")).toBeHidden()
+  }
+  await page.locator("#options").click()
+  await expect(angle).toHaveValue("60")
+  await page.locator("#ammoLimited").check()
+  await page.locator("#back").click()
+  await open()
+  // Leave just one walker, outside the initial stream, until the test aims at it.
+  await page.evaluate(async (url) => {
+    const { enemyAt } = await import(url)
+    const { run, car } = window
+    const walker = enemyAt({ x: car.x + 6, z: car.z + 10 }, car, 1, run.time, Math.random, "walker")
+    walker.speed = 0
+    run.enemies = [walker]
+    run.restore({ ...run.checkpoint(), kills: 0, due: run.time + 120 })
+  }, "/src/survival/enemies.ts")
+  await page.mouse.move(800, 300)
+  await page.waitForFunction(() => window.run.shots.some((s) => s.angle === Math.PI / 2))
+  await page.keyboard.down("a")
+  await page.waitForFunction(() => window.car.x < -1)
+  await page.keyboard.up("a")
+  await expect.poll(() => page.evaluate(() => window.car.speed)).toBe(0)
+  const x = await page.evaluate(() => window.car.x)
+  expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(Math.PI / 2)
+  await page.mouse.click(480, 120)
+  await page.waitForFunction(() => window.car.azimuth === 0)
+  expect(await page.evaluate(() => document.pointerLockElement)).toBeNull()
+  await page.evaluate(() => {
+    const { car, run } = window
+    Object.assign(run.enemies[0], { x: car.x, z: car.z - 10, speed: 0 })
+  })
+  await expect(page.locator("#kills")).toHaveText("1")
+  await levelUp(page)
+  const frozen = await page.evaluate(() => window.run.shots)
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => window.run.shots)).toEqual(frozen)
+  await page.locator("#savePoints").click()
+  await expect(stage).toBeFocused()
+  for (const value of ["90", "45"]) {
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#overheadShortcuts")).toBeVisible()
+    await expect(page.locator("#shortcuts")).toBeHidden()
+    await page.locator("#backToMenu").click()
+    await expect(page.locator("#overhead")).toBeFocused()
+    await page.locator("#options").click()
+    await angle.selectOption(value)
+    await page.locator("#back").click()
+    await page.reload()
+    await observeRun(page)
+    await expect(angle).toHaveValue(value)
+    await open()
+    expect(await page.evaluate(() => window.car.x)).toBeCloseTo(x)
+    await expect(page.locator("#kills")).toHaveText("1")
+    await page.mouse.move(640, 140)
+    const expected = Math.atan(Math.sin((Number(value) * Math.PI) / 180))
+    await expect.poll(() => page.evaluate(() => window.car.azimuth)).toBeCloseTo(expected)
+  }
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  await start(page)
+  await expect(page.locator("#camera")).toBeVisible()
+  await expect(page.locator("#ammoRow")).toBeVisible()
+  await expect(page.locator("#kills")).toHaveText("0")
+  expect(await page.evaluate(() => window.run.shots)).toEqual([])
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  await open()
+  await expect(page.locator("#kills")).toHaveText("1")
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await page.locator("#retry").click()
+  await expect(page.locator("#kills")).toHaveText("0")
+  await page.waitForFunction(() => window.run.overhead && window.run.shots.length > 1)
+  await expect(page.locator("#ammoRow")).toBeHidden()
+})
 
 const developerSave = gameSaveKey("/", "developer")
 const developerSettings = gameSaveKey("/", "developer-settings")
@@ -246,6 +339,40 @@ async function configureDeveloper(page: Page, values: Partial<Record<Field, numb
   await expect(page.locator("#optionsDialog")).toBeHidden()
   await expect(page.locator("#developerActive")).toBeVisible()
 }
+
+test("overhead ignores developer tuning and follows only its own record across tabs", async ({
+  page,
+}) => {
+  await setAmmoLimit(page, true)
+  await configureDeveloper(page, { batch: 1, xpBase: 40 })
+  await page.locator("#overhead").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.waitForFunction(() => window.run?.overhead)
+  expect(await page.evaluate(() => window.run.developer)).toBe(false)
+  await expect(page.locator("#ammoRow")).toBeHidden()
+  await expect(page.locator("#xp")).toHaveText("0/80 XP")
+  await page.evaluate(() => {
+    Object.assign(window.run, { cleared: 2, wave: 3 })
+    window.run.progress.armor = 0
+  })
+  const best = page.locator("#best")
+  await expect(best).toHaveText("2")
+  const other = await page.context().newPage()
+  await other.goto("/")
+  await other.evaluate(async (url) => {
+    const { recordBest } = await import(url)
+    recordBest(8)
+    recordBest(4, true)
+  }, "/src/survival/options.ts")
+  await expect(best).toHaveText("4")
+  await other.close()
+  expect(await stored(page, bestKey)).toBe("8")
+  expect(await stored(page, developerSave)).toBeNull()
+  await page.locator("#resultsMenu").click()
+  await start(page, 1)
+  await expect(page.locator("#xp")).toHaveText("0/40 XP")
+  await expect(page.locator("#ammoRow")).toBeVisible()
+})
 
 test("developer drafts gate ammo fields, preview maximum ranks and focus invalid values", async ({
   page,
@@ -623,6 +750,9 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#start")).toHaveAccessibleName(
       ["Survival Mode", "サバイバルモード", "生存模式"][i],
     )
+    await expect(page.locator("#overhead")).toHaveAccessibleName(
+      ["Overhead Survival", "俯瞰サバイバル", "俯視生存"][i],
+    )
     await page.locator("#sound").click()
     await page.locator("#options").click()
     await expect(page.locator("#numbersOff")).toBeChecked()
@@ -752,6 +882,7 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#free")).toBeFocused()
     await page.locator("#options").click()
     await expect(page.locator("#numbersBoss")).toBeChecked()
+    await expect(page.locator("#numbersBoss")).toBeFocused()
     await expect(page.locator("#bars")).toBeChecked()
     await expect(limit).toBeChecked()
     await page.locator("#back").click()
@@ -1194,6 +1325,31 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("overhead: aim and move independently with two fingers", async ({ page }) => {
+    await page.locator("#overhead").tap()
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(page.locator("#fire")).toBeHidden()
+    await page.waitForFunction(() => window.run?.overhead)
+    const button = page.locator('[data-code="KeyD"]')
+    const box = await button.boundingBox()
+    if (!box) throw new Error("Missing right button")
+    const drive = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
+    const aim = { x: 195, y: 200, id: 2 }
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, aim] })
+    await page.waitForFunction(() => window.car.x > 0 && Math.abs(window.car.azimuth) < 0.01)
+    Object.assign(aim, { x: 65, y: 422 })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [drive, aim] })
+    await page.waitForFunction(() =>
+      window.run.shots.some((s) => Math.abs(s.angle + Math.PI / 2) < 0.01),
+    )
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(page.locator("#speed")).toHaveText("0")
+    await expect(button).not.toHaveClass(/active/)
+    expect(await page.evaluate(() => window.car.heading)).toBeCloseTo(Math.PI / 2)
+    expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(-Math.PI / 2)
+  })
+
   test("all locales: developer upgrades reach the last card by touch in both orientations", async ({
     page,
   }) => {
@@ -1314,7 +1470,14 @@ test.describe("touch", () => {
       await page.locator("#language").selectOption(locale)
       for (const height of [480, 360]) {
         await page.setViewportSize({ width: 320, height })
-        for (const selector of ["#loadError", "#start", "#free", "#itasha", "#options"]) {
+        for (const selector of [
+          "#loadError",
+          "#start",
+          "#overhead",
+          "#free",
+          "#itasha",
+          "#options",
+        ]) {
           await expect(page.locator(selector)).toBeInViewport({ ratio: 1 })
         }
       }

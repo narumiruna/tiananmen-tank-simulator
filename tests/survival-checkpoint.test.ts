@@ -46,6 +46,31 @@ describe("survival checkpoints", () => {
     expect(restored.progress.points).toBe(1)
   })
 
+  it("isolates overhead saves and validates shots in flight", () => {
+    const { store, car, run, records, access } = fixture()
+    store.write(car, run)
+    const slot = gameSaveKey("/game/", "overhead")
+    const overhead = createSurvivalSave(slot, access)
+    const original = new Run(() => 0.25, false, "overhead")
+    original.step(0.7, car, neverVisible)
+    overhead.write(car, original)
+    const state = overhead.load()?.run
+    if (!state) throw new Error("Missing overhead save")
+    const resumed = new Run(() => 0.25, false, "overhead")
+    resumed.restore(state)
+    resumed.step(0.2, car, neverVisible)
+    original.step(0.2, car, neverVisible)
+    expect(resumed.shots.length).toBeGreaterThan(0)
+    expect(resumed.checkpoint()).toEqual(original.checkpoint())
+    expect(state.shots).not.toEqual(resumed.shots)
+    for (const shots of [[{ x: 0, z: 0, angle: 0, age: -1 }], Array(500).fill(state.shots?.[0])]) {
+      records.set(slot, JSON.stringify({ pose: car, run: { ...state, shots } }))
+      expect(overhead.load()).toBeUndefined()
+    }
+    overhead.clear()
+    expect(store.load()?.run).toEqual(run.checkpoint())
+  })
+
   it("switches limits across saves without losing progress or banking ammo", () => {
     const { store, car } = fixture()
     const limited = new Run(() => 0, true)

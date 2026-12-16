@@ -11,6 +11,7 @@ import {
   waveTotal,
 } from "./rules"
 import type { Run } from "./run"
+import { maxShots, shotLifetime } from "./shots"
 
 type State = ReturnType<Run["checkpoint"]>
 type Checkpoint = { pose: DrivePose; run: State }
@@ -136,6 +137,16 @@ function isRun(value: unknown, tuning: Tuning): value is State {
         number(effect.end, effect.active) &&
         deadline(effect.next),
     ) &&
+    (value.shots === undefined ||
+      (Array.isArray(value.shots) &&
+        value.shots.length <= maxShots &&
+        value.shots.every(
+          (shot) =>
+            record(shot) &&
+            point(shot) &&
+            number(shot.angle, -Math.PI, Math.PI) &&
+            number(shot.age, 0, shotLifetime),
+        ))) &&
     progress(value.progress, tuning)
   )
 }

@@ -1,0 +1,113 @@
+import { expect, test, vi } from "vitest"
+import { footprint } from "../src/footprint"
+import {
+  clear,
+  lamps,
+  limits,
+  maxSpeed,
+  monumentZ,
+  Simulation,
+  startZ,
+  trackOffset,
+} from "../src/game"
+import { bridgeSouth, deckHeight, monumentCore } from "../src/terrain"
+
+const north = { forward: 1, turn: 0, brake: false }
+const east = { forward: 0, turn: 1, brake: false }
+
+test.each([
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, -1],
+])("input (%i, %i) moves immediately without turning the turret", (forward, turn) => {
+  const car = new Simulation()
+  car.heading = -2.4
+  const azimuth = car.azimuth
+  const speed = maxSpeed * 1.25
+  const stride = speed / 60 / Math.hypot(forward, turn)
+  car.stepOverhead({ forward, turn, brake: false }, 1 / 60, vi.fn(), 1.25)
+  expect(car.x).toBeCloseTo(turn * stride, 9)
+  expect(car.z).toBeCloseTo(startZ - forward * stride, 9)
+  expect(car.heading).toBeCloseTo(Math.atan2(turn, forward), 9)
+  expect(car.azimuth).toBe(azimuth)
+  expect(car.speed).toBeCloseTo(speed, 9)
+})
+
+test("releasing the keys or braking stops both tracks without coasting", () => {
+  const car = new Simulation()
+  for (const stop of [
+    { ...east, turn: 0 },
+    { ...north, brake: true },
+  ]) {
+    car.stepOverhead(east, 0.25, vi.fn())
+    const { x, z, heading, left, right } = car
+    car.stepOverhead(stop, 0.5, vi.fn())
+    expect(car).toMatchObject({ x, z, heading, left, right, speed: 0, turnRate: 0 })
+  }
+})
+
+test("a long strafe crushes only props under a track and only once", () => {
+  const car = new Simulation()
+  car.props = [startZ, startZ + trackOffset].map((z) => ({ x: 6, z, kind: "cone", crushed: false }))
+  const crush = vi.fn()
+  car.stepOverhead(east, 1, crush)
+  expect(car.left).toBeCloseTo(maxSpeed)
+  expect(car.right).toBeCloseTo(maxSpeed)
+  car.stepOverhead({ ...east, turn: -1 }, 1, crush)
+  expect(crush.mock.calls).toEqual([[1]])
+})
+
+test("diagonal input slides along the map border and can turn away", () => {
+  const edge = limits.east - footprint(Math.PI / 4).halfX
+  const car = Object.assign(new Simulation(), { x: edge - 0.1 })
+  car.stepOverhead({ ...north, turn: 1 }, 1, vi.fn())
+  expect(car.x).toBeCloseTo(edge, 5)
+  expect(car.ground.height).toBeGreaterThan(0)
+  expect(car.z).toBeCloseTo(startZ - maxSpeed / Math.SQRT2)
+  car.stepOverhead({ ...east, turn: -1 }, 0.25, vi.fn())
+  expect(car.x).toBeCloseTo(edge - maxSpeed / 4, 5)
+})
+
+test("a blocked turn beside the monument still permits moving away", () => {
+  const edge = monumentCore.width / 2
+  const car = Object.assign(new Simulation(), { x: edge + 1.8, z: monumentZ, heading: 0 })
+  car.stepOverhead({ ...east, turn: -1 }, 2, vi.fn())
+  expect(car.x).toBeCloseTo(edge + 1.75, 5)
+  expect(car.speed).toBe(0)
+  expect(clear(car.x, car.z, car.heading)).toBe(true)
+  const stop = car.x
+  car.stepOverhead(east, 1 / 60, vi.fn())
+  expect(car.x).toBeCloseTo(stop + maxSpeed / 60)
+  expect(clear(car.x, car.z, car.heading)).toBe(true)
+  car.stepOverhead(east, 0.25, vi.fn())
+  expect(car.heading).toBeCloseTo(Math.PI / 2)
+})
+
+test("the avenue rails fall but the narrow bridge edge still blocks travel", () => {
+  const car = Object.assign(new Simulation(), { x: 13, z: -67 })
+  car.stepOverhead(north, 1.5, vi.fn())
+  expect(car.z).toBeLessThan(bridgeSouth)
+  expect(car.ground.height).toBeCloseTo(deckHeight(car.z))
+  expect(car.ground.tilt).toBeGreaterThan(0)
+  car.stepOverhead(east, 2, vi.fn())
+  expect(car.x + 3.05).toBeCloseTo(16.1, 5)
+  expect(car.speed).toBe(0)
+  expect(clear(car.x, car.z, car.heading)).toBe(true)
+  expect(new Set([...car.brokenRails.keys()].map((rail) => rail.kind))).toEqual(
+    new Set(["avenue", "bridge"]),
+  )
+  car.stepOverhead({ ...north, forward: -1 }, 2, vi.fn())
+  expect(car.z).toBeGreaterThan(bridgeSouth)
+  expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+})
+
+test("strafing across the plaza flattens flowers and knocks down a streetlight", () => {
+  const car = Object.assign(new Simulation(), { x: 31, z: -7 })
+  car.stepOverhead(east, 1.5, vi.fn())
+  expect(car.x).toBeCloseTo(49)
+  expect(car.crushedFlowers.size).toBeGreaterThan(0)
+  const lamp = lamps.findIndex(({ x, z }) => x === 46 && z === -7)
+  expect(car.brokenLamps.has(lamp)).toBe(true)
+})

@@ -33,6 +33,7 @@ const trackHalfWidth = 0.375
 const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
+const stepsPerSecond = 90
 const hallEdge = hallSteps.start + hallSteps.depth
 export const limits = { west: -hallEdge, east: hallEdge, north: bridgeNorth + 3.6, south: 126 }
 export const lampBaseRadius = 0.52
@@ -236,7 +237,7 @@ export class Simulation {
   step(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
     // Keep even a slow frame from stepping over the edge of a prop.
     if (seconds <= 0) return
-    const steps = Math.ceil(seconds * 90)
+    const steps = Math.ceil(seconds * stepsPerSecond)
     const dt = seconds / steps
     const target = input.brake ? 0 : input.forward * (input.forward < 0 ? 6 : maxSpeed) * speedScale
     const rate = input.brake ? brakeRate : target ? 4.7 : 3.7
@@ -248,6 +249,39 @@ export class Simulation {
         remaining -= braking
       }
       if (remaining > 0) this.advance(input.turn, target, rate, remaining, crush)
+    }
+  }
+
+  stepOverhead(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
+    if (seconds <= 0) return
+    const length = Math.hypot(input.turn, input.forward)
+    this.turnRate = 0
+    if (input.brake || !length || speedScale <= 0) {
+      this.speed = 0
+      return
+    }
+
+    const heading = Math.atan2(input.turn, input.forward)
+    const speed = maxSpeed * speedScale
+    const steps = Math.ceil(seconds * stepsPerSecond * speedScale)
+    const stride = (speed * seconds) / steps
+    const dx = input.turn / length
+    const dz = -input.forward / length
+    const stepX = dx * stride
+    const stepZ = dz * stride
+    for (let i = 0; i < steps; i++) {
+      // Keep strafing in the old pose until there is room to face the new direction.
+      const turned = heading !== this.heading && clear(this.x, this.z, heading)
+      if (turned) this.heading = heading
+
+      // Resolve each axis separately so diagonals can slide along an obstacle.
+      const x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
+      const z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
+      this.speed = speed * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
+      if (!x && !z && !turned) return
+      this.x += x
+      this.z += z
+      this.updateContacts(Math.hypot(x, z), 0, crush)
     }
   }
 
@@ -277,6 +311,10 @@ export class Simulation {
     if (!distance && !rotation) return
     this.x += distance * dx
     this.z += distance * dz
+    this.updateContacts(distance, rotation, crush)
+  }
+
+  private updateContacts(distance: number, rotation: number, crush: (index: number) => void) {
     this.collideWithScenery()
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
