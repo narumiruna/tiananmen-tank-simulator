@@ -11,7 +11,9 @@ const menu = get("#menu")
 const game = get("#game")
 const start = get<HTMLButtonElement>("#start")
 const free = get<HTMLButtonElement>("#free")
+const studio = get<HTMLButtonElement>("#itasha")
 const options = get<HTMLButtonElement>("#options")
+const buttons = [start, free, studio, options]
 const audio = get<HTMLButtonElement>("#sound")
 const error = get("#loadError")
 const sound = new Engine()
@@ -45,34 +47,44 @@ function backToMenu() {
 
 async function play(button: HTMLButtonElement) {
   if (button.disabled || menu.hidden) return
-  start.disabled = free.disabled = options.disabled = true
+  for (const item of buttons) item.disabled = true
   button.ariaBusy = "true"
   error.hidden = true
   try {
+    if (button === studio) {
+      const { openStudio } = await import("./itasha/studio")
+      await openStudio(() => {
+        menu.hidden = false
+        studio.focus()
+      })
+      menu.hidden = true
+      return
+    }
     sound.unlock()
     const survival = button === start ? await import("./survival/mode") : undefined
     if (!session) {
       const { createSession } = await import("./session")
       session = await createSession(sound, backToMenu)
     }
-    session.start(survival?.createSurvival)
+    const { activeDesign } = await import("./itasha/storage")
+    session.start(survival?.createSurvival, await activeDesign())
     opener = button
     menu.hidden = true
     game.hidden = false
     get("#stage").focus()
   } catch (cause) {
-    session?.stop()
+    if (button !== studio) session?.stop()
     console.error(cause)
     error.hidden = false
   } finally {
-    start.disabled = free.disabled = options.disabled = false
+    for (const item of buttons) item.disabled = false
     button.ariaBusy = null
     if (!menu.hidden) button.focus()
   }
 }
 
 // Back restores focus here while Enter may still be repeating.
-for (const button of [start, free, options]) {
+for (const button of buttons) {
   button.onkeydown = (event) => {
     if (event.key === "Enter" && event.repeat) event.preventDefault()
   }
@@ -80,4 +92,5 @@ for (const button of [start, free, options]) {
 
 start.onclick = () => play(start)
 free.onclick = () => play(free)
+studio.onclick = () => play(studio)
 get("#backToMenu").onclick = backToMenu

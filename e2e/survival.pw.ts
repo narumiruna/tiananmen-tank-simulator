@@ -87,6 +87,74 @@ test("both modes start without audio output and recover on a later gesture", asy
   expect(await output.evaluate((state) => state.opened)).toBe(1)
 })
 
+test("the playable model changes paint across modes, retry, reload and factory reset", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  // Sample actual rendered bodywork, not the save record or the studio canvas.
+  async function color() {
+    await expect(page.locator("#stage")).toBeFocused()
+    const shot = await page.screenshot({ clip: { x: 280, y: 290, width: 340, height: 230 } })
+    return page.evaluate(async (encoded) => {
+      const image = await createImageBitmap(
+        new Blob([Uint8Array.fromBase64(encoded)], { type: "image/png" }),
+      )
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d")
+      if (!ctx) throw new Error("No canvas")
+      ctx.drawImage(image, 0, 0)
+      const { data } = ctx.getImageData(0, 0, image.width, image.height)
+      image.close()
+      let pink = 0
+      let green = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = data.subarray(i, i + 3)
+        if (Math.min(r, b) > g + 65) pink++
+        if (g > Math.max(r, b) + 65) green++
+      }
+      return { pink: pink > 120, green: green > 120 }
+    }, shot.toString("base64"))
+  }
+  async function exit() {
+    await page.keyboard.press("Escape")
+    await page.click("#backToMenu")
+  }
+  async function apply(value: string) {
+    await page.click("#itasha")
+    await page.fill("#hex", value)
+    await page.click("#setBody")
+    await page.click("#saveApply")
+    await expect(page.locator("#studioNotice")).not.toBeEmpty()
+    await page.click("#leaveStudio")
+  }
+  await apply("#ff00ff")
+  await page.click("#free")
+  await expect.poll(color).toEqual({ pink: true, green: false })
+  await page.keyboard.down("w")
+  await expect(page.locator("#speed")).not.toHaveText("0")
+  await page.keyboard.up("w")
+  await page.keyboard.press("r")
+  await expect.poll(color).toEqual({ pink: true, green: false })
+  await exit()
+  await apply("#00ff00")
+  await start(page)
+  await expect.poll(color).toEqual({ pink: false, green: true })
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await page.click("#retry")
+  await expect.poll(color).toEqual({ pink: false, green: true })
+  await page.reload()
+  await page.click("#free")
+  await expect.poll(color).toEqual({ pink: false, green: true })
+  await exit()
+  await page.click("#itasha")
+  await page.click("#myDesigns")
+  await page.click("#factory")
+  await page.click("#leaveStudio")
+  await page.click("#free")
+  await expect.poll(color).toEqual({ pink: false, green: false })
+})
+
 test("sound stays muted after reload until the player enables it again", async ({ page }) => {
   const sound = page.locator("#sound")
   await expect(sound).toHaveAttribute("aria-pressed", "true")
@@ -742,7 +810,7 @@ test.describe("touch", () => {
       await page.locator("#language").selectOption(locale)
       for (const height of [480, 360]) {
         await page.setViewportSize({ width: 320, height })
-        for (const selector of ["#loadError", "#start", "#free", "#options"]) {
+        for (const selector of ["#loadError", "#start", "#free", "#itasha", "#options"]) {
           await expect(page.locator(selector)).toBeInViewport({ ratio: 1 })
         }
       }

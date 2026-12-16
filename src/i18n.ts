@@ -45,10 +45,14 @@ function applyLocale(locale: Locale) {
   messages = withFallback(catalog.messages)
   compassLabels = catalog.compass
   document.documentElement.lang = locale
-  for (const element of document.querySelectorAll<HTMLElement>("[data-i18n]")) {
+  translate(document)
+}
+
+export function translate(root: ParentNode) {
+  for (const element of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
     element.textContent = messages[element.dataset.i18n as Message]
   }
-  for (const element of document.querySelectorAll<HTMLElement>("[data-label]")) {
+  for (const element of root.querySelectorAll<HTMLElement>("[data-label]")) {
     const label = messages[element.dataset.label as Message]
     element.setAttribute("aria-label", label)
     if (element.matches("nav button, nav select")) {
