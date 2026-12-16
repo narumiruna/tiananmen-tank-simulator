@@ -8,6 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 function studio(
   pick: (x: number, y: number) => SurfacePoint | undefined = (x, y) => ({ face: "left", x, y }),
+  canDraw = () => true,
 ) {
   const arc = vi.fn()
   const lineTo = vi.fn()
@@ -45,7 +46,7 @@ function studio(
   })
   const changed = vi.fn()
   const design = createDesign()
-  const editor = createPainting(canvas, design, changed, pick)
+  const editor = createPainting(canvas, design, changed, { pick, canDraw })
   function pointer(type: string, clientX = 100, pointerId = 1) {
     canvas.dispatchEvent(
       Object.assign(new Event(type), {
@@ -230,6 +231,21 @@ test("sticker placement, sizing and arrow nudges use the picked region, not the 
   expect(panels.upper.stickers).toHaveLength(0)
   expect(editor.canUndo).toBe(false)
   expect(changed.mock.calls.every(([, dirty]) => !dirty)).toBe(true)
+})
+
+test("canvas arrows nudge only while the preview accepts placement", async () => {
+  let drawing = false
+  const { editor, panels, keydown } = studio(undefined, () => drawing)
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 64, height: 64, close() {} }))
+  await editor.addImage(png(64, 64), { face: "upper", x: 384, y: 0.5 })
+  const original = panels.upper
+  expect(keydown("ArrowRight")).toBe(false)
+  expect(keydown("ArrowDown", true)).toBe(false)
+  expect(panels.upper).toBe(original)
+  drawing = true
+  expect(keydown("ArrowRight")).toBe(true)
+  expect(keydown("ArrowUp", true)).toBe(true)
+  expect(panels.upper.stickers[0]).toMatchObject({ x: 385, y: 0 })
 })
 
 test("a 3D stroke wraps onto the deck, breaks across gaps and undoes as one edit", () => {

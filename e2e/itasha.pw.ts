@@ -388,6 +388,26 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   expect(uploads).toEqual([])
 })
 
+test("Rotate sends canvas arrows to the camera without creating a sticker edit", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await openBlankStudio(page)
+  await page.click("#openStickers")
+  await uploadSticker(page, "#ff00ff")
+  await page.click("#finishSticker")
+  await page.click("#openStickers")
+  await page.click("#stickers button")
+  await page.click("#rotateModel")
+  const full = page.locator('[data-view="full"]')
+  await expect(full).toHaveAttribute("aria-pressed", "true")
+  await page.locator("#modelPreview").press("ArrowRight")
+  await expect(full).toHaveAttribute("aria-pressed", "false")
+  await page.click("#finishSticker")
+  await page.click("#undo")
+  await expect(page.locator("#stickers button")).toHaveCount(0)
+})
+
 test("a sticker placed on bare enamel survives reload without a base coat", async ({ page }) => {
   await page.goto("/")
   await openBlankStudio(page)
