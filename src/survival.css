@@ -1,6 +1,13 @@
 #game:not([data-survival]) .survival,
-#game[data-survival] :is(header, #keys, #compass, .freeOnly) {
+#game[data-survival] :is(header, #keys, #compass, .freeOnly),
+#game:not([data-overhead]) #overheadShortcuts,
+#game[data-overhead]
+  :is(#shortcuts, #reticle, #fire, #lockDenied, #notice[data-i18n="pointerLockError"]),
+#game[data-overhead] ~ nav #camera {
   display: none;
+}
+#game[data-overhead] #stage {
+  cursor: crosshair;
 }
 
 /* Survival HUD. The map and speedometer share the lower baseline with the bars. */
@@ -421,7 +428,8 @@ progress::-moz-progress-bar {
   #pauseStats {
     flex-direction: column;
   }
-  #shortcuts {
+  #shortcuts,
+  #overheadShortcuts {
     margin-top: 0;
   }
 }

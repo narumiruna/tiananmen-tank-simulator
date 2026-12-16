@@ -8,7 +8,7 @@ const outside = () => false
 
 function game(wave = 1, random = fixed) {
   const car = new Simulation()
-  const run = new Run(random, true)
+  const run = new Run(random, "limited")
   run.wave = wave
   run.cleared = wave - 1
   const step = (dt: number, impact?: Position) => run.step(dt, car, outside, impact)

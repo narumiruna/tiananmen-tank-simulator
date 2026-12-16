@@ -1,4 +1,5 @@
 import * as T from "three"
+import type { GameCamera } from "../camera"
 import { gameSaveKey } from "../drive-save"
 import type { Position, Simulation } from "../game"
 import { createSurvivalSave } from "./checkpoint"
@@ -9,13 +10,18 @@ import { createSurvivalUI } from "./ui"
 
 export function createSurvival(
   scene: T.Scene,
-  camera: T.PerspectiveCamera,
+  camera: GameCamera,
   car: Simulation,
   resume: boolean,
   actions: Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">,
+  overhead = false,
 ) {
-  const run = new Run(Math.random, preferences.ammoLimited)
-  const store = createSurvivalSave(gameSaveKey(location.pathname, "survival"), () => localStorage)
+  const run = new Run(
+    Math.random,
+    overhead ? "overhead" : preferences.ammoLimited ? "limited" : "standard",
+  )
+  const slot = overhead ? "overhead" : "survival"
+  const store = createSurvivalSave(gameSaveKey(location.pathname, slot), () => localStorage)
   if (resume) {
     const checkpoint = store.load()
     if (checkpoint) {

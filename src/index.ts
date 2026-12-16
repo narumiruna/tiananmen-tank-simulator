@@ -1,5 +1,5 @@
 import { get } from "./dom"
-import { setupLanguage } from "./i18n"
+import { setupLanguage, translate } from "./i18n"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
 import { setupOptions } from "./survival/options"
@@ -9,11 +9,19 @@ setupOptions()
 
 const menu = get("#menu")
 const game = get("#game")
+const modeLabels = Array.from(
+  game.querySelectorAll<HTMLElement>("[data-overhead-label]"),
+  (element) => ({
+    element,
+    label: element.dataset.label,
+  }),
+)
 const start = get<HTMLButtonElement>("#start")
+const overhead = get<HTMLButtonElement>("#overhead")
 const free = get<HTMLButtonElement>("#free")
 const studio = get<HTMLButtonElement>("#itasha")
 const options = get<HTMLButtonElement>("#options")
-const buttons = [start, free, studio, options]
+const buttons = [start, overhead, free, studio, options]
 const audio = get<HTMLButtonElement>("#sound")
 const error = get("#loadError")
 const sound = new Engine()
@@ -61,13 +69,18 @@ async function play(button: HTMLButtonElement) {
       return
     }
     sound.unlock()
-    const survival = button === start ? await import("./survival/mode") : undefined
+    const create = button === free ? undefined : (await import("./survival/mode")).createSurvival
     if (!session) {
       const { createSession } = await import("./session")
       session = await createSession(sound, backToMenu)
     }
     const { activeDesign } = await import("./itasha/storage")
-    session.start(survival?.createSurvival, await activeDesign())
+    const design = await activeDesign()
+    for (const { element, label } of modeLabels) {
+      element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
+    }
+    translate(game)
+    session.start(create, design, button === overhead)
     opener = button
     menu.hidden = true
     game.hidden = false
@@ -91,6 +104,7 @@ for (const button of buttons) {
 }
 
 start.onclick = () => play(start)
+overhead.onclick = () => play(overhead)
 free.onclick = () => play(free)
 studio.onclick = () => play(studio)
 get("#backToMenu").onclick = backToMenu

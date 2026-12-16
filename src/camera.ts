@@ -1,6 +1,55 @@
-import { MathUtils, type PerspectiveCamera } from "three"
+import { MathUtils, OrthographicCamera, PerspectiveCamera } from "three"
 import { monumentZ, type Simulation } from "./game"
+import type { OverheadAngle } from "./survival/options"
 import { bridgeNorth } from "./terrain"
+
+export type GameCamera = PerspectiveCamera | OrthographicCamera
+
+export function createOverheadView(angle: OverheadAngle) {
+  const tilt = MathUtils.degToRad(angle)
+  const camera =
+    angle === 45
+      ? new OrthographicCamera(-1, 1, 1, -1, 0.15, 470)
+      : new PerspectiveCamera(39, 1, 0.15, 470)
+  // Rotating about X keeps north up even when looking straight down.
+  camera.rotation.x = -tilt
+  let distance = 0
+  return {
+    camera,
+    resize(aspect: number) {
+      const halfHeight = 14 * Math.max(1, 0.85 / aspect)
+      if (camera instanceof OrthographicCamera) {
+        camera.top = halfHeight
+        camera.bottom = -halfHeight
+        camera.right = halfHeight * aspect
+        camera.left = -camera.right
+        distance = 50
+      } else {
+        camera.aspect = aspect
+        distance = halfHeight / Math.tan(MathUtils.degToRad(camera.fov / 2))
+      }
+      camera.updateProjectionMatrix()
+    },
+    follow(car: Simulation, zoom: number, cursor?: { x: number; y: number }) {
+      if (camera.zoom !== 1 / zoom) {
+        camera.zoom = 1 / zoom
+        camera.updateProjectionMatrix()
+      }
+      camera.position.set(
+        car.x,
+        car.ground.height + 2.2 + distance * Math.sin(tilt),
+        car.z + distance * Math.cos(tilt),
+      )
+      // On the horizontal plane through screen center, tilt foreshortens Z
+      // by sin(tilt). Perspective and zoom scale both axes equally.
+      if (cursor) {
+        const dx = cursor.x - innerWidth / 2
+        const dy = cursor.y - innerHeight / 2
+        if (dx || dy) car.azimuth = Math.atan2(dx * Math.sin(tilt), -dy)
+      }
+    },
+  }
+}
 
 export function positionCamera(
   camera: PerspectiveCamera,

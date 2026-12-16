@@ -6,7 +6,7 @@ const origin = { x: 0, z: 0 }
 const spawn = () => ({ x: 12, z: -5 })
 
 function limitedProgress(random = () => 0) {
-  return new Progress(random, true)
+  return new Progress(random, "limited")
 }
 
 test("unlimited ammo keeps cooldowns and upgrade pauses even at zero", () => {

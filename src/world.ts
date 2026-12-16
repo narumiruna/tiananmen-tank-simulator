@@ -191,6 +191,12 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     [13, 5.3, 0.5],
     [9, 6, 1.1],
     [6.4, 7, 1],
+  ])
+    part(box, 0, y, monumentZ, size, h, size * 0.77, 0xc6bcb0)
+  drawParts(buildings)
+  const tower = new T.Group()
+  buildings.add(tower)
+  for (const [size, y, h] of [
     [5.8, 19, 23],
     [6.5, 30.8, 0.68],
     [7.1, 31.5, 0.73],
@@ -217,7 +223,8 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   )
   text.rotation.y = Math.PI
   text.position.set(0, 19, monumentZ - 2.36)
-  buildings.add(text)
+  tower.add(text)
+  drawParts(tower)
   for (const s of [-1, 1]) {
     for (let i = -5; i <= 5; i++) {
       part(box, i * 1.41, 2.98, monumentZ + s * 7.2, 0.25, 1.55, 0.25, 0xe4dcc4)
@@ -326,6 +333,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       addTree(s * (55 + i * 3.6), -107, h * 1.3)
     }
   }
+  return tower
 }
 
 function makeFlag(scene: T.Object3D) {
@@ -448,7 +456,7 @@ export async function createWorld(scene: T.Scene) {
   scene.add(scenery)
   const buildings = new T.Group()
   scenery.add(ground, buildings)
-  landscape(scenery, buildings, trees)
+  const tower = landscape(scenery, buildings, trees)
   const flags = createGate(scenery, buildings, portrait)
   const flag = makeFlag(scenery)
   const pedestrians = new T.Group()
@@ -470,7 +478,15 @@ export async function createWorld(scene: T.Scene) {
       walkClock = lastWalk = holdUntil = 0
       walk(0)
     },
-    update(car: Position, camera: T.Camera, time: number) {
+    update(car: Position, camera: T.Camera, time: number, overhead = false) {
+      // Keep the original pedestal and collision footprint when the tall
+      // column would cover the player from the north-facing overhead view.
+      tower.visible =
+        !overhead ||
+        Math.abs(car.x) > 7 ||
+        car.z >= monumentZ ||
+        car.z < monumentZ - 38 ||
+        camera.position.z < monumentZ - 4
       sun.target.position.set(car.x, 0, car.z)
       sun.position.set(car.x - 65, 60, car.z + 40)
       dome.position.copy(camera.position)

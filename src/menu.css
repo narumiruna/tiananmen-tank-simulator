@@ -147,7 +147,27 @@
   height: 1rem;
   cursor: inherit;
 }
-#optionsDialog label:has(:checked) {
+#optionsDialog label[for="overheadAngle"] {
+  flex-wrap: wrap;
+}
+#overheadAngle {
+  flex: auto;
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: 0.5rem;
+  border: 1px solid #ffffff65;
+  border-radius: 6px;
+  color: inherit;
+  background: #14202b;
+  font: inherit;
+  font-size: 1rem;
+  cursor: inherit;
+}
+#ammoHint {
+  margin-block: 0.5rem;
+  line-height: 1.4;
+}
+#optionsDialog label:has(:where(input):checked) {
   border-color: var(--gold);
   background: #ffd27818;
 }
@@ -228,6 +248,22 @@
     }
   }
 }
+@media (orientation: portrait) and (max-height: 420px) {
+  .modes {
+    grid-template-columns: 1fr 1fr;
+  }
+  .modes > :not(#itasha, #options) {
+    grid-column: 1 / -1;
+  }
+  .modes :is(#itasha, #options) {
+    grid-template-columns: 1fr;
+    padding-inline: 4px;
+    font-size: 1rem;
+    svg {
+      display: none;
+    }
+  }
+}
 @media (orientation: landscape) and (max-height: 640px) {
   #loadError {
     position: absolute;
@@ -237,7 +273,7 @@
     font-size: 0.9rem;
   }
 }
-@media (orientation: landscape) and ((max-height: 540px) or (max-width: 680px)) {
+@media (orientation: landscape) and ((max-height: 640px) or (max-width: 680px)) {
   #menu:not([hidden]) {
     gap: 12px;
     padding-block: 12px;
@@ -261,5 +297,23 @@
     min-height: 44px;
     padding: 6px 10px;
     font-size: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 400px) {
+  #menu:not([hidden]) {
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .emblem,
+  .branding p {
+    display: none;
+  }
+  #menuTitle,
+  #menuTitle:lang(en) {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  .modes {
+    gap: 6px;
   }
 }

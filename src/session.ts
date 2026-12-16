@@ -1,7 +1,7 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { createBuildingDamage } from "./building-damage"
-import { positionCamera } from "./camera"
+import { createOverheadView, positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { createDriveSave, driveSaveKey } from "./drive-save"
@@ -16,12 +16,14 @@ import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
 import type { createSurvival } from "./survival/mode"
+import { preferences } from "./survival/options"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
 export async function createSession(sound: Engine, menu: () => void) {
   const game = get("#game")
   let survival: ReturnType<typeof createSurvival> | undefined
+  let overhead: ReturnType<typeof createOverheadView> | undefined
   let impact: Position | undefined
   const canvas = get<HTMLCanvasElement>("#stage")
   const scene = new T.Scene()
@@ -86,6 +88,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   const view = input.view
   function resize() {
     camera.aspect = innerWidth / innerHeight
+    overhead?.resize(camera.aspect)
     camera.fov = Math.min(69, 47 + Math.max(0, 1.28 - camera.aspect) * 28)
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(2, devicePixelRatio, 1920 / innerWidth, 1600 / innerHeight))
@@ -122,7 +125,10 @@ export async function createSession(sound: Engine, menu: () => void) {
     const heading = car.heading
     const broken = car.brokenRails.size
     const progress = survival?.run.progress
-    car.step(input.drive(dt), dt, crush, progress ? progress.stat("speed") / 100 : 1)
+    const drive = input.drive(dt)
+    const speedScale = progress ? progress.stat("speed") / 100 : 1
+    if (overhead) car.stepOverhead(drive, dt, crush, speedScale)
+    else car.step(drive, dt, crush, speedScale)
     time += dt
     if (car.brokenRails.size > broken) {
       sound.impact("masonry")
@@ -131,10 +137,17 @@ export async function createSession(sound: Engine, menu: () => void) {
     rails.update(dt, reduced.matches)
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
-    const angle = follow(dt)
+    const activeCamera = overhead?.camera ?? camera
+    overhead?.follow(car, view.zoom, view.cursor)
+    const angle = overhead ? car.azimuth : follow(dt)
     const aim = verticalAim(view)
-    const origin = vehicle(car, reduced.matches ? 0 : pitch, aim)
-    if (!paused && input.takeShot() && (progress ? progress.fire() : pulse.ready(time))) {
+    const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim)
+    if (
+      !overhead &&
+      !paused &&
+      input.takeShot() &&
+      (progress ? progress.fire() : pulse.ready(time))
+    ) {
       const surface = props.pick(camera, world.scenery)
       const hit = survival ? survival.horde.pick(survival.run, camera, surface) : surface
       sound.burst()
@@ -147,8 +160,12 @@ export async function createSession(sound: Engine, menu: () => void) {
       camera.rotateX(kick * 0.016)
     }
     if (survival) {
-      if (!paused) survival.step(dt, impact)
-      survival.horde.update(survival.run, camera, reduced.matches)
+      if (!paused) {
+        const previousShot = survival.run.lastShot
+        survival.step(dt, impact)
+        if (survival.run.lastShot !== previousShot && !input.paused()) sound.autoBurst()
+      }
+      survival.horde.update(survival.run, activeCamera, reduced.matches)
     }
     if (!paused && now - savedAt >= 1000) {
       saveProgress()
@@ -158,7 +175,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     hud(car, angle, compassLabels, survival?.run)
     damage.update(time, reduced.matches)
     props.update(dt, time, reduced.matches)
-    world.update(car, camera, reduced.matches ? 0 : time)
+    world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead)
     if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
@@ -172,7 +189,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     lastAzimuth = car.azimuth
     lastAim = aim
     dirty = false
-    renderer.render(scene, camera)
+    renderer.render(scene, activeCamera)
   }
   document.addEventListener("visibilitychange", () => {
     // A hidden tab may never get a paused frame to clear the timestamp.
@@ -189,25 +206,36 @@ export async function createSession(sound: Engine, menu: () => void) {
     survival = undefined
     input.reset()
     game.removeAttribute("data-survival")
+    game.removeAttribute("data-overhead")
     world.pedestrians.visible = true
   }
   function begin(create: typeof createSurvival, resume: boolean) {
+    view.overhead = !!overhead
     game.toggleAttribute("data-survival", true)
+    game.toggleAttribute("data-overhead", view.overhead)
     world.pedestrians.visible = false
-    survival = create(scene, camera, car, resume, {
-      suspend: input.suspend,
-      resume: input.resume,
-      menu,
-      retry() {
-        clearRun()
-        begin(create, false)
-        savedAt = performance.now()
-        canvas.focus()
+    survival = create(
+      scene,
+      overhead?.camera ?? camera,
+      car,
+      resume,
+      {
+        suspend: input.suspend,
+        resume: input.resume,
+        menu,
+        retry() {
+          clearRun()
+          begin(create, false)
+          savedAt = performance.now()
+          canvas.focus()
+        },
       },
-    })
+      view.overhead,
+    )
   }
   return {
-    start(create: typeof createSurvival | undefined, design: Design | null) {
+    start(create: typeof createSurvival | undefined, design: Design | null, topDown = false) {
+      overhead = topDown ? createOverheadView(preferences.overheadAngle) : undefined
       if (design) livery.update(design)
       else livery.clear()
       freeDriving = !create
@@ -227,6 +255,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       renderer.setAnimationLoop(null)
       window.removeEventListener("resize", resize)
       clearRun()
+      overhead = undefined
     },
   }
 }

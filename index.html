@@ -28,6 +28,14 @@
             <span data-i18n="loading"></span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
           </button>
+          <button type="button" id="overhead">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>
+            </svg>
+            <span data-i18n="overheadMode">Overhead Survival</span>
+            <span data-i18n="loading"></span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
           <button type="button" id="free">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="10"/>
@@ -67,7 +75,16 @@
               </div>
             </fieldset>
             <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
-            <label for="ammoLimited"><input type="checkbox" id="ammoLimited"/><span data-i18n="ammoLimited">Limit ammo</span></label>
+            <label for="overheadAngle">
+              <span data-i18n="overheadAngle">Overhead Survival view</span>
+              <select id="overheadAngle" name="overheadAngle">
+                <option value="60" data-i18n="angle60">60° perspective</option>
+                <option value="90" data-i18n="angle90">90° top-down perspective</option>
+                <option value="45" data-i18n="angle45">45° orthographic</option>
+              </select>
+            </label>
+            <label for="ammoLimited"><input type="checkbox" id="ammoLimited" aria-describedby="ammoHint"/><span data-i18n="ammoLimited">Limit ammo</span></label>
+            <p id="ammoHint" data-i18n="ammoHint"></p>
             <h3 data-i18n="rules">Survival rules</h3>
             <dl id="rules"></dl>
           </div>
@@ -76,7 +93,7 @@
       </section>
       <section id="studio" hidden aria-labelledby="studioTitle"></section>
       <div id="game" hidden>
-        <canvas id="stage" tabindex="-1" data-label="stage" aria-describedby="keys" data-i18n="webgl"></canvas>
+        <canvas id="stage" tabindex="-1" data-label="stage" data-overhead-label="overheadStage" aria-describedby="keys" data-i18n="webgl"></canvas>
         <div class="shade"></div>
         <svg id="reticle" viewBox="-28 -28 56 56" aria-hidden="true">
           <circle r="16" stroke="var(--gold)" stroke-dasharray="17.13 8" stroke-dashoffset="-4"/>
@@ -109,9 +126,9 @@
           <div class="ticks"><i id="meter"></i></div>
         </div>
         <div class="touch">
-          <div><button type="button" data-code="KeyA" data-label="left">←</button><button type="button" data-code="KeyD" data-label="right">→</button></div>
+          <div><button type="button" data-code="KeyA" data-label="left" data-overhead-label="moveLeft">←</button><button type="button" data-code="KeyD" data-label="right" data-overhead-label="moveRight">→</button></div>
           <button type="button" id="fire" data-i18n="fire"></button>
-          <div><button type="button" data-code="KeyS" data-label="reverse">↓</button><button type="button" data-code="KeyW" data-label="forward">↑</button></div>
+          <div><button type="button" data-code="KeyS" data-label="reverse" data-overhead-label="moveDown">↓</button><button type="button" data-code="KeyW" data-label="forward" data-overhead-label="moveUp">↑</button></div>
         </div>
         <div id="survivalHud" class="survival">
           <div id="runStatus">
@@ -167,6 +184,14 @@
               <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
               <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
               <dt class="freeOnly" data-i18n="resetScene"></dt><dd class="freeOnly">R</dd>
+            </dl>
+            <dl id="overheadShortcuts">
+              <dt data-i18n="screenVertical"></dt><dd>W / S</dd>
+              <dt data-i18n="screenHorizontal"></dt><dd>A / D</dd>
+              <dt data-i18n="aim"></dt><dd data-i18n="overheadAim"></dd>
+              <dt data-i18n="fire"></dt><dd data-i18n="overheadFire"></dd>
+              <dt data-i18n="zoomOnly"></dt><dd data-i18n="mouseWheel"></dd>
+              <dt data-i18n="pause"></dt><dd>Esc</dd>
             </dl>
             <p class="freeOnly" data-i18n="tip"></p>
             <p class="survival" id="survivalTip" data-i18n="survivalTip"></p>

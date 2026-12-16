@@ -3,7 +3,8 @@ import { clear, type Position, type Simulation } from "../game"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
-import { rules } from "./rules"
+import { rules, type SurvivalMode } from "./rules"
+import { advanceShots, type Shot } from "./shots"
 
 export type { Ability, Boss, Enemy, Kind } from "./enemies"
 export type Hit = Position & { enemy: Enemy; amount: number; time: number }
@@ -27,6 +28,8 @@ export class Run {
   enemies: Enemy[] = []
   effects: Effect[] = []
   hits: Hit[] = []
+  shots: Shot[] = []
+  lastShot = -Infinity
   time = 0
   wave = 1
   cleared = 0
@@ -39,9 +42,13 @@ export class Run {
   private due = 0
   private arrivalUntil = 0
 
-  constructor(random: () => number = Math.random, ammoLimited = false) {
+  constructor(random: () => number = Math.random, mode: SurvivalMode = "standard") {
     this.random = random
-    this.progress = new Progress(random, ammoLimited)
+    this.progress = new Progress(random, mode)
+  }
+
+  get overhead() {
+    return this.progress.mode === "overhead"
   }
 
   checkpoint() {
@@ -71,6 +78,7 @@ export class Run {
       due: this.due === Infinity ? null : this.due,
       arrivalUntil: this.arrivalUntil,
       progress: this.progress.checkpoint(),
+      shots: this.overhead ? this.shots.map((shot) => ({ ...shot })) : undefined,
       living: this.enemies.length,
       sources: sources.map((source) => ({ ...source, abilities: [...source.abilities] })),
       effects,
@@ -86,6 +94,10 @@ export class Run {
     this.due = state.due ?? Infinity
     this.arrivalUntil = state.arrivalUntil
     this.progress.restore(state.progress)
+    this.shots = this.overhead
+      ? (state.shots ?? []).map(({ x, z, angle, age }) => ({ x, z, angle, age }))
+      : []
+    this.lastShot = -Infinity
     this.finalLevelFrom = this.progress.level
     const sources = state.sources.map((source) => ({ ...source, abilities: [...source.abilities] }))
     this.enemies = sources.slice(0, state.living)
@@ -127,7 +139,12 @@ export class Run {
     // bound movement, but apply an incoming impact only once.
     do {
       const untilBatch = this.due - this.time
-      const delta = Math.min(dt, 0.1, untilBatch > epsilon ? untilBatch : Infinity)
+      const delta = Math.min(
+        dt,
+        0.1,
+        this.progress.shotBoundary,
+        untilBatch > epsilon ? untilBatch : Infinity,
+      )
       this.time += delta
       this.tick(delta, car, visible, impact)
       impact = undefined
@@ -136,12 +153,22 @@ export class Run {
   }
 
   private place(car: Simulation, visible?: Visible, radius = 3) {
-    return this.paths.spawn(car, visible ? 55 : 18, visible ? 85 : 48, this.random, (p) => {
+    const available = (p: Position) => {
       if (visible?.(p, radius)) return false
       if (car.props.some((prop) => !prop.crushed && distance(prop, p) < 3)) return false
       if (this.progress.supplies.some((box) => distance(box, p) < 4)) return false
       return !this.enemies.some((enemy) => distance(enemy, p) < 3)
-    })
+    }
+    if (!visible) return this.paths.spawn(car, 18, 48, this.random, available)
+    // The overhead view covers much less ground than the chase camera.
+    // Prefer a nearby offscreen approach, expanding only if the area is full.
+    if (this.overhead) {
+      return (
+        this.paths.spawn(car, 18, 30, this.random, available) ??
+        this.paths.spawn(car, 30, 85, this.random, available)
+      )
+    }
+    return this.paths.spawn(car, 55, 85, this.random, available)
   }
 
   private spawnWave(car: Simulation, visible: Visible) {
@@ -177,13 +204,20 @@ export class Run {
   private tick(dt: number, car: Simulation, visible: Visible, impact?: Position) {
     this.finalLevelFrom = this.progress.level
     this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
+    if (this.overhead && this.progress.fire()) {
+      this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
+      this.lastShot = this.time - dt
+    }
+    const impacts = this.overhead ? advanceShots(this.shots, this.enemies, dt) : []
+    if (impact) impacts.push(impact)
     const body = Math.abs(car.speed) > 0.5 ? footprint(car.heading) : undefined
     let xp = 0
     for (const enemy of this.enemies) {
       // Resolve both sides of a contact before deciding who survived.
       const exploded = enemy.hp > 0 && this.attack(enemy, car, dt)
-      if (impact && distance(impact, enemy) <= this.progress.stat("radius")) {
-        this.hit(enemy, this.progress.stat("damage"))
+      for (const point of impacts) {
+        if (distance(point, enemy) <= this.progress.stat("radius"))
+          this.hit(enemy, this.progress.stat("damage"))
       }
       if (
         body &&

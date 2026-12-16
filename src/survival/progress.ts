@@ -1,5 +1,5 @@
 import type { Position } from "../game"
-import { rules, type Stat, statKeys, threshold, value } from "./rules"
+import { rules, type Stat, type SurvivalMode, statKeys, threshold, value } from "./rules"
 
 export type Supply = Position & { kind: "repair" | "ammo" }
 
@@ -43,16 +43,27 @@ export class Progress {
   choices: Stat[] = []
   supplies: Supply[] = []
 
-  readonly ammoLimited: boolean
+  readonly mode: SurvivalMode
   private random: () => number
   private cooldown = 0
   private partialAmmo = 0
   private supplyTime = 0
   private previous?: Position
 
-  constructor(random: () => number, ammoLimited = false) {
+  constructor(random: () => number, mode: SurvivalMode = "standard") {
     this.random = random
-    this.ammoLimited = ammoLimited
+    this.mode = mode
+  }
+
+  get ammoLimited() {
+    return this.mode === "limited"
+  }
+
+  // Split a long simulation step at the next automatic shot instead of losing
+  // the unused part of a frame to the cooldown clamp.
+  get shotBoundary() {
+    if (this.mode !== "overhead") return Infinity
+    return this.cooldown > epsilon ? this.cooldown : 1 / this.stat("rate")
   }
 
   checkpoint() {
@@ -90,7 +101,7 @@ export class Progress {
   }
 
   stat(key: Stat) {
-    return value(key, this.ranks[key])
+    return value(key, this.ranks[key], this.mode)
   }
 
   earn(xp: number) {

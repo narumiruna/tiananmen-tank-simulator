@@ -3,7 +3,7 @@ import { clear, type Position } from "./game"
 export type DrivePose = Position & { heading: number }
 type StorageAccess = () => Pick<Storage, "getItem" | "setItem">
 
-export function gameSaveKey(path: string, slot: "drive" | "survival") {
+export function gameSaveKey(path: string, slot: "drive" | "survival" | "overhead") {
   const directory = path.replace(/\/index\.html$/, "/").replace(/\/+$/, "")
   return `tiananmen-tank-simulator.${slot}.v1:${directory || "/"}`
 }

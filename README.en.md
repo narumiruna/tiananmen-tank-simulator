@@ -15,19 +15,28 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** Select **Survival Mode** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
 ## Endless Survival
 
+In both modes, you drive the Kestrel 27 with your active design through the same 3D model of Tiananmen Square. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
+
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
-- **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. Enable **Limit ammo** in **Game Options** to spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
-- The current setting applies when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
-- The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
+- **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. **Limit ammo** in **Game Options** applies only to **Survival Mode**. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
+- Survival Mode uses the current ammo setting when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
+- The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume Survival Mode, select **Resume** and aim by dragging or using the arrow keys.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and game options locally. If storage is blocked, they last only for the current page.
-- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. Choose **Survival Mode** after reloading or returning to the menu to resume without counting time away. Finishing the run clears its checkpoint but keeps your best score.
+- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. After reloading or returning to the menu, select the same mode to resume. Time away does not count. Finishing the run clears its checkpoint but keeps your best score.
+
+### Overhead Survival
+
+- In **Game Options** → **Overhead Survival view**, choose 60° perspective (default), 90° top-down perspective, or 45° orthographic (2.5D). The game remembers your choice.
+- The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
+- Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed. On touchscreens, use the direction buttons.
+- Aim independently of movement by pointing with the mouse or touching the scene. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
 
 ## Itasha Studio
 
@@ -37,13 +46,13 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 - Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. Paint across curved edges, or tap or drag on the vehicle to position a selected sticker. Wheels, tracks, metal details, and the background are off limits.
 - The eraser removes only brush marks. Clearing the design removes strokes and stickers from every surface without changing the base color. You can undo and redo edits.
 - Choose a PNG, JPEG, or WebP file or paste an image with `Ctrl+V` or `⌘V`. Drag, resize, rotate, or remove individual stickers. Images stay on your device. Each file can be up to 12 MiB and 16,777,216 pixels. The longest side is reduced to at most 1,024 pixels. Each design supports up to 32 stickers and 4,194,304 total sticker pixels after resizing.
-- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from **My designs**. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in both Free Mode and Endless Survival. The selection survives scene resets, retries, and page reloads.
+- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from **My designs**. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in Free Mode and both survival modes. The selection survives scene resets, retries, and page reloads.
 
 You can still edit older designs. Saved layers now follow the new surface mapping, so check their placement in 3D and adjust as needed.
 
 Designs are stored locally in IndexedDB for this browser and game path. Clearing site data deletes them. Restore the original appearance to keep your designs for later. Deleting the active design also restores the original appearance.
 
-## Free Mode and shared controls
+## Free Mode and Survival Mode controls
 
 **Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
@@ -82,7 +91,7 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 
 ## Models and scene
 
-- The main menu and Itasha Studio share a [still image from the game](public/menu.webp) as their background. The studio loads the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode** or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The main menu and Itasha Studio share a [still image from the game](public/menu.webp) as their background. The studio loads the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode**, **Overhead Survival**, or **Free Mode**. Updates and rendering stop when you return to the main menu.
 - The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
 - [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
@@ -117,7 +126,7 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover the three languages, pointer lock, touch input, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
+Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover all three languages, all three overhead views, separate saves, locked and free pointer input, touch controls, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
 
 [GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
 

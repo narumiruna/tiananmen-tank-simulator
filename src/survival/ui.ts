@@ -1,7 +1,7 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
 import { preferences, recordBest } from "./options"
-import { type Stat, threshold, value } from "./rules"
+import { type Stat, type SurvivalMode, threshold, value } from "./rules"
 import type { Run } from "./run"
 
 const icons: Record<Stat, string> = {
@@ -109,14 +109,14 @@ function showResults(run: Run) {
   const { level } = run.progress
   get("#cleared").textContent = String(run.cleared)
   get("#reached").textContent = String(run.wave)
-  get("#best").textContent = String(preferences.best)
+  get("#best").textContent = String(run.overhead ? preferences.overheadBest : preferences.best)
   get("#finalTime").textContent = clock(run.time)
   get("#finalKills").textContent = String(run.kills)
   get("#finalLevel").textContent =
     run.finalLevelFrom < level ? `${run.finalLevelFrom} → ${level}` : String(level)
 }
 
-function card(stat: Stat, index: number, rank: number) {
+function card(stat: Stat, index: number, rank: number, mode: SurvivalMode) {
   const template = get<HTMLTemplateElement>("#upgradeCard")
   const fragment = document.importNode(template.content, true)
   const button = get<HTMLButtonElement>("button", fragment)
@@ -126,7 +126,7 @@ function card(stat: Stat, index: number, rank: number) {
   get("path", button).setAttribute("d", icons[stat])
   get("b", button).textContent = m[stat]
   get(".rank", button).textContent = `${m.rank} ${rank} → ${rank + 1}`
-  get("strong", button).textContent = `${value(stat, rank)} → ${value(stat, rank + 1)}`
+  get("strong", button).textContent = `${value(stat, rank, mode)} → ${value(stat, rank + 1, mode)}`
   return button
 }
 
@@ -161,7 +161,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
     get("#available").textContent = get("#saveCount").textContent = String(progress.points)
     get("#refreshed").hidden = !redraw
     buttons = progress.choices.map((stat, index) => {
-      const button = card(stat, index, progress.ranks[stat])
+      const button = card(stat, index, progress.ranks[stat], progress.mode)
       button.onclick = () => choose(stat)
       return button
     })
@@ -246,14 +246,18 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   save.addEventListener("click", () => choose(null), { signal })
   get("#retry").addEventListener("click", actions.retry, { signal })
   get("#resultsMenu").addEventListener("click", actions.menu, { signal })
-  get("#stage").setAttribute("aria-describedby", "survivalTip shortcuts")
+  get("#stage").setAttribute(
+    "aria-describedby",
+    run.overhead ? "survivalTip overheadShortcuts" : "survivalTip shortcuts",
+  )
 
   return {
     update() {
       hud()
       if (upgrade.open || results.open) return
       // Save new records before a possible menu exit; recheck other tabs at game over.
-      if (run.cleared > preferences.best || run.over) recordBest(run.cleared)
+      const best = run.overhead ? preferences.overheadBest : preferences.best
+      if (run.cleared > best || run.over) recordBest(run.cleared, run.overhead)
       if (run.over) {
         actions.suspend()
         showResults(run)

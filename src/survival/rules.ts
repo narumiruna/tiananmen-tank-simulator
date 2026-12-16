@@ -40,8 +40,17 @@ const stats = {
 export type Stat = keyof typeof stats
 export const statKeys = Object.keys(stats) as Stat[]
 
-export function value(stat: Stat, rank: number) {
-  const [base, step] = stats[stat]
+export type SurvivalMode = "standard" | "limited" | "overhead"
+
+const overheadStats = {
+  ...stats,
+  damage: [40, 8],
+  rate: [8, 1],
+  radius: [1.5, 0.25],
+} as const
+
+export function value(stat: Stat, rank: number, mode: SurvivalMode = "standard") {
+  const [base, step] = mode === "overhead" ? overheadStats[stat] : stats[stat]
   return Math.round((base + step * rank) * 100) / 100
 }
 

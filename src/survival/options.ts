@@ -2,11 +2,15 @@ import { get } from "../dom"
 import { messages as m } from "../i18n"
 import { rules } from "./rules"
 
+export type OverheadAngle = 60 | 90 | 45
+
 type Preferences = {
   numbers: "off" | "all" | "boss"
   bars: boolean
   ammoLimited: boolean
+  overheadAngle: OverheadAngle
   best: number
+  overheadBest: number
 }
 
 const prefix = "tiananmen-tank-simulator.survival."
@@ -28,8 +32,14 @@ function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   }
 }
 
-function readBest() {
-  const best = Number(read("best"))
+function parseAngle(value: string | null): OverheadAngle {
+  if (value === "90") return 90
+  if (value === "45") return 45
+  return 60
+}
+
+function readBest(key: "best" | "overheadBest") {
+  const best = Number(read(key))
   return Number.isSafeInteger(best) && best > 0 ? best : 0
 }
 
@@ -38,12 +48,15 @@ export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
   ammoLimited: read("ammoLimited") === "true",
-  best: readBest(),
+  overheadAngle: parseAngle(read("overheadAngle")),
+  best: readBest("best"),
+  overheadBest: readBest("overheadBest"),
 }
 
-export function recordBest(cleared: number) {
-  preferences.best = Math.max(preferences.best, readBest())
-  if (cleared > preferences.best) set("best", cleared)
+export function recordBest(cleared: number, overhead = false) {
+  const key = overhead ? "overheadBest" : "best"
+  preferences[key] = Math.max(preferences[key], readBest(key))
+  if (cleared > preferences[key]) set(key, cleared)
 }
 
 function showRules() {
@@ -83,6 +96,9 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  const angle = get<HTMLSelectElement>("#overheadAngle")
+  angle.value = String(preferences.overheadAngle)
+  angle.onchange = () => set("overheadAngle", parseAngle(angle.value))
   const ammoLimited = get<HTMLInputElement>("#ammoLimited")
   ammoLimited.checked = preferences.ammoLimited
   ammoLimited.onchange = () => {
