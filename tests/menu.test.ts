@@ -23,6 +23,13 @@ async function openMenu() {
   const back = { onclick() {} }
   const error = { hidden: true }
   const stage = { focus: vi.fn() }
+  const audio = {
+    pressed: "true",
+    onclick() {},
+    setAttribute(name: string, value: string) {
+      if (name === "aria-pressed") this.pressed = value
+    },
+  }
   const elements = new Map<string, object>([
     ["#menu", menu],
     ["#game", game],
@@ -30,15 +37,53 @@ async function openMenu() {
     ["#start", start],
     ["#options", options],
     ["#backToMenu", back],
-    ["#sound", {}],
+    ["#sound", audio],
     ["#loadError", error],
     ["#stage", stage],
   ])
   vi.stubGlobal("window", {})
   vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
   await import("../src/index")
-  return { menu, game, start, options, free, back, error, stage }
+  return { menu, game, start, options, free, back, error, stage, audio }
 }
+
+test("the menu restores only explicit mute and removes it when sound is enabled", async () => {
+  const data = new Map([["tiananmen-tank-simulator.muted", "invalid"]])
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  })
+  const { audio } = await openMenu()
+  expect(audio.pressed).toBe("true")
+  expect([...data.values()]).toEqual(["invalid"])
+  audio.onclick()
+  expect(audio.pressed).toBe("false")
+  vi.resetModules()
+  const next = await openMenu()
+  expect(next.audio.pressed).toBe("false")
+  vi.mocked(createSession).mockResolvedValue({ start: vi.fn(), stop: vi.fn() })
+  await next.free.onclick()
+  const [engine] = vi.mocked(createSession).mock.calls[0]
+  expect(engine.enabled).toBe(false)
+  next.audio.onclick()
+  expect(engine.enabled).toBe(true)
+  expect(next.audio.pressed).toBe("true")
+  expect(data.size).toBe(0)
+})
+
+test("mute and unmute still work when storage is unavailable", async () => {
+  function denied() {
+    throw new DOMException("Storage denied", "SecurityError")
+  }
+  vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied })
+  const { audio } = await openMenu()
+  expect(audio.pressed).toBe("true")
+  audio.onclick()
+  expect(audio.pressed).toBe("false")
+  audio.onclick()
+  expect(audio.pressed).toBe("true")
+})
 
 test("Free Mode loads once on demand, stops on return and starts again without a second scene", async () => {
   const session = { start: vi.fn(), stop: vi.fn() }

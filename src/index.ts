@@ -18,9 +18,22 @@ const sound = new Engine()
 let session: Awaited<ReturnType<typeof createSession>> | undefined
 let opener = start
 
+const muteKey = "tiananmen-tank-simulator.muted"
+try {
+  sound.enabled = localStorage.getItem(muteKey) !== "true"
+} catch {
+  // Keep the default when browser settings block storage.
+}
+audio.setAttribute("aria-pressed", String(sound.enabled))
 audio.onclick = () => {
   sound.toggle()
   audio.setAttribute("aria-pressed", String(sound.enabled))
+  try {
+    if (sound.enabled) localStorage.removeItem(muteKey)
+    else localStorage.setItem(muteKey, "true")
+  } catch {
+    // The toggle still applies to the current page.
+  }
 }
 
 function backToMenu() {
