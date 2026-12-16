@@ -5,6 +5,7 @@ import {
   flagZ,
   gardens,
   gardenZ,
+  lampBaseRadius,
   lamps,
   monumentBaseSize,
   monumentZ,
@@ -81,7 +82,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     const bronze = 0x544638
     const brass = 0x9c7d46
     for (const [height, radius, length, col] of [
-      [0.32, 0.52, 0.64, 0xc7baa6],
+      [0.32, lampBaseRadius, 0.64, 0xc7baa6],
       [1, 0.32, 1.2, bronze],
       [6.18, 0.124, 10.08, bronze],
       [1.62, 0.35, 0.15, brass],

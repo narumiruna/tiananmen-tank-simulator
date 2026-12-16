@@ -21,6 +21,7 @@ const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
 export const limits = { west: -83, east: 83, north: bridgeNorth + 3.6, south: 126 }
+export const lampBaseRadius = 0.52
 export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
   [-1, 1].map((side) => ({ x: side * 46, z })),
 )
@@ -127,7 +128,7 @@ export function clear(x: number, z: number, heading: number) {
       return false
   }
   if (body.touches(-x, monumentZ - z, monumentBaseSize / 2, monumentBaseSize / 2)) return false
-  return !lamps.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 3.65 ** 2)
+  return !lamps.some((p) => body.touchesCircle(p.x - x, p.z - z, lampBaseRadius))
 }
 
 // Stop at contact, not one step short where the next frame could accelerate again.

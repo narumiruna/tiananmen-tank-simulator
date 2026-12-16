@@ -7,9 +7,25 @@ const kinds: Supply["kind"][] = []
 if (rules.repairBoxes) kinds.push("repair")
 if (rules.ammoBoxes) kinds.push("ammo")
 
-const pickupRadius = 3
+// Include tangent passes despite rounding in world coordinates and projection.
+const pickupRadius = 3 + 1e-12
 // Allow for rounding error when a boundary falls exactly on a frame.
 const epsilon = 1e-9
+
+function inReach(box: Supply, to: Position, from?: Position) {
+  if (Math.hypot(box.x - to.x, box.z - to.z) <= pickupRadius) return true
+  // Only sweep for a box that entered and left range between samples.
+  if (!from) return false
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const lengthSq = dx * dx + dz * dz
+  if (!lengthSq) return false
+  const x = box.x - from.x
+  const z = box.z - from.z
+  if (Math.hypot(x, z) <= pickupRadius) return false
+  const t = (x * dx + z * dz) / lengthSq
+  return t > 0 && t < 1 && Math.hypot(x - t * dx, z - t * dz) <= pickupRadius
+}
 
 export class Progress {
   ranks: Record<Stat, number> = {
@@ -35,6 +51,7 @@ export class Progress {
   private cooldown = 0
   private partialAmmo = 0
   private supplyTime = 0
+  private previous?: Position
 
   constructor(random: () => number) {
     this.random = random
@@ -104,10 +121,13 @@ export class Progress {
       this.ammo = Math.min(capacity, this.ammo + rounds)
     }
 
+    const from = dt > 0 ? this.previous : undefined
+    this.previous = { x: player.x, z: player.z }
+    const existing = this.supplies.length
     this.spawnSupplies(dt, spawn)
     for (let i = this.supplies.length - 1; i >= 0; i--) {
       const box = this.supplies[i]
-      if (Math.hypot(box.x - player.x, box.z - player.z) > pickupRadius) continue
+      if (!inReach(box, player, i < existing ? from : undefined)) continue
       if (box.kind === "repair") {
         if (this.armor >= maxArmor) continue
         this.armor = Math.min(maxArmor, this.armor + rules.repair)

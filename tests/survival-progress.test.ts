@@ -179,6 +179,74 @@ test("contact leaves full resources alone and caps each pickup without banking a
   expect(progress.ammo).toBe(9)
 })
 
+test.each([1, -1])("collect a repair between frames while driving in direction %i", (sign) => {
+  const p = new Progress(() => 0)
+  const car = { x: 2.98, z: sign * 0.6 }
+  p.armor = 50
+  p.supplies.push({ ...origin, kind: "repair" })
+  p.update(0, car, spawn)
+  car.z *= -1
+  p.update(0.1, car, spawn)
+  expect(p.armor).toBeCloseTo(75.1)
+  expect(p.supplies).toHaveLength(0)
+})
+
+test.each([
+  [3, 3],
+  [3.00001, 0],
+  [3.2, 0],
+])("a pass at distance %f grants %i without extending the pickup radius", (x, amount) => {
+  const p = new Progress(() => 0)
+  p.ammo = 0
+  p.supplies.push({ ...origin, kind: "ammo" })
+  p.update(0, { x, z: -0.6 }, spawn)
+  p.update(0.1, { x, z: 0.6 }, spawn)
+  expect(p.ammo).toBe(amount)
+})
+
+test.each([
+  [3, 3],
+  [3.000000001, 0],
+])("rotating a grazing pass at distance %f still grants %i", (distance, amount) => {
+  const angle = Math.PI / 180
+  const c = Math.cos(angle)
+  const s = Math.sin(angle)
+  const point = (t: number) => ({ x: distance * c + t * s, z: distance * s - t * c })
+  const p = new Progress(() => 0)
+  p.ammo = 0
+  p.supplies.push({ ...origin, kind: "ammo" })
+  p.update(0, point(-0.4), spawn)
+  p.update(0.1, point(0.8), spawn)
+  expect(p.ammo).toBe(amount)
+})
+
+test("a crossing cannot collect a new box, a full resource or a box beyond the segment", () => {
+  const p = new Progress(() => 0)
+  p.armor = 20
+  const from = { x: 2.98, z: -0.6 }
+  const to = { x: 2.98, z: 0.6 }
+  p.update(14.95, from, spawn)
+  p.supplies.push({ ...origin, kind: "ammo" }, { x: 0, z: 2, kind: "repair" })
+  p.update(0.1, to, () => origin)
+  expect(p.supplies).toHaveLength(3)
+  p.update(0, from, spawn)
+  expect(p.supplies).toHaveLength(3)
+  p.update(0.1, to, spawn)
+  expect(p.supplies).toEqual([
+    { ...origin, kind: "ammo" },
+    { x: 0, z: 2, kind: "repair" },
+  ])
+})
+
+test("leaving a repair that was already in reach does not spend it retroactively", () => {
+  const p = new Progress(() => 0)
+  p.supplies.push({ ...origin, kind: "repair" })
+  p.update(0, { x: 2.98, z: -0.1 }, spawn)
+  p.armor = 70
+  p.update(0.1, { x: 2.98, z: 0.6 }, spawn)
+  expect(p.supplies).toHaveLength(1)
+})
+
 test("retry starts with fresh ranks, resources, timers, choices and supplies", () => {
   const previous = new Progress(() => 0)
   previous.armor = 5

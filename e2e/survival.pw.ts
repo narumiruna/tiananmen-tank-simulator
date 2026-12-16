@@ -50,6 +50,43 @@ async function levelUp(page: Page) {
   await expect(page.locator("#choices button")).toHaveCount(3)
 }
 
+test("both modes start without audio output and recover on a later gesture", async ({ page }) => {
+  const output = await page.evaluateHandle(() => {
+    const state = { available: false, opened: 0 }
+    window.AudioContext = new Proxy(AudioContext, {
+      construct(target, args) {
+        if (!state.available) throw new DOMException("No audio output", "NotSupportedError")
+        const context = Reflect.construct(target, args)
+        state.opened++
+        return context
+      },
+    })
+    return state
+  })
+  await page.locator("#free").click()
+  await page.locator("#game:visible, #loadError:visible").waitFor()
+  expect(await page.locator("#loadError").isVisible()).toBe(false)
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+
+  const sound = page.locator("#sound")
+  await sound.click()
+  await expect(sound).toHaveAttribute("aria-pressed", "false")
+  await sound.click()
+  await expect(sound).toHaveAttribute("aria-pressed", "true")
+  expect(
+    await page.evaluate(() => localStorage.getItem("tiananmen-tank-simulator.muted")),
+  ).toBeNull()
+  await start(page)
+  await output.evaluate((state) => {
+    state.available = true
+  })
+  await page.keyboard.press("c")
+  await page.keyboard.press("c")
+  expect(await output.evaluate((state) => state.opened)).toBe(1)
+})
+
 test("sound stays muted after reload until the player enables it again", async ({ page }) => {
   const sound = page.locator("#sound")
   await expect(sound).toHaveAttribute("aria-pressed", "true")
@@ -65,6 +102,29 @@ test("sound stays muted after reload until the player enables it again", async (
   await page.reload()
   await expect(sound).toHaveAttribute("aria-pressed", "true")
 })
+
+for (const mode of ["options", "free", "start"]) {
+  test(`${mode}: holding Enter on Back stays on the main menu`, async ({ page }) => {
+    const opener = page.locator(`#${mode}`)
+    const destination = page.locator(mode === "options" ? "#numbersOff" : "#stage")
+    await opener.press("Enter")
+    await expect(destination).toBeFocused()
+    if (mode !== "options") await page.keyboard.press("Escape")
+    await page.locator(mode === "options" ? "#back" : "#backToMenu").focus()
+    await page.keyboard.down("Enter")
+    await expect(opener).toBeFocused()
+    // Observe the native click even if a mode has not finished loading yet.
+    await opener.evaluate((button) => {
+      button.addEventListener("click", () => button.setAttribute("data-clicked", ""))
+    })
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    expect(await opener.getAttribute("data-clicked")).toBeNull()
+    await expect(opener).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(destination).toBeFocused()
+  })
+}
 
 for (const locale of locales) {
   test(`${locale}: options, score, replay and free mode share one scene`, async ({ page }) => {
@@ -453,6 +513,45 @@ test("results include a best saved in another tab even without a wave clear", as
   expect(await page.locator("#best").textContent()).toBe("8")
 })
 
+test("nearby zombies remain visible around the player arrow", async ({ page }) => {
+  await start(page)
+  await page.evaluate(async (url) => {
+    const { enemyAt } = await import(url)
+    const { run, car } = window
+    Object.assign(car, { x: 0, z: 13, heading: 0 })
+    run.enemies = [
+      { x: 0, z: 9.7 },
+      { x: 0, z: 16.3 },
+      { x: -3.3, z: 13 },
+      { x: 3.3, z: 13 },
+    ].map((point) => enemyAt(point, car, 1, run.time, Math.random, "walker"))
+  }, "/src/survival/enemies.ts")
+  const colors = (...offsets: [number, number][]) =>
+    page.locator("#map").evaluate((canvas: HTMLCanvasElement, points) => {
+      const c = canvas.getContext("2d")
+      if (!c) throw new Error("Missing map context")
+      return points.map(([x, y]) =>
+        Array.from(c.getImageData(210 + x, 210 + y, 1, 1).data.slice(0, 3)),
+      )
+    }, offsets)
+  const red = [255, 101, 76]
+  await expect
+    .poll(() => colors([0, -26], [0, 26], [-26, 0], [26, 0], [0, 0]))
+    .toEqual([red, red, red, red, [255, 208, 110]])
+  await page.evaluate(() => {
+    Object.assign(window.run.enemies[0], { x: 0, z: 13 })
+  })
+  await expect.poll(() => colors([0, 0])).toEqual([red])
+
+  // In the southeast corner the dot falls outside the terrain but inside the rim.
+  await page.evaluate(() => {
+    Object.assign(window.car, { x: 82, z: 125 })
+    Object.assign(window.run.enemies[0], { x: 83, z: 126 })
+  })
+  const diagonal = 26 / Math.SQRT2
+  await expect.poll(() => colors([82 * 1.17 + diagonal, 112 * 1.17 + diagonal])).toEqual([red])
+})
+
 test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
   await start(page)
   await page.evaluate(async (url) => {
@@ -582,6 +681,26 @@ async function checkHud(page: Page) {
 
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("switching fingers on Forward keeps the button and drive active", async ({ page }) => {
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const button = page.locator('[data-code="KeyW"]')
+    const box = await button.boundingBox()
+    if (!box) throw new Error("Missing forward button")
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const first = { x: x - 10, y, id: 1 }
+    const second = { x: x + 10, y, id: 2 }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [first] })
+    expect(await button.evaluate((b) => b.classList.contains("active"))).toBe(true)
+    const speed = await page.evaluate(() => window.car.speed)
+    await page.waitForFunction((before) => window.car.speed > before, speed)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(button).not.toHaveClass(/active/)
+    await expect(page.locator("#speed")).toHaveText("0")
+  })
 
   test("lifting one finger after orbit does not start a new one-finger gesture", async ({
     page,

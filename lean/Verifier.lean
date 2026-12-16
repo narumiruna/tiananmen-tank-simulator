@@ -1,10 +1,15 @@
 import Verifier.ArmorReadout
 import Verifier.BestWave
 import Verifier.BridgeWarning
+import Verifier.DriveInput
 import Verifier.Gear
 import Verifier.ImpactFeedback
+import Verifier.Lamp
+import Verifier.Minimap
+import Verifier.MonumentCamera
 import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit
 import Verifier.SquareMotion83fde9c
+import Verifier.Supply
 import Verifier.TouchOrbit
