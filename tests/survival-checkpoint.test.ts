@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest"
+import { driveSaveKey, gameSaveKey } from "../src/drive-save"
+import { Simulation } from "../src/game"
+import { createSurvivalSave } from "../src/survival/checkpoint"
+import { enemyAt } from "../src/survival/enemies"
+import { Run } from "../src/survival/run"
+
+const key = gameSaveKey("/game/", "survival")
+const neverVisible = () => false
+
+function fixture() {
+  const records = new Map<string, string>()
+  const access = () => ({
+    getItem: (key: string) => records.get(key) ?? null,
+    setItem: (key: string, raw: string) => records.set(key, raw),
+    removeItem: (key: string) => records.delete(key),
+  })
+  const store = createSurvivalSave(key, access)
+  const car = Object.assign(new Simulation(), { x: -5, z: 10, heading: -0.4 })
+  const run = new Run(() => 0.25)
+  run.step(1, car, neverVisible)
+  return { records, access, store, car, run }
+}
+
+describe("survival checkpoints", () => {
+  it("preserves the vehicle, run timers, progression, offers and supply state", () => {
+    const { access, store, car, run } = fixture()
+    run.progress.armor = 73.5
+    run.progress.ammo = 4
+    run.progress.earn(80)
+    run.progress.supplies.push({ x: -10, z: 20, kind: "repair" })
+    store.write(car, run)
+
+    const save = createSurvivalSave(key, access).load()
+    expect(save?.pose).toEqual({ x: -5, z: 10, heading: -0.4 })
+    expect(save?.run).toEqual(run.checkpoint())
+    if (!save) throw new Error("Missing checkpoint")
+    const restored = new Run(() => 0.25)
+    restored.restore(save.run)
+    expect(restored.checkpoint()).toEqual(run.checkpoint())
+    expect(restored.progress.choices).not.toBe(run.progress.choices)
+    // An open upgrade stays open, and background wall-clock time does not advance the run.
+    restored.step(600, car, neverVisible)
+    expect(restored.time).toBe(run.time)
+    expect(restored.progress.points).toBe(1)
+  })
+
+  it("reconnects effect references and keeps inactive timers inactive", () => {
+    const { store, car, run } = fixture()
+    const source = run.enemies[0]
+    const detached = enemyAt({ x: 20, z: 20 }, car, 4, run.time, () => 0.25, "exploder", "mega")
+    detached.hp = 0
+    const common = {
+      kind: "blast",
+      x: 0,
+      z: 0,
+      origin: { x: 20, z: 20 },
+      radius: 4,
+      start: run.time,
+      active: run.time,
+      end: run.time + 3,
+      next: Infinity,
+    } as const
+    run.effects.push({ ...common, source }, { ...common, source: detached })
+    run.restore({ ...run.checkpoint(), due: null })
+
+    store.write(car, run)
+    const save = store.load()
+    if (!save) throw new Error("Missing checkpoint")
+    const restored = new Run()
+    restored.restore(save.run)
+    expect(restored.effects[0].source).toBe(restored.enemies[0])
+    expect(restored.effects[1].source.hp).toBe(0)
+    expect(restored.effects[0].next).toBe(Infinity)
+    expect(restored.checkpoint().due).toBeNull()
+  })
+
+  it("discards malformed, impossible, or completed checkpoints", () => {
+    const { records, store, car, run } = fixture()
+    records.set(key, "{not JSON")
+    expect(store.load()).toBeUndefined()
+    for (const pose of [
+      { x: 999, z: 10, heading: 0 },
+      { x: 0, z: 34, heading: 0 },
+    ]) {
+      records.set(key, JSON.stringify({ pose, run: run.checkpoint() }))
+      expect(store.load()).toBeUndefined()
+    }
+    run.progress.armor = 0
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
+  })
+
+  it("clears only this run, leaving other modes and preview slots intact", () => {
+    const { store, records, car, run } = fixture()
+    const drive = driveSaveKey("/game/")
+    const preview = gameSaveKey("/game/pr-44/", "survival")
+    records.set(drive, "free drive")
+    records.set(preview, "preview run")
+    store.write(car, run)
+    store.clear()
+    expect(store.load()).toBeUndefined()
+    expect(records.get(drive)).toBe("free drive")
+    expect(records.get(preview)).toBe("preview run")
+  })
+
+  it("still permits play when storage is not available", () => {
+    const { car, run } = fixture()
+    const store = createSurvivalSave(key, () => {
+      throw new DOMException("Blocked", "SecurityError")
+    })
+    expect(store.load()).toBeUndefined()
+    expect(() => store.write(car, run)).not.toThrow()
+    expect(() => store.clear()).not.toThrow()
+  })
+})

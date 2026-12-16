@@ -127,6 +127,7 @@ function card(stat: Stat, index: number, rank: number) {
 }
 
 type Actions = {
+  checkpoint: () => void
   retry: () => void
   menu: () => void
   suspend: () => void
@@ -175,6 +176,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   }
   function choose(stat: Stat | null) {
     progress.choose(stat)
+    actions.checkpoint()
     hud()
     if (progress.choices.length) draw(true)
     else {

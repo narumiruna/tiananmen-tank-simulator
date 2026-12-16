@@ -82,6 +82,24 @@ export type Enemy = Position & {
   crushAt: number
 }
 
+export function isKind(value: unknown): value is Kind {
+  return typeof value === "string" && Object.hasOwn(species, value)
+}
+
+export function isBoss(value: unknown): value is Boss {
+  return typeof value === "string" && (value === "mutant" || Object.hasOwn(abilities, value))
+}
+
+export function isAbility(value: unknown): value is Ability {
+  return (
+    value === "summon" ||
+    value === "dash" ||
+    value === "quake" ||
+    value === "blast" ||
+    value === "acid"
+  )
+}
+
 function mutation(random: () => number) {
   const deck: Ability[] = ["dash", "acid", "summon", "quake"]
   const draws: Ability[] = []

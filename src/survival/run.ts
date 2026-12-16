@@ -44,6 +44,62 @@ export class Run {
     this.progress = new Progress(random)
   }
 
+  checkpoint() {
+    // Keep source identity across reload, even for an effect whose source is gone.
+    const sources = [...this.enemies]
+    const indices = new Map(sources.map((enemy, index) => [enemy, index]))
+    const effects = this.effects.map(({ source, next, ...effect }) => {
+      let index = indices.get(source)
+      if (index === undefined) {
+        index = sources.length
+        indices.set(source, index)
+        sources.push(source)
+      }
+      return {
+        ...effect,
+        origin: { ...effect.origin },
+        source: index,
+        next: next === Infinity ? null : next,
+      }
+    })
+    return {
+      time: this.time,
+      wave: this.wave,
+      cleared: this.cleared,
+      kills: this.kills,
+      spawned: this.spawned,
+      due: this.due === Infinity ? null : this.due,
+      arrivalUntil: this.arrivalUntil,
+      progress: this.progress.checkpoint(),
+      living: this.enemies.length,
+      sources: sources.map((source) => ({ ...source, abilities: [...source.abilities] })),
+      effects,
+    }
+  }
+
+  restore(state: ReturnType<Run["checkpoint"]>) {
+    this.time = state.time
+    this.wave = state.wave
+    this.cleared = state.cleared
+    this.kills = state.kills
+    this.spawned = state.spawned
+    this.due = state.due ?? Infinity
+    this.arrivalUntil = state.arrivalUntil
+    this.progress.restore(state.progress)
+    this.finalLevelFrom = this.progress.level
+    const sources = state.sources.map((source) => ({ ...source, abilities: [...source.abilities] }))
+    this.enemies = sources.slice(0, state.living)
+    this.effects = state.effects.map(({ source, next, origin, ...effect }) => ({
+      ...effect,
+      origin: { ...origin },
+      source: sources[source],
+      next: next ?? Infinity,
+    }))
+    // Rebuild path caches from the restored map and discard cosmetic hit text.
+    this.paths = new Paths()
+    this.hits = []
+  }
+
   get over() {
     return this.progress.armor <= 0
   }

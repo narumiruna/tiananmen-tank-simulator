@@ -3,12 +3,16 @@ import { clear, type Position } from "./game"
 export type DrivePose = Position & { heading: number }
 type StorageAccess = () => Pick<Storage, "getItem" | "setItem">
 
-export function driveSaveKey(path: string) {
+export function gameSaveKey(path: string, slot: "drive" | "survival") {
   const directory = path.replace(/\/index\.html$/, "/").replace(/\/+$/, "")
-  return `tiananmen-tank-simulator.drive.v1:${directory || "/"}`
+  return `tiananmen-tank-simulator.${slot}.v1:${directory || "/"}`
 }
 
-function validPose(value: unknown): value is DrivePose {
+export function driveSaveKey(path: string) {
+  return gameSaveKey(path, "drive")
+}
+
+export function validPose(value: unknown): value is DrivePose {
   if (!value || typeof value !== "object") return false
   const { x, z, heading } = value as Partial<DrivePose>
   return (

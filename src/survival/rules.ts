@@ -41,6 +41,7 @@ const stats = {
 } as const
 
 export type Stat = keyof typeof stats
+export const statKeys = Object.keys(stats) as Stat[]
 
 export function value(stat: Stat, rank: number) {
   const [base, step] = stats[stat]
