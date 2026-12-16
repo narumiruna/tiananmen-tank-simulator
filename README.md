@@ -102,7 +102,8 @@ npm run ci
 這個指令依序執行 Biome、Vitest、TypeScript 型別檢查與 Vite 正式版建置。GitHub Actions 另會檢查 [Pages 預覽腳本](.github/scripts/select-pages-preview.sh)的語法。Chromium 端對端測試只在本機執行，不包含在 CI 中：
 
 ```sh
-npx playwright install --with-deps --only-shell chromium
+# macOS 的游標鎖定測試需要完整 Chromium。
+npx playwright install --with-deps chromium
 npm run test:browser
 ```
 

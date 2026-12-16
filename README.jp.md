@@ -102,7 +102,8 @@ npm run ci
 このコマンドは、Biome、Vitest、TypeScript の型チェック、Vite の本番用ビルドを順に実行します。GitHub Actions では [Pages プレビュー用スクリプト](.github/scripts/select-pages-preview.sh)の構文もチェックします。Chromium の E2E テストは CI には含まれないため、ローカルで実行してください。
 
 ```sh
-npx playwright install --with-deps --only-shell chromium
+# macOS のポインターロックテストには完全版 Chromium が必要です。
+npx playwright install --with-deps chromium
 npm run test:browser
 ```
 

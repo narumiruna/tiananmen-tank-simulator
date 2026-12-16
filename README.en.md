@@ -104,7 +104,8 @@ npm run ci
 The CI command runs Biome, Vitest, the TypeScript check, and the Vite production build. GitHub Actions also checks the syntax of the [Pages preview script](.github/scripts/select-pages-preview.sh). Chromium E2E tests run locally, not in CI:
 
 ```sh
-npx playwright install --with-deps --only-shell chromium
+# Pointer lock tests on macOS need full Chromium.
+npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
