@@ -155,13 +155,16 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     const size = flagBaseSize - 0.6 * i
     part(box, 0, 0.15 + i * 0.3, flagZ, size, 0.3, size, 0xd5cebf)
   }
-  part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
-  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
   for (const s of [-1, 1]) {
     part(box, 90 * s, 0.205, 25, 4, 0.41, 230, 0x959380)
     part(box, 90 * s, 0.62, 25, 3.8, 0.55, 230, 0x4e5b33)
   }
   drawParts(scene)
+  const mast = new T.Group()
+  scene.add(mast)
+  part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
+  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
+  drawParts(mast)
 
   // Southern colonnade beyond the monument.
   part(box, 0, 22.3, 166, 45, 5.1, 36, 0xc7b997)
@@ -333,7 +336,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       addTree(s * (55 + i * 3.6), -107, h * 1.3)
     }
   }
-  return tower
+  return { tower, mast }
 }
 
 function makeFlag(scene: T.Object3D) {
@@ -456,9 +459,9 @@ export async function createWorld(scene: T.Scene) {
   scene.add(scenery)
   const buildings = new T.Group()
   scenery.add(ground, buildings)
-  const tower = landscape(scenery, buildings, trees)
+  const { tower, mast } = landscape(scenery, buildings, trees)
   const flags = createGate(scenery, buildings, portrait)
-  const flag = makeFlag(scenery)
+  const flag = makeFlag(mast)
   const pedestrians = new T.Group()
   scene.add(pedestrians)
   const walk = createPedestrians(pedestrians)
@@ -479,14 +482,18 @@ export async function createWorld(scene: T.Scene) {
       walk(0)
     },
     update(car: Position, camera: T.Camera, time: number, overhead = false) {
-      // Keep the original pedestal and collision footprint when the tall
-      // column would cover the player from the north-facing overhead view.
-      tower.visible =
-        !overhead ||
-        Math.abs(car.x) > 7 ||
-        car.z >= monumentZ ||
-        car.z < monumentZ - 38 ||
-        camera.position.z < monumentZ - 4
+      // Project tall landmarks north onto the ground. Keep both bases and
+      // their collisions intact when the player passes behind a landmark.
+      const reach = overhead ? Math.tan(Math.PI / 2 + camera.rotation.x) : 0
+      const column = monumentZ - car.z
+      const pole = flagZ - car.z
+      tower.visible = !(overhead && Math.abs(car.x) < 7 && column > 0 && column < 34 * reach + 6)
+      mast.visible = !(
+        overhead &&
+        pole > 0 &&
+        pole < 24 * reach + 3 &&
+        (Math.abs(car.x) < 3.5 || (car.x > 0 && car.x < 9 && pole > 16 * reach - 3))
+      )
       sun.target.position.set(car.x, 0, car.z)
       sun.position.set(car.x - 65, 60, car.z + 40)
       dome.position.copy(camera.position)

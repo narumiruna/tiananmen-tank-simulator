@@ -382,6 +382,8 @@ export function createHorde(scene: T.Scene) {
     function above(enemy: Enemy) {
       const { x, z, boss } = enemy
       frame.position.set(x, groundAt(x, z, 0.3).height + (boss ? 3.25 : 2.64) * size(enemy), z)
+      // At 90° a vertical lift alone would draw the bar on the enemy's head.
+      if (run.overhead) frame.position.z -= size(enemy)
       const depth = -local.copy(frame.position).applyMatrix4(camera.matrixWorldInverse).z
       if (depth < camera.near || !frustum.containsPoint(frame.position)) return false
       frame.quaternion.copy(camera.quaternion)
