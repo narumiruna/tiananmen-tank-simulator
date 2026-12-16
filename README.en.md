@@ -15,7 +15,7 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** Select **Start Game** to enter wave 1 of Endless Survival. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** Select **Start Game** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
@@ -25,6 +25,7 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 - Armor and ammo recover over time. Drive over a repair kit with a green cross to restore 25 armor, or a yellow-striped ammo box to collect 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and display options locally. If storage is blocked, they last only for the current page.
+- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. Choose **Start Game** after reloading or returning to the menu to resume without counting time away. Finishing the run clears its checkpoint but keeps your best score.
 
 ## Itasha Studio
 
@@ -37,7 +38,7 @@ Designs are stored locally in IndexedDB for this browser and game path. Clearing
 
 ## Free Mode and shared controls
 
-**Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Scene changes and active Survival runs are not saved. The main site and preview URLs keep separate saves.
+**Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
 **First drive:** Hold `W` to drive straight ahead. The right track crushes a crate, then the left track knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 

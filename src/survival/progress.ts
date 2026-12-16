@@ -57,6 +57,38 @@ export class Progress {
     this.random = random
   }
 
+  checkpoint() {
+    return {
+      ranks: { ...this.ranks },
+      armor: this.armor,
+      ammo: this.ammo,
+      level: this.level,
+      xp: this.xp,
+      points: this.points,
+      choices: [...this.choices],
+      supplies: this.supplies.map((box) => ({ ...box })),
+      cooldown: this.cooldown,
+      partialAmmo: this.partialAmmo,
+      supplyTime: this.supplyTime,
+    }
+  }
+
+  restore(state: ReturnType<Progress["checkpoint"]>) {
+    // The pickup sweep begins at the restored vehicle, never at its old spawn.
+    this.ranks = { ...state.ranks }
+    this.armor = state.armor
+    this.ammo = state.ammo
+    this.level = state.level
+    this.xp = state.xp
+    this.points = state.points
+    this.choices = [...state.choices]
+    this.supplies = state.supplies.map(({ x, z, kind }) => ({ x, z, kind }))
+    this.cooldown = state.cooldown
+    this.partialAmmo = state.partialAmmo
+    this.supplyTime = state.supplyTime
+    this.previous = undefined
+  }
+
   stat(key: Stat) {
     return value(key, this.ranks[key])
   }
@@ -153,7 +185,7 @@ export class Progress {
       }
       const kind = kinds[Math.floor(this.random() * kinds.length)]
       this.supplies.push({ x: pos.x, z: pos.z, kind })
-      this.supplyTime -= rules.supplyEvery
+      this.supplyTime = Math.max(0, this.supplyTime - rules.supplyEvery)
       if (this.supplies.length === rules.maxSupplies) this.supplyTime = 0
     }
   }

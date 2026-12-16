@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test"
+import { gameSaveKey } from "../src/drive-save"
 import type { Simulation } from "../src/game"
 import type { Run } from "../src/survival/run"
 
@@ -13,6 +14,10 @@ const locales = ["en", "ja", "zh-TW"]
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/")
+  await observeRun(page)
+})
+
+async function observeRun(page: Page) {
   // Capture the real simulation via Vite, without shipping a debug API in the game.
   await page.evaluate(async (url) => {
     const module = await import(url)
@@ -23,7 +28,7 @@ test.beforeEach(async ({ page }) => {
       return step.apply(this, args)
     }
   }, "/src/survival/run.ts")
-})
+}
 
 test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
@@ -883,4 +888,55 @@ test.describe("touch", () => {
       }
     }
   })
+})
+
+test("resumes a saved wave and pending upgrade after reload, then clears the completed run", async ({
+  page,
+}) => {
+  const key = gameSaveKey("/", "survival")
+  await start(page)
+  await page.evaluate(() => {
+    const run = window.run
+    run.wave = 4
+    run.cleared = 3
+    run.progress.armor = 71
+    run.progress.ammo = 4
+    window.car.x = -6
+    run.progress.earn(80)
+  })
+  await expect(page.locator("#upgradeDialog")).toBeVisible()
+  const before = await page.evaluate(() => ({
+    time: window.run.time,
+    offers: [...window.run.progress.choices],
+    enemyCount: window.run.enemies.length,
+  }))
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#start").click()
+  await expect(page.locator("#upgradeDialog")).toBeVisible()
+  expect(
+    await page.evaluate(() => ({
+      wave: window.run.wave,
+      cleared: window.run.cleared,
+      time: window.run.time,
+      offers: window.run.progress.choices,
+      ammo: window.run.progress.ammo,
+      armor: window.run.progress.armor,
+      x: window.car.x,
+      enemyCount: window.run.enemies.length,
+    })),
+  ).toEqual({ ...before, wave: 4, cleared: 3, ammo: 4, armor: 71, x: -6 })
+
+  await page.locator("#choices button").first().click()
+  await expect(page.locator("#upgradeDialog")).toBeHidden()
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await expect(page.locator("#resultsDialog")).toBeVisible()
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull()
+
+  await page.reload()
+  await observeRun(page)
+  await start(page)
+  await expect(page.locator("#upgradeDialog")).toBeHidden()
 })
