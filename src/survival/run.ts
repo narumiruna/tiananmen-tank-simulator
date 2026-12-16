@@ -3,7 +3,7 @@ import { clear, type Position, type Simulation } from "../game"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
-import { rules } from "./rules"
+import { batchInterval, type Tuning, waveTotal } from "./rules"
 
 export type { Ability, Boss, Enemy, Kind } from "./enemies"
 export type Hit = Position & { enemy: Enemy; amount: number; time: number }
@@ -20,10 +20,10 @@ export type Effect = Position & {
 
 type Visible = (p: Position, radius?: number) => boolean
 const epsilon = 1e-9
-const batch = 3
 
 export class Run {
-  progress: Progress
+  readonly developer: boolean
+  readonly progress: Progress
   enemies: Enemy[] = []
   effects: Effect[] = []
   hits: Hit[] = []
@@ -39,9 +39,10 @@ export class Run {
   private due = 0
   private arrivalUntil = 0
 
-  constructor(random: () => number = Math.random, ammoLimited = false) {
+  constructor(random: () => number = Math.random, ammoLimited = false, developerSettings?: Tuning) {
     this.random = random
-    this.progress = new Progress(random, ammoLimited)
+    this.developer = developerSettings !== undefined
+    this.progress = new Progress(random, ammoLimited, developerSettings)
   }
 
   checkpoint() {
@@ -150,26 +151,27 @@ export class Run {
       this.wave++
       this.spawned = 0
     }
-    const n = this.wave - 1
-    const total = 18 + 6 * n
+    const { tuning } = this.progress
+    const total = waveTotal(this.wave, tuning)
     while (this.spawned < total) {
       // Leave the batch due until its last slot is filled. Summons and
       // survivors count against capacity, but never against this quota.
-      if (this.enemies.length >= rules.maxEnemies) return
+      if (this.enemies.length >= tuning.maxEnemies) return
       const point = this.place(car, visible)
       if (!point) return
       const kind = ordinary(this.wave, this.random, this.spawned++)
       this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind))
-      if (this.spawned % batch === 0 && this.spawned < total) {
-        const delay = Math.max(1.2, 6 * (1 - 0.03 * n))
-        this.due = this.time + delay * (this.enemies.length >= 48 ? 1.5 : 1)
+      if (this.spawned % tuning.batch === 0 && this.spawned < total) {
+        this.due = this.time + batchInterval(this.wave, this.enemies.length, tuning)
         return
       }
     }
-    const point = this.place(car, visible, this.wave % rules.majorEvery === 0 ? 7 : 5)
+    const point = this.place(car, visible, this.wave % tuning.majorEvery === 0 ? 7 : 5)
     if (!point) return
-    const { kind, boss } = leader(this.wave, this.random)
-    this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind, boss))
+    const { kind, boss } = leader(this.wave, this.random, tuning.majorEvery)
+    this.enemies.push(
+      enemyAt(point, car, this.wave, this.time, this.random, kind, boss, tuning.majorEvery),
+    )
     this.arrivalUntil = this.time + 2.5
     this.due = Infinity
   }
@@ -198,7 +200,7 @@ export class Run {
         this.kills++
         if (enemy.boss) {
           this.cleared = this.wave
-          this.due = this.time + rules.intermission
+          this.due = this.time + this.progress.tuning.intermission
           this.arrivalUntil = 0
           if (enemy.boss === "mega") this.effect(enemy, enemy, "blast", 14, 1.6)
         }
@@ -315,7 +317,10 @@ export class Run {
         return false
       if (kind === "dash" || this.time + epsilon < effect.next) return true
       if (kind === "summon") {
-        const count = Math.min(source.major ? 5 : 3, rules.maxEnemies - (this.enemies.length - 1))
+        const count = Math.min(
+          source.major ? 5 : 3,
+          this.progress.tuning.maxEnemies - (this.enemies.length - 1),
+        )
         for (let i = 0; i < count; i++) {
           const point = this.place(car, visible)
           if (!point) break

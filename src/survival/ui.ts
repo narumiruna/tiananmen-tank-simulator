@@ -1,7 +1,7 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
 import { preferences, recordBest } from "./options"
-import { type Stat, threshold, value } from "./rules"
+import type { Stat } from "./rules"
 import type { Run } from "./run"
 
 const icons: Record<Stat, string> = {
@@ -97,7 +97,7 @@ function createHud(run: Run) {
       ammoBar(progress.ammo, capacity)
       ammoEmpty.toggleAttribute("hidden", progress.ammo > 0)
     }
-    const target = threshold(progress.level)
+    const target = progress.target
     level(progress.level)
     experience(progress.xp, target)
     xp(`${progress.xp}/${target} XP`)
@@ -109,14 +109,15 @@ function showResults(run: Run) {
   const { level } = run.progress
   get("#cleared").textContent = String(run.cleared)
   get("#reached").textContent = String(run.wave)
-  get("#best").textContent = String(preferences.best)
+  get("#best").textContent = run.developer ? m.notRanked : String(preferences.best)
   get("#finalTime").textContent = clock(run.time)
   get("#finalKills").textContent = String(run.kills)
   get("#finalLevel").textContent =
     run.finalLevelFrom < level ? `${run.finalLevelFrom} → ${level}` : String(level)
 }
 
-function card(stat: Stat, index: number, rank: number) {
+function card(stat: Stat, index: number, progress: Run["progress"]) {
+  const rank = progress.ranks[stat]
   const template = get<HTMLTemplateElement>("#upgradeCard")
   const fragment = document.importNode(template.content, true)
   const button = get<HTMLButtonElement>("button", fragment)
@@ -126,7 +127,7 @@ function card(stat: Stat, index: number, rank: number) {
   get("path", button).setAttribute("d", icons[stat])
   get("b", button).textContent = m[stat]
   get(".rank", button).textContent = `${m.rank} ${rank} → ${rank + 1}`
-  get("strong", button).textContent = `${value(stat, rank)} → ${value(stat, rank + 1)}`
+  get("strong", button).textContent = `${progress.stat(stat)} → ${progress.stat(stat, rank + 1)}`
   return button
 }
 
@@ -161,7 +162,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
     get("#available").textContent = get("#saveCount").textContent = String(progress.points)
     get("#refreshed").hidden = !redraw
     buttons = progress.choices.map((stat, index) => {
-      const button = card(stat, index, progress.ranks[stat])
+      const button = card(stat, index, progress)
       button.onclick = () => choose(stat)
       return button
     })
@@ -253,7 +254,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
       hud()
       if (upgrade.open || results.open) return
       // Save new records before a possible menu exit; recheck other tabs at game over.
-      if (run.cleared > preferences.best || run.over) recordBest(run.cleared)
+      if (!run.developer && (run.cleared > preferences.best || run.over)) recordBest(run.cleared)
       if (run.over) {
         actions.suspend()
         showResults(run)
