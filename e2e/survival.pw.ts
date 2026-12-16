@@ -202,6 +202,30 @@ for (const [mode, action] of [
   })
 }
 
+for (const mode of ["free", "start"]) {
+  test(`${mode}: Tab exits aim before navigating to the toolbar`, async ({ page }) => {
+    await page.locator(`#${mode}`).click()
+    const stage = page.locator("#stage")
+    await expect(stage).toBeFocused()
+    if (mode === "free") {
+      await page.keyboard.press("ArrowRight")
+    } else {
+      await stage.click()
+      await expect(stage).toHaveAttribute("data-locked", "")
+    }
+    await expect(stage).toHaveAttribute("data-aiming", "")
+    await page.keyboard.press("Tab")
+    await expect(stage).not.toHaveAttribute("data-aiming")
+    await expect(stage).not.toHaveAttribute("data-locked")
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("stage")
+    await page.keyboard.down("w")
+    await expect(page.locator("#speed")).not.toHaveText("0")
+    await page.keyboard.up("w")
+    await page.keyboard.press("Tab")
+    await expect(page.locator("#language")).toBeFocused()
+  })
+}
+
 test("free mode shows the left-click hint only while the pointer is locked", async ({ page }) => {
   await page.locator("#free").click()
   const stage = page.locator("#stage")
@@ -281,6 +305,29 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await page.locator("#savePoints").click()
   await expect(page.locator("#pauseDialog")).toBeHidden()
   await expect(page.locator("#stage")).toBeFocused()
+})
+
+test("armor reads full only when a repair kit would be left in place", async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    const { run } = window
+    const step = run.step.bind(run)
+    run.step = (_, car, visible) => step(0, car, visible)
+    run.progress.armor = 99.5
+  })
+  const bar = page.locator("#armorBar")
+  await expect(page.locator("#armor")).toHaveText("99/100")
+  await expect(bar).toHaveAttribute("value", "99")
+  await page.evaluate(() => {
+    const { run, car } = window
+    run.progress.supplies.push(
+      { kind: "repair", x: car.x - 2, z: car.z },
+      { kind: "repair", x: car.x + 2, z: car.z },
+    )
+  })
+  await expect(page.locator("#armor")).toHaveText("100/100")
+  await expect(bar).toHaveAttribute("value", "100")
+  expect(await page.evaluate(() => window.run.progress.supplies.length)).toBe(1)
 })
 
 test("results include a best saved in another tab even without a wave clear", async ({ page }) => {

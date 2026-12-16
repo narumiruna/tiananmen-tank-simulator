@@ -210,6 +210,10 @@ export function controls(
     if (e.repeat) return
     if ((e.code === "Escape" || e.code === "Tab") && view.aiming) {
       clear()
+      if (e.code === "Tab" && !e.shiftKey && (e.target === canvas || e.target === document.body)) {
+        e.preventDefault()
+        canvas.focus()
+      }
       return
     }
     if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
