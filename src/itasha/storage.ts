@@ -1,0 +1,228 @@
+import { context2D } from "../dom"
+import {
+  blankCanvas,
+  compose,
+  type Design,
+  dimensions,
+  type Face,
+  faces,
+  type Sticker,
+} from "./design"
+import { imageDimensions, stickerCount, stickerEdge, stickerPixels } from "./images"
+
+type Summary = { id: string; name: string; thumbnail: Blob }
+type LayerSticker<T> = Omit<Sticker, "image"> & { image: T }
+type Layers<T> = {
+  color: string
+  panels: Record<Face, { paint: T; stickers: LayerSticker<T>[] }>
+}
+
+function openDatabase() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const path = location.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, "")
+    const request = indexedDB.open(`tiananmen-tank-simulator.itasha.v1:${path || "/"}`, 1)
+    request.onupgradeneeded = () => {
+      for (const store of ["designs", "summaries", "settings"]) {
+        request.result.createObjectStore(store)
+      }
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => {
+      request.onsuccess = () => request.result.close()
+      reject(new Error("Storage blocked"))
+    }
+  })
+}
+
+// Queue requests synchronously. Even a successful put can still be rolled back at commit.
+async function transaction<T>(
+  stores: string[],
+  mode: IDBTransactionMode,
+  queue: (tx: IDBTransaction) => T,
+) {
+  const db = await openDatabase()
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(stores, mode)
+      tx.onabort = () => reject(tx.error ?? new Error("Transaction aborted"))
+      try {
+        const result = queue(tx)
+        tx.oncomplete = () => resolve(result)
+      } catch (error) {
+        tx.abort()
+        reject(error)
+      }
+    })
+  } finally {
+    db.close()
+  }
+}
+
+function png(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed"))))
+  })
+}
+
+async function thumbnail(design: Design) {
+  const height = faces.reduce((sum, face) => sum + dimensions[face][1] / 4, 0)
+  const canvas = blankCanvas(dimensions.left[0] / 4, height)
+  const ctx = context2D(canvas)
+  let y = 0
+  for (const face of faces) {
+    const panel = blankCanvas(canvas.width, dimensions[face][1] / 4)
+    compose(design, face, panel)
+    ctx.drawImage(panel, 0, y)
+    y += panel.height
+  }
+  return png(canvas)
+}
+
+// Only the image representation changes between an editable design and a saved record.
+async function mapLayers<From, To>(
+  design: Layers<From>,
+  convert: (image: From, face?: Face) => Promise<To>,
+): Promise<Layers<To>> {
+  const { color } = design
+  if (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color)) throw new Error("Invalid color")
+  const panels = {} as Layers<To>["panels"]
+  let count = 0
+  async function convertSticker({ image, x, y, scale, angle }: LayerSticker<From>) {
+    if (
+      ![x, y, scale, angle].every(Number.isFinite) ||
+      scale < 0.01 ||
+      scale > 4 ||
+      Math.abs(angle) > 180
+    ) {
+      throw new Error("Invalid transform")
+    }
+    return { image: await convert(image), x, y, scale, angle }
+  }
+  await Promise.all(
+    faces.map(async (face) => {
+      const panel = design.panels[face]
+      if (!Array.isArray(panel.stickers)) throw new Error("Invalid stickers")
+      count += panel.stickers.length
+      if (count > stickerCount) throw new Error("Too many stickers")
+      const [paint, stickers] = await Promise.all([
+        convert(panel.paint, face),
+        Promise.all(Array.from(panel.stickers, convertSticker)),
+      ])
+      panels[face] = { paint, stickers }
+    }),
+  )
+  return { color, panels }
+}
+
+export async function saveDesign(id: string | null, name: string, design: Design, apply: boolean) {
+  const key = id ?? crypto.getRandomValues(new Uint32Array(4)).join("-")
+  const [data, preview] = await Promise.all([mapLayers(design, png), thumbnail(design)])
+  await transaction(["designs", "summaries", "settings"], "readwrite", (tx) => {
+    const designs = tx.objectStore("designs")
+    if (id === null) designs.add(data, key)
+    else designs.put(data, key)
+    tx.objectStore("summaries").put({ id: key, name, thumbnail: preview }, key)
+    if (apply) tx.objectStore("settings").put(key, "active")
+  })
+  return key
+}
+
+export async function gallery() {
+  const { summaries, selected } = await transaction(
+    ["summaries", "settings"],
+    "readonly",
+    (tx) => ({
+      summaries: tx.objectStore("summaries").getAll(),
+      selected: tx.objectStore("settings").get("active"),
+    }),
+  )
+  const items: Summary[] = summaries.result.filter(
+    (item) =>
+      typeof item?.id === "string" &&
+      typeof item.name === "string" &&
+      item.thumbnail instanceof Blob,
+  )
+  const active = items.find(({ id }) => id === selected.result)?.id ?? null
+  return { items, active }
+}
+
+export async function activate(id: string | null) {
+  // Validate the saved layers, then recheck the key in case another tab deleted it during decode.
+  if (id !== null) await loadDesign(id)
+  await transaction(["designs", "settings"], "readwrite", (tx) => {
+    const settings = tx.objectStore("settings")
+    if (id === null) {
+      settings.delete("active")
+      return
+    }
+    const key = tx.objectStore("designs").getKey(id)
+    key.onsuccess = () => {
+      if (key.result === undefined) tx.abort()
+      else settings.put(id, "active")
+    }
+  })
+}
+
+export async function deleteDesign(id: string) {
+  await transaction(["designs", "summaries", "settings"], "readwrite", (tx) => {
+    tx.objectStore("designs").delete(id)
+    tx.objectStore("summaries").delete(id)
+    const settings = tx.objectStore("settings")
+    const selected = settings.get("active")
+    selected.onsuccess = () => {
+      if (selected.result === id) settings.delete("active")
+    }
+  })
+}
+
+async function decode(data: Layers<Blob>): Promise<Design> {
+  let pixels = 0
+  return mapLayers(data, async (blob, face) => {
+    if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image")
+    const header = new DataView(await blob.slice(0, 24).arrayBuffer())
+    const [width, height] = imageDimensions(header, blob.type)
+    if (face) {
+      const [w, h] = dimensions[face]
+      if (width !== w || height !== h) throw new Error("Invalid paint dimensions")
+    } else {
+      pixels += width * height
+      if (width > stickerEdge || height > stickerEdge || pixels > stickerPixels) {
+        throw new Error("Oversized sticker")
+      }
+    }
+    const bitmap = await createImageBitmap(blob)
+    try {
+      if (bitmap.width !== width || bitmap.height !== height) throw new Error("Invalid image")
+      const image = blankCanvas(width, height)
+      context2D(image).drawImage(bitmap, 0, 0)
+      return image
+    } finally {
+      bitmap.close()
+    }
+  })
+}
+
+export async function loadDesign(id: string): Promise<Design> {
+  const data = await transaction(["designs"], "readonly", (tx) => tx.objectStore("designs").get(id))
+  return decode(data.result)
+}
+
+export async function activeDesign(): Promise<Design | null> {
+  try {
+    // Resolve the selected ID and its payload in one snapshot, even across tabs.
+    let request: IDBRequest<Layers<Blob>> | undefined
+    await transaction(["settings", "designs"], "readonly", (tx) => {
+      const selected = tx.objectStore("settings").get("active")
+      selected.onsuccess = () => {
+        if (typeof selected.result === "string") {
+          request = tx.objectStore("designs").get(selected.result)
+        }
+      }
+    })
+    const saved = request?.result
+    return saved ? await decode(saved) : null
+  } catch {
+    return null
+  }
+}

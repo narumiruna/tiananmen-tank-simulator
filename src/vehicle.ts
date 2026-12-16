@@ -2,7 +2,7 @@ import * as T from "three"
 import { context2D } from "./dom"
 import type { Simulation } from "./game"
 
-function weather(model: T.Object3D, patina: T.Texture) {
+export function weather(model: T.Object3D, patina: T.Texture) {
   patina.wrapS = patina.wrapT = T.RepeatWrapping
   patina.colorSpace = T.SRGBColorSpace
   patina.anisotropy = 4
