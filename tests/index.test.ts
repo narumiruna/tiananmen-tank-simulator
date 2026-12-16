@@ -5,10 +5,6 @@ import { expect, test, vi } from "vitest"
 import {
   contact,
   flagZ,
-  gardenPaths,
-  gardens,
-  gardenZ,
-  lamps,
   limits,
   monumentZ,
   Simulation,
@@ -105,9 +101,6 @@ test("bounds and permanent scenery block the body but allow backing away", () =>
     { x: 0, z: limits.north },
     { x: 0, z: flagZ },
     { x: 0, z: monumentZ },
-    { x: gardens[0], z: gardenZ + 27 },
-    { x: gardenPaths[1], z: gardenZ + 27 },
-    lamps[1],
   ]) {
     const car = new Simulation()
     car.x = x

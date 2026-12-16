@@ -11,7 +11,7 @@ import {
   type Simulation,
 } from "./game"
 import type { Run } from "./survival/run"
-import { bridgeLength, bridgeNorth, bridges } from "./terrain"
+import { bridgeLength, bridgeNorth, bridges, hallSteps } from "./terrain"
 
 const gold = "#ffd06e"
 function circle(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
@@ -53,10 +53,14 @@ function mapBase(north: string) {
     block(side * 112, 31, 34, 91, "#d8caae")
     block(side * 112, 31, 23, 84, "#888372")
     block(side * 48, 29, 2, 202, "#dad4bb")
-    for (let i = 0; i < 34; i++) circle(ctx, side * 90, i * 6 - 70, 3.2, "#5a6949")
+    const { start, depth, z, length } = hallSteps
+    block(side * (start + depth / 2), z, depth, length, "#d6cebd")
+    for (let i = 0; i < 34; i++) {
+      const treeZ = i * 6 - 70
+      if (Math.abs(treeZ - z) > length / 2 + 3.2) circle(ctx, side * 90, treeZ, 3.2, "#5a6949")
+    }
     for (let i = 0; i < 10; i++) circle(ctx, side * (51 + 6 * i), -89, 4, "#84905c")
   }
-  for (const p of lamps) circle(ctx, p.x, p.z, 1.5, "#565a50")
   for (let i = 0; i < 16; i++) {
     block(0, limits.north + 15 * i, 168, 1, "#3f3e3917")
     block(15 * (i - 7), 26, 1, 199, "#3f3e3917")
@@ -215,6 +219,9 @@ export function instruments() {
     if (!run) clipMap(c)
     c.save()
     if (run) clipMap(c)
+    lamps.forEach(({ x, z }, i) => {
+      if (!car.brokenLamps.has(i)) circle(c, x * 1.17, (z - 13) * 1.17, 1.5 * 1.17, "#565a50")
+    })
     c.translate(car.x * 1.17, (car.z - 13) * 1.17)
     c.rotate(angle)
     const glow = c.createLinearGradient(0, 0, 0, -100)

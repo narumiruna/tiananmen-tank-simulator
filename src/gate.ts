@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
-import { bridgeLength, bridgeNorth, bridges, deckHeight } from "./terrain"
+import { bridgeLength, bridgeNorth, bridges, deckHeight, riverBeds } from "./terrain"
 
 const { PI, sin, cos } = Math
 const sides = [-1, 1]
@@ -468,20 +468,10 @@ function buildBridges(b: Builder, walls: Builder) {
   }
 }
 
-function flowerbeds({ box, bead }: Builder) {
-  const rand = THREE.MathUtils.seededRandom
-  for (const side of sides) {
-    for (const x of [7.25, 19.5, 39.5]) {
-      const w = x === 39.5 ? 14 : 4.7
-      box(side * x, 0.26, -90, w, 0.52, 3.2, stone)
-      box(side * x, 0.54, -90, w - 0.32, 0.68, 2.91, 0x3b5820)
-      for (let i = 0; i < w * 19; i++) {
-        const dx = (w - 0.32) * (rand() - 0.5)
-        const dz = 2.85 * (rand() - 0.5)
-        const color = dz > 0.72 ? 0xffb11d : dz > -0.6 ? 0xe72418 : 0x6b9127
-        bead(x * side + dx, 1.01 - dz * 0.18 + rand() * 0.2, -90 + dz, 0.29, 0.26, 0.29, color)
-      }
-    }
+function flowerbeds({ box }: Builder) {
+  for (const { x, z, width } of riverBeds) {
+    box(x, 0.26, z, width, 0.52, 3.2, stone)
+    box(x, 0.54, z, width - 0.32, 0.68, 2.91, 0x3b5820)
   }
 }
 

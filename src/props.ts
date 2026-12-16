@@ -4,17 +4,12 @@ import { context2D } from "./dom"
 import { coneHalfWidth, maxSpeed, type Simulation, trackOffset } from "./game"
 import { pickSurface, type Surface } from "./surfaces"
 import { groundAt } from "./terrain"
+import { tint } from "./tint"
 
 const baseHeight = 0.06
 
 function coneGeometry() {
   const red = 0xe6571d
-  function tint(g: T.BufferGeometry, color: number) {
-    const c = new T.Color(color)
-    const colors = new T.BufferAttribute(new Float32Array(g.getAttribute("position").count * 3), 3)
-    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b)
-    return g.setAttribute("color", colors)
-  }
   const width = 2 * coneHalfWidth
   const parts = [
     tint(new T.BoxGeometry(width, baseHeight, width).translate(0, baseHeight / 2, 0), 0x393937),
@@ -230,7 +225,7 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
       if (!hit) return
       const { object, instanceId: id } = hit
       let kind: Surface["kind"] = "masonry"
-      if (object instanceof T.Sprite) kind = "foliage"
+      if (object instanceof T.Sprite || object.userData.flowers) kind = "foliage"
       else if (object.userData.pavement) kind = "pavement"
       let index = -1
       if (id !== undefined && (object === pieces || object === cones)) {

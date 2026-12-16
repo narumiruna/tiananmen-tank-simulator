@@ -1,15 +1,16 @@
-import { footprint } from "./footprint"
+import type { footprint } from "./footprint"
 import type { Simulation } from "./game"
-import { bridgeLength, bridgeNorth, bridges, gardenPaths, gardenZ } from "./terrain"
+import { bridgeLength, bridgeNorth, bridges, gardenPaths, gardenZ, monumentZ } from "./terrain"
 
 export const panels = {
   avenue: { length: 2.31, depth: 0.11 },
   garden: { length: 2.25, depth: 0.18 },
   end: { length: 3.02, depth: 0.22 },
+  monument: { length: 1.44, depth: 0.25 },
   bridge: { length: bridgeLength / 11, depth: 0.42 },
 }
 
-export type Rail = { kind: keyof typeof panels; x: number; z: number }
+export type Rail = { kind: keyof typeof panels; x: number; z: number; vertical?: boolean }
 
 function layout() {
   const rails: Rail[] = []
@@ -22,6 +23,13 @@ function layout() {
       rails.push({ kind: "garden", x, z: gardenZ + (i + 0.5) * panels.garden.length })
     }
     for (const edge of [-27, 27]) rails.push({ kind: "end", x: path, z: gardenZ + edge })
+  }
+  for (const side of [-1, 1]) {
+    for (let i = -5; i < 5; i++) {
+      const along = (i + 0.5) * panels.monument.length
+      rails.push({ kind: "monument", x: along, z: monumentZ + side * 7.2 })
+      rails.push({ kind: "monument", x: side * 7.2, z: monumentZ + along, vertical: true })
+    }
   }
   for (const bridge of bridges) {
     for (const side of [-1, 1]) {
@@ -37,11 +45,10 @@ function layout() {
 export const railings = layout()
 
 export function alongZ(rail: Rail) {
-  return rail.kind === "garden" || rail.kind === "bridge"
+  return rail.kind === "garden" || rail.kind === "bridge" || rail.vertical === true
 }
 
-export function collideWithRails(car: Simulation) {
-  const body = footprint(car.heading)
+export function collideWithRails(car: Simulation, body: ReturnType<typeof footprint>) {
   for (const rail of railings) {
     const dx = rail.x - car.x
     const dz = rail.z - car.z
