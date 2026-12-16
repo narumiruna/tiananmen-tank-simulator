@@ -20,7 +20,13 @@ export class Engine {
   unlock() {
     if (!this.enabled || !window.AudioContext) return
     if (!this.context) {
-      const ctx = new AudioContext()
+      let ctx: AudioContext
+      try {
+        ctx = new AudioContext()
+      } catch {
+        // Audio output may be temporarily unavailable. Retry on the next gesture.
+        return
+      }
       this.context = ctx
       this.motor = ctx.createOscillator()
       this.motor.type = "sawtooth"

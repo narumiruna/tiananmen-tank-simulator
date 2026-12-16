@@ -23,6 +23,30 @@ class NodeStub {
   }
 }
 
+test("unavailable audio output does not block play or change the mute preference", () => {
+  let attempts = 0
+  class AudioContext {
+    constructor() {
+      attempts++
+      throw new DOMException("No audio output", "NotSupportedError")
+    }
+  }
+  vi.stubGlobal("window", { AudioContext })
+  vi.stubGlobal("AudioContext", AudioContext)
+  const sound = new Engine()
+  sound.unlock()
+  expect(sound.enabled).toBe(true)
+  sound.update(10)
+  sound.stop()
+  sound.toggle()
+  sound.unlock()
+  expect(sound.enabled).toBe(false)
+  expect(attempts).toBe(1)
+  sound.toggle()
+  expect(sound.enabled).toBe(true)
+  expect(attempts).toBe(2)
+})
+
 test("stop cancels playing and scheduled effects, but not the motor or finished effects", () => {
   const sources: Source[] = []
   function source() {

@@ -50,6 +50,43 @@ async function levelUp(page: Page) {
   await expect(page.locator("#choices button")).toHaveCount(3)
 }
 
+test("both modes start without audio output and recover on a later gesture", async ({ page }) => {
+  const output = await page.evaluateHandle(() => {
+    const state = { available: false, opened: 0 }
+    window.AudioContext = new Proxy(AudioContext, {
+      construct(target, args) {
+        if (!state.available) throw new DOMException("No audio output", "NotSupportedError")
+        const context = Reflect.construct(target, args)
+        state.opened++
+        return context
+      },
+    })
+    return state
+  })
+  await page.locator("#free").click()
+  await page.locator("#game:visible, #loadError:visible").waitFor()
+  expect(await page.locator("#loadError").isVisible()).toBe(false)
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+
+  const sound = page.locator("#sound")
+  await sound.click()
+  await expect(sound).toHaveAttribute("aria-pressed", "false")
+  await sound.click()
+  await expect(sound).toHaveAttribute("aria-pressed", "true")
+  expect(
+    await page.evaluate(() => localStorage.getItem("tiananmen-tank-simulator.muted")),
+  ).toBeNull()
+  await start(page)
+  await output.evaluate((state) => {
+    state.available = true
+  })
+  await page.keyboard.press("c")
+  await page.keyboard.press("c")
+  expect(await output.evaluate((state) => state.opened)).toBe(1)
+})
+
 test("sound stays muted after reload until the player enables it again", async ({ page }) => {
   const sound = page.locator("#sound")
   await expect(sound).toHaveAttribute("aria-pressed", "true")
