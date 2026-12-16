@@ -326,9 +326,9 @@ test("area damage and ramming honor rank, radius, contact and per-enemy cooldown
   expect(c.hp).toBe(120)
   car.speed = -4
   step(0.01)
-  expect(c.hp).toBe(60)
+  expect(c.hp).toBe(40)
   step(0.349)
-  expect(c.hp).toBe(60)
+  expect(c.hp).toBe(40)
   step(0.001)
   expect(run.enemies).toHaveLength(0)
   expect(run.kills).toBe(3)

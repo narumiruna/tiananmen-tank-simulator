@@ -37,7 +37,7 @@ const stats = {
   armor: [100, 20],
   regen: [1, 0.2],
   speed: [100, 5],
-  crush: [60, 12],
+  crush: [80, 16],
 } as const
 
 export type Stat = keyof typeof stats
