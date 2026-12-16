@@ -1,3 +1,4 @@
+import { flowers, plazaBeds } from "./flowers"
 import { footprint } from "./footprint"
 import { collideWithRails, type Rail } from "./railings"
 import {
@@ -5,13 +6,25 @@ import {
   bridgeNorth,
   bridgeSouth,
   bridges,
+  flagPoleRadius,
+  flagZ,
   gardenBed,
-  gardens,
   gardenZ,
-  groundAt,
+  hallSteps,
+  monumentCore,
+  monumentZ,
+  vehicleGround,
 } from "./terrain"
 
-export { gardenPaths, gardens, gardenZ } from "./terrain"
+export {
+  flagBaseSize,
+  flagZ,
+  gardenPaths,
+  gardens,
+  gardenZ,
+  monumentBaseSize,
+  monumentZ,
+} from "./terrain"
 
 export const startHeading = Math.PI / 6
 export const startZ = 12
@@ -21,15 +34,15 @@ const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
 const stepsPerSecond = 90
-export const limits = { west: -83, east: 83, north: bridgeNorth + 3.6, south: 126 }
+const hallEdge = hallSteps.start + hallSteps.depth
+export const limits = { west: -hallEdge, east: hallEdge, north: bridgeNorth + 3.6, south: 126 }
 export const lampBaseRadius = 0.52
-export const lamps = [-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
-  [-1, 1].map((side) => ({ x: side * 46, z })),
-)
-export const monumentZ = 85
-export const monumentBaseSize = 20
-export const flagZ = 34
-export const flagBaseSize = 9
+export const lamps = [
+  ...[-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
+    [-1, 1].map((side) => ({ x: side * 46, z })),
+  ),
+  ...[-114, -88, -62, -36.4, 36.4, 62, 88, 114].map((x) => ({ x, z: -75.3 })),
+]
 export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
@@ -123,13 +136,14 @@ export function clear(x: number, z: number, heading: number) {
   if (z - body.halfZ < bridgeSouth) {
     return bridges.some((bridge) => Math.abs(x - bridge.x) + body.halfX <= bridge.width / 2)
   }
-  if (body.touches(-x, flagZ - z, flagBaseSize / 2, flagBaseSize / 2)) return false
-  for (const garden of gardens) {
-    if (body.touches(garden - x, gardenZ - z, gardenBed.width / 2, gardenBed.length / 2))
-      return false
-  }
-  if (body.touches(-x, monumentZ - z, monumentBaseSize / 2, monumentBaseSize / 2)) return false
-  return !lamps.some((p) => body.touchesCircle(p.x - x, p.z - z, lampBaseRadius))
+  if (Math.abs(x) + body.halfX > hallEdge) return false
+  if (
+    Math.abs(x) + body.halfX > hallSteps.start &&
+    Math.abs(z - hallSteps.z) + body.halfZ > hallSteps.length / 2
+  )
+    return false
+  if (body.touchesCircle(-x, flagZ - z, flagPoleRadius)) return false
+  return !body.touches(-x, monumentZ - z, monumentCore.width / 2, monumentCore.length / 2)
 }
 
 // Stop at contact, not one step short where the next frame could accelerate again.
@@ -165,13 +179,52 @@ export class Simulation {
   right = 0
   props = createProps()
   brokenRails = new Map<Rail, number>()
+  brokenLamps = new Map<number, number>()
+  crushedFlowers = new Set<number>()
 
   get ground() {
-    return groundAt(this.x, this.z, trackHalfLength)
+    return vehicleGround(
+      this.x,
+      this.z,
+      this.heading,
+      trackHalfLength,
+      trackOffset + trackHalfWidth,
+    )
   }
 
   reset() {
     Object.assign(this, new Simulation())
+  }
+
+  breakLamp(index: number) {
+    const lamp = lamps[index]
+    if (!lamp || this.brokenLamps.has(index)) return false
+    this.brokenLamps.set(index, Math.atan2(lamp.x - this.x, lamp.z - this.z))
+    return true
+  }
+
+  collideWithScenery() {
+    const body = footprint(this.heading)
+    lamps.forEach((lamp, index) => {
+      if (body.touchesCircle(lamp.x - this.x, lamp.z - this.z, lampBaseRadius))
+        this.breakLamp(index)
+    })
+    collideWithRails(this, body)
+    for (const { x, plants } of plazaBeds) {
+      if (!body.touches(x - this.x, gardenZ - this.z, gardenBed.width / 2, gardenBed.length / 2))
+        continue
+      for (const flower of plants) {
+        if (body.touchesCircle(flower.x - this.x, flower.z - this.z, flower.radius))
+          this.crushedFlowers.add(flower.index)
+      }
+    }
+  }
+
+  flattenFlowers(point: Position) {
+    for (const flower of flowers) {
+      if ((flower.x - point.x) ** 2 + (flower.z - point.z) ** 2 < 1.8 ** 2)
+        this.crushedFlowers.add(flower.index)
+    }
   }
 
   breakProp(index: number) {
@@ -262,7 +315,7 @@ export class Simulation {
   }
 
   private updateContacts(distance: number, rotation: number, crush: (index: number) => void) {
-    collideWithRails(this)
+    this.collideWithScenery()
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
     this.props.forEach((prop, index) => {

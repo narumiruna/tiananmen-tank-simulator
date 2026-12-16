@@ -1,7 +1,7 @@
 import { MathUtils, OrthographicCamera, PerspectiveCamera } from "three"
 import { monumentZ, type Simulation } from "./game"
 import type { OverheadAngle } from "./survival/options"
-import { bridgeNorth } from "./terrain"
+import { bridgeNorth, hallSteps } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera
 
@@ -65,7 +65,7 @@ export function positionCamera(
   // Lift the camera over the vehicle instead of backing through a building.
   const dx = -Math.sin(angle)
   const dz = Math.cos(angle)
-  const sideRoom = (87 - car.x * Math.sign(dx)) / Math.abs(dx)
+  const sideRoom = (hallSteps.start + hallSteps.depth - car.x * Math.sign(dx)) / Math.abs(dx)
   const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
   const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
   const behind = -car.x * dx + (monumentZ - car.z) * dz

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { Simulation } from "../src/game"
+import { lamps, Simulation } from "../src/game"
 import { instruments } from "../src/hud"
 import { enemyAt } from "../src/survival/enemies"
 import { Run } from "../src/survival/run"
@@ -37,6 +37,23 @@ function setupHud() {
   }
   return { draw, arc }
 }
+
+test("the minimap removes only the fallen streetlight and restores it on reset", () => {
+  const { draw, arc } = setupHud()
+  const car = new Simulation()
+  function marked(index: number) {
+    const { x, z } = lamps[index]
+    arc.mockClear()
+    draw(car)
+    return arc.mock.calls.some(([px, py]) => px === x * 1.17 && py === (z - 13) * 1.17)
+  }
+  expect(marked(0)).toBe(true)
+  car.breakLamp(0)
+  expect(marked(0)).toBe(false)
+  expect(marked(1)).toBe(true)
+  car.reset()
+  expect(marked(0)).toBe(true)
+})
 
 test.each([3.3, 6, 10, 20, 26 / 1.17, 30, 44.99])(
   "the minimap keeps a dot at distance %f on its bearing and clear of the arrow",

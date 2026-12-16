@@ -19,7 +19,7 @@ export function footprint(heading: number) {
       return across ** 2 + along ** 2 <= radius ** 2
     },
     // Test both world axes and both body axes. The world bounds alone
-    // would block an angled vehicle that clears the corner of a flower bed.
+    // would report contact when an angled vehicle clears a corner.
     touches(dx: number, dz: number, w: number, d: number) {
       return (
         Math.abs(dx) <= w + halfX &&

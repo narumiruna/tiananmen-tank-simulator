@@ -1,4 +1,5 @@
-import { monumentBaseSize, monumentZ, type Position } from "../game"
+import type { Position } from "../game"
+import { monumentCore, monumentZ } from "../terrain"
 import type { Enemy } from "./enemies"
 import { size } from "./figures"
 import { overheadRules, value } from "./rules"
@@ -25,8 +26,8 @@ export function advanceShots(shots: Shot[], enemies: Enemy[], dt: number) {
       shot.x += (dx * travel) / steps
       shot.z += (dz * travel) / steps
       if (
-        Math.abs(shot.x) <= monumentBaseSize / 2 &&
-        Math.abs(shot.z - monumentZ) <= monumentBaseSize / 2
+        Math.abs(shot.x) <= monumentCore.width / 2 &&
+        Math.abs(shot.z - monumentZ) <= monumentCore.length / 2
       ) {
         shot.age = shotLifetime
         break

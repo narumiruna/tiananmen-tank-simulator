@@ -5,7 +5,6 @@ import {
   flagZ,
   gardens,
   gardenZ,
-  lampBaseRadius,
   lamps,
   monumentBaseSize,
   monumentZ,
@@ -13,7 +12,15 @@ import {
 } from "./game"
 import { createGate } from "./gate"
 import { createPedestrians } from "./pedestrians"
-import { bridges, gardenBed } from "./terrain"
+import {
+  bridges,
+  flagPoleRadius,
+  flagSteps,
+  gardenBed,
+  hallSteps,
+  monumentCore,
+  monumentSteps,
+} from "./terrain"
 
 function skyDome(map: T.Texture) {
   map.wrapS = T.MirroredRepeatWrapping
@@ -47,7 +54,6 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const box = new T.BoxGeometry()
   const post = new T.CylinderGeometry(1, 1, 1, 12)
   const globe = new T.SphereGeometry(1, 9, 6)
-  const flower = new T.IcosahedronGeometry(1, 0)
   const groups = new Map<T.BufferGeometry, { matrix: T.Matrix4; color: T.Color }[]>()
   function part(
     geo: T.BufferGeometry,
@@ -72,46 +78,12 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
         batch.setMatrixAt(i, matrix)
         batch.setColorAt(i, color)
       })
-      batch.castShadow = geo !== flower
+      batch.castShadow = true
       batch.receiveShadow = true
       parent.add(batch)
     }
     groups.clear()
   }
-  function pole(x: number, z: number) {
-    const bronze = 0x544638
-    const brass = 0x9c7d46
-    for (const [height, radius, length, col] of [
-      [0.32, lampBaseRadius, 0.64, 0xc7baa6],
-      [1, 0.32, 1.2, bronze],
-      [6.18, 0.124, 10.08, bronze],
-      [1.62, 0.35, 0.15, brass],
-      [2, 0.21, 0.11, brass],
-      [9.46, 0.21, 0.23, brass],
-      [10.8, 0.27, 0.52, bronze],
-      [11.85, 0.13, 1.92, brass],
-    ])
-      part(post, x, height, z, radius, length, radius, col)
-    for (let i = 0; i < 9; i++) {
-      const angle = (i * Math.PI) / 4
-      const px = x + (i < 8 ? Math.sin(angle) * 1.38 : 0)
-      const pz = z + (i < 8 ? Math.cos(angle) * 1.38 : 0)
-      const h = i < 8 ? 11.55 : 12.99
-      if (i < 8) {
-        transform.rotation.y = angle
-        part(box, (x + px) / 2, 10.94, (z + pz) / 2, 0.079, 0.113, 1.39, bronze)
-        transform.rotation.x = -0.6
-        part(box, (x + px) / 2, 10.51, (z + pz) / 2, 0.063, 0.075, 1.67, brass)
-        transform.rotation.set(0, 0, 0)
-        part(post, px, 11.18, pz, 0.061, 0.55, 0.061, bronze)
-      }
-      part(post, px, h - 0.11, pz, 0.232, 0.19, 0.232, brass)
-      part(globe, px, h + 0.21, pz, 0.343, 0.37, 0.343, 0xfff6dc)
-    }
-  }
-  for (const lamp of lamps) pole(lamp.x, lamp.z)
-  for (const x of [-114, -88, -62, -36.4, 36.4, 62, 88, 114]) pole(x, -75.3)
-
   // The avenue separates the paved square from the bridges across the water.
   part(box, 0, -0.14, -65, 280, 0.3, 20, 0x646263)
   for (const z of [-65.15, -64.85]) part(box, 0, 0.024, z, 280, 0.008, 0.097, 0xe4bf76)
@@ -134,35 +106,28 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     part(box, side * 80, 0.14, -78, 71, 0.32, 0.75, 0xbdb4a2)
   }
   for (const x of gardens) {
-    part(box, x, 0.168, gardenZ, gardenBed.width, 0.336, gardenBed.length, 0xb5a992)
-    part(box, x, 0.39, gardenZ, 7.42, 0.36, 54.32, 0x66712c)
-    for (const d of [-1, 1]) part(box, x + 3.29 * d, 0.63, gardenZ, 0.46, 0.29, 53.64, 0x9e2115)
-    for (let j = 0; j < 270; j++) {
-      const dx = 3.3 * Math.sin(j * 8.6)
-      part(
-        flower,
-        x + dx,
-        0.72 + 0.04 * Math.sin(j),
-        gardenZ + 26.5 * Math.cos(j * 67),
-        0.33,
-        0.18,
-        0.42,
-        Math.abs(dx) > 2 ? 0xdd321e : 0xffbd32,
-      )
-    }
+    const { width, length, edge, curb, soil } = gardenBed
+    part(box, x, curb / 2, gardenZ, width, curb, length, 0xb5a992)
+    part(box, x, soil / 2, gardenZ, width - edge * 2, soil, length - edge * 2, 0x66712c)
   }
-  for (let i = 0; i < 4; i++) {
-    const size = flagBaseSize - 0.6 * i
-    part(box, 0, 0.15 + i * 0.3, flagZ, size, 0.3, size, 0xd5cebf)
+  for (let i = 0; i < flagSteps.count; i++) {
+    const size = flagBaseSize - 2 * flagSteps.run * i
+    part(box, 0, (i + 0.5) * flagSteps.rise, flagZ, size, flagSteps.rise, size, 0xd5cebf)
   }
   for (const s of [-1, 1]) {
-    part(box, 90 * s, 0.205, 25, 4, 0.41, 230, 0x959380)
-    part(box, 90 * s, 0.62, 25, 3.8, 0.55, 230, 0x4e5b33)
+    for (const [start, end] of [
+      [-90, hallSteps.z - hallSteps.length / 2],
+      [hallSteps.z + hallSteps.length / 2, 140],
+    ]) {
+      const z = (start + end) / 2
+      part(box, 90 * s, 0.205, z, 4, 0.41, end - start, 0x959380)
+      part(box, 90 * s, 0.62, z, 3.8, 0.55, end - start, 0x4e5b33)
+    }
   }
   drawParts(scene)
   const mast = new T.Group()
   scene.add(mast)
-  part(post, 0, 12.2, flagZ, 0.136, 22.5, 0.136, 0xcfc6b7)
+  part(post, 0, 12.2, flagZ, flagPoleRadius, 22.5, flagPoleRadius, 0xcfc6b7)
   part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
   drawParts(mast)
 
@@ -185,12 +150,21 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   }
 
   // A stepped monument flanked by two colonnaded halls across the square.
-  for (let i = 0; i < 6; i++) {
-    const size = monumentBaseSize - i
-    part(box, 0, 0.19 + i * 0.38, monumentZ, size, 0.4, size, 0xd7cdbc)
+  for (let i = 0; i < monumentSteps.count; i++) {
+    const size = monumentBaseSize - 2 * monumentSteps.run * i
+    part(
+      box,
+      0,
+      (i + 0.5) * monumentSteps.rise,
+      monumentZ,
+      size,
+      monumentSteps.rise,
+      size,
+      0xd7cdbc,
+    )
   }
+  part(box, 0, 3.6, monumentZ, monumentCore.width, 3, monumentCore.length, 0xc6bcb0)
   for (const [size, y, h] of [
-    [12, 3.6, 3],
     [13, 5.3, 0.5],
     [9, 6, 1.1],
     [6.4, 7, 1],
@@ -229,12 +203,6 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   tower.add(text)
   drawParts(tower)
   for (const s of [-1, 1]) {
-    for (let i = -5; i <= 5; i++) {
-      part(box, i * 1.41, 2.98, monumentZ + s * 7.2, 0.25, 1.55, 0.25, 0xe4dcc4)
-      part(box, s * 7.2, 2.98, monumentZ + i * 1.41, 0.25, 1.55, 0.25, 0xe4dcc4)
-    }
-    part(box, 0, 3.14, monumentZ + s * 7.2, 14.6, 0.38, 0.21, 0xb5ab9a)
-    part(box, s * 7.2, 3.14, monumentZ, 0.21, 0.38, 14.6, 0xb5ab9a)
     const west = s < 0
     const stone = west ? 0xd6c7b1 : 0xd3bf9c
     part(box, 126 * s, 11, 33, 43, 22, 188, stone)
@@ -274,8 +242,19 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
         i ? 0.157 : 0.34,
         0xf3b62c,
       )
-    for (let i = 0; i < 9; i++)
-      part(box, s * (90 + i * 0.48), 0.177 + i * 0.33, 33, 9, 0.34, 92, 0xd8cabb)
+    for (let i = 0; i < hallSteps.count; i++) {
+      const { start, depth, run, rise, z, length } = hallSteps
+      part(
+        box,
+        s * (start + depth / 2 + i * run),
+        (i + 0.5) * rise,
+        z,
+        depth,
+        rise,
+        length,
+        0xd8cabb,
+      )
+    }
     for (const [y, h, w, color] of [
       [22.5, 2, 9, 0xdbbf9e],
       [24, 1.1, 10, 0xefcf9d],
@@ -331,7 +310,8 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     if (Math.abs(i * 6.4 - 140) > 36) addTree(i * 6.4 - 140, 149 + Math.sin(i) * 3, h)
     if (Math.abs(i * 6.4 - 142) > 36) addTree(i * 6.4 - 142, 162, h * 1.42)
     for (const s of [-1, 1]) {
-      if (i < 30 && Math.abs(i - 14) > 5) addTree(s * 91, i * 7.25 - 71, h)
+      const z = i * 7.25 - 71
+      if (i < 30 && Math.abs(z - hallSteps.z) > hallSteps.length / 2 + 4) addTree(s * 91, z, h)
       addTree(s * (59 + i * 3.2), -88 + Math.cos(i) * 3, h)
       addTree(s * (55 + i * 3.6), -107, h * 1.3)
     }

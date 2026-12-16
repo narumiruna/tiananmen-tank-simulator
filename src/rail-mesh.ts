@@ -2,19 +2,15 @@ import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Simulation } from "./game"
 import { alongZ, panels, type Rail, railings } from "./railings"
-import { deckHeight } from "./terrain"
+import { deckHeight, monumentSteps } from "./terrain"
+import { tint } from "./tint"
 
 // Each panel has its own post. Adjacent sections stay in place when it falls.
 function panelGeometry(kind: Rail["kind"]) {
   const parts: T.BufferGeometry[] = []
   const { length, depth } = panels[kind]
   function part(shape: T.BufferGeometry, x: number, y: number, color: number) {
-    const tint = new T.Color(color)
-    const count = shape.attributes.position.count
-    const colors = new T.BufferAttribute(new Float32Array(count * 3), 3)
-    for (let i = 0; i < count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b)
-    shape.setAttribute("color", colors)
-    parts.push(shape.translate(x, y, 0))
+    parts.push(tint(shape.translate(x, y, 0), color))
   }
   function bar(y: number, height: number, width: number, color: number) {
     part(new T.BoxGeometry(length, height, width), 0, y, color)
@@ -30,6 +26,9 @@ function panelGeometry(kind: Rail["kind"]) {
     for (const y of [0.28, 0.76]) bar(y, 0.055, 0.055, 0xb7a17c)
     part(new T.CylinderGeometry(0.06, 0.06, 0.86, 12), post, 0.43, 0x826848)
     part(new T.SphereGeometry(0.09, 9, 6), post, 0.89, 0xe5b864)
+  } else if (kind === "monument") {
+    bar(0.86, 0.38, 0.21, 0xb5ab9a)
+    part(new T.BoxGeometry(depth, 1.48, depth), post, 0.74, 0xe4dcc4)
   } else if (kind === "bridge") {
     bar(0.12, 0.26, 0.35, 0xbab2a5)
     bar(0.51, 0.56, 0.15, 0xd8d1c1)
@@ -58,7 +57,12 @@ export function createRailMeshes(scenery: T.Group, car: Simulation) {
       const { length, depth } = panels[kind]
       const slope =
         kind === "bridge" ? (deckHeight(z + length / 2) - deckHeight(z - length / 2)) / length : 0
-      const y = kind === "bridge" ? deckHeight(z) : 0.012
+      const y =
+        kind === "bridge"
+          ? deckHeight(z)
+          : kind === "monument"
+            ? monumentSteps.rise * monumentSteps.count
+            : 0.012
       pose.position.set(x, y + (Math.abs(Math.sin(fall)) * depth) / 2, z)
       pose.rotation.set(fall, alongZ(rail) ? -Math.PI / 2 : 0, Math.atan(slope), "YZX")
       pose.scale.set(Math.hypot(1, slope), 1, 1)

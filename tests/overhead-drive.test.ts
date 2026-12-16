@@ -1,15 +1,16 @@
 import { expect, test, vi } from "vitest"
+import { footprint } from "../src/footprint"
 import {
   clear,
+  lamps,
   limits,
   maxSpeed,
-  monumentBaseSize,
   monumentZ,
   Simulation,
   startZ,
   trackOffset,
 } from "../src/game"
-import { bridgeSouth, deckHeight } from "../src/terrain"
+import { bridgeSouth, deckHeight, monumentCore } from "../src/terrain"
 
 const north = { forward: 1, turn: 0, brake: false }
 const east = { forward: 0, turn: 1, brake: false }
@@ -59,16 +60,18 @@ test("a long strafe crushes only props under a track and only once", () => {
 })
 
 test("diagonal input slides along the map border and can turn away", () => {
-  const car = Object.assign(new Simulation(), { x: limits.east - 0.1 })
+  const edge = limits.east - footprint(Math.PI / 4).halfX
+  const car = Object.assign(new Simulation(), { x: edge - 0.1 })
   car.stepOverhead({ ...north, turn: 1 }, 1, vi.fn())
-  expect(car.x).toBeCloseTo(limits.east, 5)
+  expect(car.x).toBeCloseTo(edge, 5)
+  expect(car.ground.height).toBeGreaterThan(0)
   expect(car.z).toBeCloseTo(startZ - maxSpeed / Math.SQRT2)
   car.stepOverhead({ ...east, turn: -1 }, 0.25, vi.fn())
-  expect(car.x).toBeCloseTo(limits.east - maxSpeed / 4, 5)
+  expect(car.x).toBeCloseTo(edge - maxSpeed / 4, 5)
 })
 
 test("a blocked turn beside the monument still permits moving away", () => {
-  const edge = monumentBaseSize / 2
+  const edge = monumentCore.width / 2
   const car = Object.assign(new Simulation(), { x: edge + 1.8, z: monumentZ, heading: 0 })
   car.stepOverhead({ ...east, turn: -1 }, 2, vi.fn())
   expect(car.x).toBeCloseTo(edge + 1.75, 5)
@@ -97,5 +100,14 @@ test("the avenue rails fall but the narrow bridge edge still blocks travel", () 
   )
   car.stepOverhead({ ...north, forward: -1 }, 2, vi.fn())
   expect(car.z).toBeGreaterThan(bridgeSouth)
-  expect(car.ground).toEqual({ height: 0, tilt: 0 })
+  expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+})
+
+test("strafing across the plaza flattens flowers and knocks down a streetlight", () => {
+  const car = Object.assign(new Simulation(), { x: 31, z: -7 })
+  car.stepOverhead(east, 1.5, vi.fn())
+  expect(car.x).toBeCloseTo(49)
+  expect(car.crushedFlowers.size).toBeGreaterThan(0)
+  const lamp = lamps.findIndex(({ x, z }) => x === 46 && z === -7)
+  expect(car.brokenLamps.has(lamp)).toBe(true)
 })

@@ -95,6 +95,8 @@ test("a shot can reach a nearby walker, pays XP only once and never pierces the 
   expect(run.progress.xp).toBe(10)
   const shots: Shot[] = [{ x: 0, z: monumentZ + 12, angle: 0, age: 0 }]
   expect(advanceShots(shots, [], 0.1)).toEqual([])
+  expect(shots).toHaveLength(1) // The plaza steps are traversable.
+  expect(advanceShots(shots, [], 0.1)).toEqual([])
   expect(shots).toEqual([])
 })
 
