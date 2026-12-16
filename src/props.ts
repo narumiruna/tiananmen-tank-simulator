@@ -1,7 +1,7 @@
 import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { context2D } from "./dom"
-import { coneHalfWidth, type Simulation, trackOffset } from "./game"
+import { coneHalfWidth, maxSpeed, type Simulation, trackOffset } from "./game"
 import { pickSurface, type Surface } from "./surfaces"
 import { groundAt } from "./terrain"
 
@@ -36,7 +36,11 @@ function coneGeometry() {
 
 // One reusable print per short length of travel, including opposite tracks on pivot turns.
 function trails(scene: T.Scene) {
-  const count = 512
+  const spacing = 0.21
+  const lifetime = 9
+  // Both tracks at top upgrade speed, including the first frame and a partial print per side.
+  const travel = maxSpeed * 1.25 * (lifetime + 0.1)
+  const count = 2 * (Math.ceil(travel / spacing) + 1)
   const canvas = document.createElement("canvas")
   canvas.width = 96
   canvas.height = 32
@@ -60,7 +64,7 @@ function trails(scene: T.Scene) {
     varying float alpha;
     void main(){
       st=uv;
-      alpha=.57*(1.-smoothstep(5.,9.,now-birth));
+      alpha=.57*(1.-smoothstep(5.,${lifetime.toFixed(1)},now-birth));
       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
     }`,
     fragmentShader: `uniform sampler2D stamp;
@@ -85,7 +89,7 @@ function trails(scene: T.Scene) {
         const offset = (i === 0 ? -1 : 1) * trackOffset
         const c = Math.cos(car.heading)
         const s = Math.sin(car.heading)
-        for (let d = Math.abs(delta) - 0.21; d >= 0; d -= 0.21) {
+        for (let d = Math.abs(delta) - spacing; d >= 0; d -= spacing) {
           const rear = (2.2 + d) * Math.sign(delta)
           const x = car.x + offset * c - rear * s
           const z = car.z + offset * s + rear * c
@@ -95,11 +99,13 @@ function trails(scene: T.Scene) {
           stamp.updateMatrix()
           mesh.setMatrixAt(cursor, stamp.matrix)
           birth.setX(cursor, time)
+          mesh.instanceMatrix.addUpdateRange(cursor * 16, 16)
+          birth.addUpdateRange(cursor, 1)
+          mesh.instanceMatrix.needsUpdate = true
           birth.needsUpdate = true
           cursor = (cursor + 1) % count
           mesh.count = Math.min(count, mesh.count + 1)
-          last[i] += 0.21 * Math.sign(delta)
-          mesh.instanceMatrix.needsUpdate = true
+          last[i] += spacing * Math.sign(delta)
         }
       }
       material.uniforms.now.value = time
