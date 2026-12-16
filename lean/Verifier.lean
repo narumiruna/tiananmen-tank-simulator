@@ -5,6 +5,7 @@ import Verifier.DriveInput
 import Verifier.Gear
 import Verifier.ImpactFeedback
 import Verifier.Lamp
+import Verifier.Minimap
 import Verifier.MonumentCamera
 import Verifier.Platform
 import Verifier.PropMotion

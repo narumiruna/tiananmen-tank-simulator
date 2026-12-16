@@ -21,7 +21,7 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 ## Endless Survival
 
-- Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss.
+- Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor and ammo recover over time. Drive over a repair kit with a green cross to restore 25 armor, or a yellow-striped ammo box to collect 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record and preferences. The browser stores your best score and display options locally. If storage is blocked, they last only for the current page.

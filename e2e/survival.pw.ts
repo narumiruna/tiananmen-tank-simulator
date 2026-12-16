@@ -476,6 +476,45 @@ test("results include a best saved in another tab even without a wave clear", as
   expect(await page.locator("#best").textContent()).toBe("8")
 })
 
+test("nearby zombies remain visible around the player arrow", async ({ page }) => {
+  await start(page)
+  await page.evaluate(async (url) => {
+    const { enemyAt } = await import(url)
+    const { run, car } = window
+    Object.assign(car, { x: 0, z: 13, heading: 0 })
+    run.enemies = [
+      { x: 0, z: 9.7 },
+      { x: 0, z: 16.3 },
+      { x: -3.3, z: 13 },
+      { x: 3.3, z: 13 },
+    ].map((point) => enemyAt(point, car, 1, run.time, Math.random, "walker"))
+  }, "/src/survival/enemies.ts")
+  const colors = (...offsets: [number, number][]) =>
+    page.locator("#map").evaluate((canvas: HTMLCanvasElement, points) => {
+      const c = canvas.getContext("2d")
+      if (!c) throw new Error("Missing map context")
+      return points.map(([x, y]) =>
+        Array.from(c.getImageData(210 + x, 210 + y, 1, 1).data.slice(0, 3)),
+      )
+    }, offsets)
+  const red = [255, 101, 76]
+  await expect
+    .poll(() => colors([0, -26], [0, 26], [-26, 0], [26, 0], [0, 0]))
+    .toEqual([red, red, red, red, [255, 208, 110]])
+  await page.evaluate(() => {
+    Object.assign(window.run.enemies[0], { x: 0, z: 13 })
+  })
+  await expect.poll(() => colors([0, 0])).toEqual([red])
+
+  // In the southeast corner the dot falls outside the terrain but inside the rim.
+  await page.evaluate(() => {
+    Object.assign(window.car, { x: 82, z: 125 })
+    Object.assign(window.run.enemies[0], { x: 83, z: 126 })
+  })
+  const diagonal = 26 / Math.SQRT2
+  await expect.poll(() => colors([82 * 1.17 + diagonal, 112 * 1.17 + diagonal])).toEqual([red])
+})
+
 test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
   await start(page)
   await page.evaluate(async (url) => {

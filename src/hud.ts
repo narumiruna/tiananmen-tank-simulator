@@ -113,14 +113,40 @@ function drawCompass(c: CanvasRenderingContext2D, angle: number, labels: string[
   c.fill()
 }
 
-function markers(c: CanvasRenderingContext2D, car: Simulation, run: Run) {
+function clipMap(c: CanvasRenderingContext2D) {
+  c.beginPath()
+  c.arc(0, 0, 181, 0, 2 * Math.PI)
+  c.clip()
+}
+
+function zombieDots(c: CanvasRenderingContext2D, car: Simulation, run: Run) {
+  let overlap = false
   c.save()
   c.translate(0, -13 * 1.17)
   for (const enemy of run.enemies) {
-    if (enemy.boss || (enemy.x - car.x) ** 2 + (enemy.z - car.z) ** 2 > 45 ** 2) continue
-    circle(c, enemy.x * 1.17, enemy.z * 1.17, 6, "#45111b")
-    circle(c, enemy.x * 1.17, enemy.z * 1.17, 4, "#ff654c")
+    if (enemy.boss) continue
+    const dx = enemy.x - car.x
+    const dz = enemy.z - car.z
+    const squared = dx * dx + dz * dz
+    if (squared > 45 ** 2) continue
+    if (!squared) {
+      overlap = true
+      continue
+    }
+    // Leave room for the 19px player arrow and the 6px dot on the same bearing.
+    const scale = Math.max(1.17, 26 / Math.sqrt(squared))
+    const x = car.x * 1.17 + dx * scale
+    const y = car.z * 1.17 + dz * scale
+    circle(c, x, y, 6, "#45111b")
+    circle(c, x, y, 4, "#ff654c")
   }
+  c.restore()
+  return overlap
+}
+
+function markers(c: CanvasRenderingContext2D, run: Run) {
+  c.save()
+  c.translate(0, -13 * 1.17)
   c.strokeStyle = "#182023"
   for (const box of run.progress.supplies) {
     const x = box.x * 1.17
@@ -186,10 +212,9 @@ export function instruments() {
     c.drawImage(base, 0, 0)
     c.save()
     c.translate(210, 210)
-    c.beginPath()
-    c.arc(0, 0, 181, 0, 2 * Math.PI)
-    c.clip()
+    if (!run) clipMap(c)
     c.save()
+    if (run) clipMap(c)
     c.translate(car.x * 1.17, (car.z - 13) * 1.17)
     c.rotate(angle)
     const glow = c.createLinearGradient(0, 0, 0, -100)
@@ -202,7 +227,12 @@ export function instruments() {
     c.lineTo(81, -100)
     c.fill()
     c.restore()
-    if (run) markers(c, car, run)
+    // Close dots can extend past the terrain into the map rim at a corner.
+    const overlap = run && zombieDots(c, car, run)
+    if (run) {
+      clipMap(c)
+      markers(c, run)
+    }
     c.translate(car.x * 1.17, (car.z - 13) * 1.17)
     c.rotate(car.heading)
     if (run) c.scale(0.62, 0.62)
@@ -217,6 +247,7 @@ export function instruments() {
     c.closePath()
     c.fill()
     c.stroke()
+    if (overlap) circle(c, 0, 0, 6, "#ff654c")
     c.restore()
   }
 }
