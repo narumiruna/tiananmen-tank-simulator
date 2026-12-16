@@ -31,10 +31,15 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 ## Itasha Studio
 
-- On desktop, draw on the left and rotate or zoom the live 3D preview on the right. On mobile, switch between **Draw** and **3D preview** without losing your draft or selected color.
-- Set a base color and draw on the left side, right side, and top separately. Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. The eraser removes only brush marks. You can undo and redo edits.
+- Paint directly on the 3D vehicle. Each session starts with **C Floating tools**. Drag the six-dot handle to move the palette. Choose **A Side panel** or **B Bottom bar** at the top to switch layouts without losing your design, color, or camera view. On portrait phones, A puts the tools below the vehicle.
+- A blank design keeps the model’s original green tones and patina until you set a base color. Artwork wraps directly around the painted exterior, with no extra panels. The upper shell has its own wrap and moves independently of the lower body.
+- Select **Rotate** and drag, or drag with the right mouse button. Use the mouse wheel, zoom buttons, or a pinch in Rotate mode. You can also choose **Full**, **Detail**, **Side**, or **Top**. Select **Sticker** to resume positioning a sticker.
+- Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. Paint across curved edges, or tap or drag on the vehicle to position a selected sticker. Wheels, tracks, metal details, and the background are off limits.
+- The eraser removes only brush marks. Clearing the design removes strokes and stickers from every surface without changing the base color. You can undo and redo edits.
 - Choose a PNG, JPEG, or WebP file or paste an image with `Ctrl+V` or `⌘V`. Drag, resize, rotate, or remove individual stickers. Images stay on your device. Each file can be up to 12 MiB and 16,777,216 pixels. The longest side is reduced to at most 1,024 pixels. Each design supports up to 32 stickers and 4,194,304 total sticker pixels after resizing.
-- Name and save multiple designs, reopen them to edit, or save a copy. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in both Free Mode and Endless Survival. The selection survives scene resets, retries, and page reloads.
+- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from **My designs**. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in both Free Mode and Endless Survival. The selection survives scene resets, retries, and page reloads.
+
+You can still edit older designs. Saved layers now follow the new surface mapping, so check their placement in 3D and adjust as needed.
 
 Designs are stored locally in IndexedDB for this browser and game path. Clearing site data deletes them. Restore the original appearance to keep your designs for later. Deleting the active design also restores the original appearance.
 
@@ -77,7 +82,7 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 
 ## Models and scene
 
-- The [main menu background](public/menu.webp) is a still image from the game. Itasha Studio loads the vehicle preview without loading the square. The shared 3D scene loads the first time you select **Survival Mode** or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The main menu and Itasha Studio share a [still image from the game](public/menu.webp) as their background. The studio loads the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode** or **Free Mode**. Updates and rendering stop when you return to the main menu.
 - The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
 - [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.

@@ -40,7 +40,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kestrel.glb`),
   ])
   const vehicle = createVehicle(model.scene, world.patina)
-  const livery = createLivery(model.scene, world.patina)
+  const livery = createLivery(model.scene)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
   const rails = createRailMeshes(world.scenery, car)

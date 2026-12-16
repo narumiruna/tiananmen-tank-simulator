@@ -1,82 +1,128 @@
 <div class="studioHead">
-  <button type="button" id="leaveStudio" data-label="backToMenu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-  <h2 id="studioTitle" data-i18n="itasha">Itasha Studio</h2>
-  <button type="button" id="newDesign"><span aria-hidden="true">＋</span><span data-i18n="newDesign"></span></button>
-  <button type="button" id="myDesigns" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-i18n="myDesigns"></span></button>
-</div>
-<div class="viewToggle">
-  <button type="button" id="drawView" aria-pressed="true" data-i18n="drawView"></button>
-  <button type="button" id="previewView" aria-pressed="false" data-i18n="previewView"></button>
+  <div class="studioRow">
+    <button type="button" id="leaveStudio" data-label="backToMenu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    <h2 id="studioTitle" data-i18n="itasha">Itasha Studio</h2>
+  </div>
+  <fieldset id="studioLayouts" data-label="studioLayouts">
+    <button type="button" data-layout-choice="a" data-label="layoutSide"><b>A</b><span data-i18n="layoutSide"></span></button>
+    <button type="button" data-layout-choice="b" data-label="layoutBottom"><b>B</b><span data-i18n="layoutBottom"></span></button>
+    <button type="button" data-layout-choice="c" data-label="layoutFloat"><b>C</b><span data-i18n="layoutFloat"></span></button>
+  </fieldset>
+  <div class="studioRow" id="libraryActions">
+    <button type="button" id="newDesign" data-label="newDesign"><span aria-hidden="true">＋</span><span data-i18n="newDesign"></span></button>
+    <button type="button" id="myDesigns" data-label="myDesigns" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-i18n="myDesigns"></span></button>
+    <button type="button" id="openSave" class="primary" aria-haspopup="dialog" aria-controls="saveDialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h7V3M7 21v-8h10v8"/></svg><span data-i18n="saveDesign"></span></button>
+  </div>
 </div>
 <div class="studioWorkspace">
-  <div class="workbench">
-    <div class="studioRow" id="panelControls">
-      <button type="button" data-face="left" data-i18n="panelLeft"></button>
-      <button type="button" data-face="right" data-i18n="panelRight"></button>
-      <button type="button" data-face="top" data-i18n="panelTop"></button>
-      <button type="button" id="undo" data-label="undo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11q7 0 7 8"/></svg></button>
-      <button type="button" id="redo" data-label="redo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m6-6H10q-7 0-7 8"/></svg></button>
+  <div class="studioPreview">
+    <canvas id="modelPreview" tabindex="0" data-label="drawingArea" aria-describedby="previewHint"></canvas>
+    <div class="previewHead">
+      <span>KESTREL 27</span>
+      <p id="studioNotice" role="status"></p>
+      <span id="previewHint"></span>
     </div>
-    <div class="mat"><canvas id="artboard" tabindex="0" data-label="drawingArea"></canvas></div>
-    <div id="brushTools">
-      <div class="studioRow" id="brushes">
-        <button type="button" data-tool="round"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 14 10-11a2.1 2.1 0 0 1 3 3L10 16M3 21c3-2 0-5 4-7 4-1 6 4 2 6-2 1-4 1-6 1Z"/></svg><span data-i18n="brushRound"></span></button>
-        <button type="button" data-tool="marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 14 11-11 5 5-11 11zm0 0-3 6 7-2M2 22h10"/></svg><span data-i18n="brushMarker"></span></button>
-        <button type="button" data-tool="spray"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h10l1 3v10H4V11l1-3Zm2 0V4h6v4M4 12h12m1-7h.1m3-2h.1m0 4h.1"/></svg><span data-i18n="brushSpray"></span></button>
-        <button type="button" data-tool="eraser"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 14 11-11 7 7-10 10H8l-5-6Zm5-5 7 7m-4 4h10"/></svg><span data-i18n="brushEraser"></span></button>
-      </div>
-      <div class="sliders">
-        <div><label for="brushSize" data-i18n="brushSize">brush size</label><output for="brushSize"></output><input type="range" min="1" max="144" value="28" id="brushSize"></div>
-        <div><label for="brushOpacity" data-i18n="brushOpacity">brush opacity</label><output for="brushOpacity"></output><input type="range" min="1" max="100" value="100" id="brushOpacity"></div>
-      </div>
-      <div id="swatches"></div>
-      <div class="studioRow colors">
-        <input type="color" id="ink" data-label="inkColor" value="#ffd278">
-        <input type="text" id="hex" aria-label="HEX" maxlength="7" value="#FFD278" spellcheck="false" autocomplete="off">
-        <button type="button" id="setBody" data-i18n="setBody"></button>
-      </div>
-      <div class="studioRow" id="recent" hidden><span data-i18n="recentColors"></span></div>
-      <div class="studioRow imageActions">
-        <button type="button" id="addImage"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg><span data-i18n="addImage"></span></button>
-        <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-        <button type="button" id="clearPanel" data-i18n="clearPanel"></button>
-      </div>
-      <p class="smallText" data-i18n="imageHint"></p>
-      <div class="studioRow" id="stickers"></div>
-    </div>
-    <div id="stickerTools" hidden>
-      <p class="smallText" data-i18n="moveHint"></p>
-      <div class="sliders">
-        <div><label for="scaleSticker" data-i18n="scaleSticker">scale sticker</label><output for="scaleSticker"></output><input type="range" min="1" max="400" id="scaleSticker"></div>
-        <div><label for="rotateSticker" data-i18n="rotateSticker">rotate sticker</label><output for="rotateSticker"></output><input type="range" min="-180" max="180" id="rotateSticker"></div>
+    <div class="cameraBar">
+      <div class="studioRow">
+        <button type="button" data-view="full" data-i18n="fullView"></button>
+        <button type="button" data-view="detail" data-i18n="detailView"></button>
+        <button type="button" data-view="side" data-i18n="sideView"></button>
+        <button type="button" data-view="top" data-i18n="topView"></button>
       </div>
       <div class="studioRow">
-        <button type="button" id="deleteSticker" data-i18n="remove"></button>
-        <button type="button" id="cancelSticker" data-i18n="cancel"></button>
-        <button type="button" id="finishSticker" class="primary" data-i18n="done"></button>
+        <button type="button" id="zoomOut" data-label="zoomOut">−</button>
+        <button type="button" id="resetPreview" data-label="reset"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 9a8.5 8.5 0 1 1-.4 5"/></svg></button>
+        <button type="button" id="zoomIn" data-label="zoomIn">＋</button>
       </div>
     </div>
   </div>
-  <div class="studioPreview">
-    <div class="previewHead"><span data-i18n="previewView"></span><span>KESTREL 27</span></div>
-    <canvas id="modelPreview" tabindex="0" data-label="previewView" aria-describedby="previewHint"></canvas>
-    <div class="studioRow">
-      <span class="smallText" id="previewHint" data-i18n="previewHint"></span>
-      <button type="button" id="zoomOut" data-label="zoomOut">−</button>
-      <button type="button" id="zoomIn" data-label="zoomIn">＋</button>
-      <button type="button" id="resetPreview" data-label="reset">↺</button>
+  <aside id="palette" data-label="paintTools">
+    <div id="toolStrip">
+      <button type="button" id="grip" data-label="moveTools"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h.1m7 0h.1m7 0h.1M5 15h.1m7 0h.1m7 0h.1"/></svg></button>
+      <div id="studioTools" role="toolbar" aria-controls="modelPreview" data-label="paintTools">
+        <button type="button" id="paintModel" data-label="paintModel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 14 10-11a2.1 2.1 0 0 1 3 3L10 16M3 21c3-2 0-5 4-7 4-1 6 4 2 6-2 1-4 1-6 1Z"/></svg><span data-i18n="paintModel"></span></button>
+        <button type="button" id="eraser" data-label="brushEraser"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 14 11-11 7 7-10 10H8l-5-6Zm5-5 7 7m-4 4h10"/></svg><span data-i18n="brushEraser"></span></button>
+        <button type="button" id="openStickers" data-label="sticker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7q0 1-1 2l-5 5q-1 1-2 1H6a3 3 0 0 1-3-3ZM13 20v-4a3 3 0 0 1 3-3h4m-13-4 2 2 4-4"/></svg><span data-i18n="sticker"></span></button>
+        <button type="button" id="rotateModel" data-label="rotateModel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 7c-4 1-6 2.5-6 5 0 3.3 4.5 6 10 6s10-2.7 10-6c0-2.5-2-4-6-5M5 3l4 4-4 4m6.5 1h1"/></svg><span data-i18n="rotateModel"></span></button>
+        <button type="button" id="bodyColor" data-label="bodyColor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 3 7 7m-8 1 8-8 9 9-9 9-8-7a2 2 0 0 1 0-3zM3 12h16M21 16s-2 2.5-2 3.5a2 2 0 0 0 4 0c0-1-2-3.5-2-3.5z"/></svg><span data-i18n="bodyColor"></span></button>
+        <button type="button" id="currentInk" data-label="inkColor"><span></span></button>
+      </div>
+      <div id="historyTools">
+        <h3 data-i18n="paintTools">Paint tools</h3>
+        <button type="button" id="undo" data-label="undo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11q7 0 7 8"/></svg></button>
+        <button type="button" id="redo" data-label="redo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m6-6H10q-7 0-7 8"/></svg></button>
+        <button type="button" id="clearPaint" data-label="clearPaint"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14m-9 4v7m4-7v7"/></svg><span data-i18n="clearPaint"></span></button>
+      </div>
+      <button type="button" id="foldTools" aria-controls="toolOptions" data-label="toggleTools"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
     </div>
-  </div>
+    <div id="toolOptions" hidden>
+      <button type="button" id="closeTools" data-label="closeStudioDialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
+      <div id="brushTools">
+        <div class="studioRow" id="brushes">
+          <button type="button" data-tool="round"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 14 10-11a2.1 2.1 0 0 1 3 3L10 16M3 21c3-2 0-5 4-7 4-1 6 4 2 6-2 1-4 1-6 1Z"/></svg><span data-i18n="brushRound"></span></button>
+          <button type="button" data-tool="marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 14 11-11 5 5-11 11zm0 0-3 6 7-2M2 22h10"/></svg><span data-i18n="brushMarker"></span></button>
+          <button type="button" data-tool="spray"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h10l1 3v10H4V11l1-3Zm2 0V4h6v4M4 12h12m1-7h.1m3-2h.1m0 4h.1"/></svg><span data-i18n="brushSpray"></span></button>
+        </div>
+        <div class="sliders">
+          <div><label for="brushSize" data-i18n="brushSize">brush size</label><output for="brushSize"></output><input type="range" min="1" max="144" value="28" id="brushSize"></div>
+          <div><label for="brushOpacity" data-i18n="brushOpacity">brush opacity</label><output for="brushOpacity"></output><input type="range" min="1" max="100" value="100" id="brushOpacity"></div>
+        </div>
+        <div id="swatches"></div>
+        <div class="studioRow colors">
+          <input type="color" id="ink" data-label="inkColor" value="#ff477d">
+          <input type="text" id="hex" aria-label="HEX" maxlength="7" value="#FF477D" spellcheck="false" autocomplete="off">
+          <button type="button" id="setBody" data-i18n="setBody"></button>
+        </div>
+        <div class="studioRow" id="recent" hidden><span data-i18n="recentColors"></span></div>
+      </div>
+      <div id="imageTools">
+        <div class="studioRow">
+          <button type="button" id="addImage"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg><span data-i18n="addImage"></span></button>
+          <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <span class="smallText" data-i18n="imageHint"></span>
+        </div>
+        <div class="studioRow" id="stickers"></div>
+      </div>
+      <div id="baseTools">
+        <div class="studioRow">
+          <h3 data-i18n="bodyColor">Base</h3>
+          <button type="button" id="stockPaint" data-i18n="stockPaint"></button>
+        </div>
+        <div class="studioRow" id="bodySwatches">
+          <input type="color" id="baseInk" data-label="bodyColor" value="#71764d">
+        </div>
+      </div>
+      <div id="stickerTools">
+        <p class="smallText" data-i18n="moveHint"></p>
+        <div class="sliders">
+          <div><label for="scaleSticker" data-i18n="scaleSticker">scale sticker</label><output for="scaleSticker"></output><input type="range" min="1" max="400" id="scaleSticker"></div>
+          <div><label for="rotateSticker" data-i18n="rotateSticker">rotate sticker</label><output for="rotateSticker"></output><input type="range" min="-180" max="180" id="rotateSticker"></div>
+        </div>
+        <div class="studioRow">
+          <button type="button" id="deleteSticker" data-i18n="remove"></button>
+          <button type="button" id="cancelSticker" data-i18n="cancel"></button>
+          <button type="button" id="finishSticker" class="primary" data-i18n="done"></button>
+        </div>
+      </div>
+    </div>
+  </aside>
 </div>
-<div class="studioFoot">
-  <input type="text" id="designName" data-label="designName" maxlength="48" autocomplete="off">
-  <div class="studioRow">
-    <button type="button" id="saveAs" data-i18n="saveAs"></button>
-    <button type="button" id="saveDesign" data-i18n="saveDesign"></button>
-    <button type="button" id="saveApply" class="primary" data-i18n="saveApply"></button>
-  </div>
-</div>
-<p id="studioNotice" role="status"></p>
+<dialog id="saveDialog" aria-labelledby="saveTitle" closedby="any">
+  <form id="saveForm">
+    <div class="studioRow">
+      <h2 id="saveTitle" data-i18n="saveTitle">Save design</h2>
+      <button type="button" id="closeSave" data-label="cancel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
+    </div>
+    <label for="designName" data-i18n="designName">Design name</label>
+    <input type="text" id="designName" maxlength="48" autocomplete="off">
+    <p id="saveError" role="alert"></p>
+    <div class="saveActions">
+      <button type="submit" id="saveDesign" class="primary" data-i18n="saveDesign"></button>
+      <button type="submit" id="saveAs" data-i18n="saveAs"></button>
+      <button type="submit" id="saveApply" data-i18n="saveApply"></button>
+    </div>
+  </form>
+</dialog>
 <dialog id="gallery" aria-labelledby="galleryTitle">
   <div class="studioRow"><h2 id="galleryTitle" data-i18n="myDesigns">My designs</h2><button type="button" id="closeGallery" data-label="closeStudioDialog">×</button></div>
   <p data-i18n="localOnly"></p>

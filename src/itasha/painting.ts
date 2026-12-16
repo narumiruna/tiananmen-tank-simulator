@@ -1,110 +1,29 @@
 import { context2D } from "../dom"
-import { blankCanvas, compose, type Design, type Face, type Panel, type Sticker } from "./design"
-import { createHistory } from "./history"
+import { blankCanvas, type Design, type Face, faces, type Sticker } from "./design"
+import { createHistory, type Snapshot } from "./history"
 import { readSticker } from "./images"
-
-type Point = { x: number; y: number }
-type Brush = {
-  tool: "round" | "marker" | "spray" | "eraser"
-  color: string
-  size: number
-  opacity: number
-}
-
-function sprayDab(size: number, color: string) {
-  const ctx = context2D(blankCanvas(size, size))
-  const r = size / 2
-  const fade = ctx.createRadialGradient(r, r, 0, r, r, r)
-  fade.addColorStop(0, color)
-  // Fade the selected HEX color, not transparent black, to avoid a dark rim.
-  fade.addColorStop(1, `${color}00`)
-  ctx.fillStyle = fade
-  ctx.globalAlpha = 0.55
-  ctx.fillRect(0, 0, size, size)
-  return ctx.canvas
-}
-
-// Build a mask for one gesture. Apply opacity just once, even where the
-// brush overlaps itself, and never erase the base color or sticker pixels.
-function startStroke(source: HTMLCanvasElement, { tool, color, size, opacity }: Brush) {
-  const { width, height } = source
-  const mask = context2D(blankCanvas(width, height))
-  const result = context2D(blankCanvas(width, height))
-  const marker = tool === "marker"
-  mask.lineCap = marker ? "square" : "round"
-  mask.lineWidth = marker ? size * 1.5 : size
-  mask.strokeStyle = color
-  mask.fillStyle = color
-  const dab = tool === "spray" ? sprayDab(Math.max(2, size), mask.strokeStyle) : null
-  const spacing = Math.max(1, size / 6)
-  let gap = 0
-
-  function spray(image: HTMLCanvasElement, from: Point, to: Point) {
-    const dx = to.x - from.x
-    const dy = to.y - from.y
-    const distance = Math.hypot(dx, dy)
-    // Space the dabs by distance, not pointer event frequency.
-    while (gap <= distance) {
-      const t = distance ? gap / distance : 0
-      const x = from.x + dx * t
-      const y = from.y + dy * t
-      mask.drawImage(image, x - image.width / 2, y - image.height / 2)
-      gap += spacing
-    }
-    gap -= distance
-  }
-
-  let previous: Point | undefined
-  return {
-    paint: result.canvas,
-    draw(point: Point) {
-      if (dab) {
-        spray(dab, previous ?? point, point)
-      } else if (previous) {
-        mask.beginPath()
-        mask.moveTo(previous.x, previous.y)
-        mask.lineTo(point.x, point.y)
-        mask.stroke()
-      } else if (marker) {
-        const side = mask.lineWidth
-        mask.fillRect(point.x - side / 2, point.y - side / 2, side, side)
-      } else {
-        mask.beginPath()
-        mask.arc(point.x, point.y, size / 2, 0, Math.PI * 2)
-        mask.fill()
-      }
-      previous = point
-    },
-    render() {
-      result.clearRect(0, 0, width, height)
-      result.drawImage(source, 0, 0)
-      result.save()
-      result.globalAlpha = opacity
-      if (tool === "eraser") result.globalCompositeOperation = "destination-out"
-      result.drawImage(mask.canvas, 0, 0)
-      result.restore()
-    },
-  }
-}
+import { type Brush, createStroke } from "./stroke"
+import type { SurfacePoint } from "./wrap"
 
 type Gesture = {
   id: number
-  before: Panel
-  start: Point
-  last: Point
-  stroke?: ReturnType<typeof startStroke>
+  before: Snapshot
+  index?: number
+  last?: SurfacePoint
+  stroke?: ReturnType<typeof createStroke>
 }
 
 export function createPainting(
   canvas: HTMLCanvasElement,
   design: Design,
   changed: (face: Face | "all", dirty: boolean) => void,
+  pick: (x: number, y: number) => SurfacePoint | undefined,
 ) {
   const history = createHistory(design)
   const listeners = new AbortController()
   const { signal } = listeners
   let face: Face = "left"
-  let selection: { index: number; before: Panel } | undefined
+  let selection: { index: number; initial: number; before: Snapshot } | undefined
   let gesture: Gesture | undefined
   let loading = false
 
@@ -112,21 +31,18 @@ export function createPainting(
     return design.panels[face]
   }
 
-  function draw() {
-    const { width, height } = panel().paint
-    if (canvas.width !== width) canvas.width = width
-    if (canvas.height !== height) canvas.height = height
-    compose(design, face, canvas)
+  function snapshot(): Snapshot {
+    return { face, panels: { ...design.panels } }
   }
 
-  function refresh(dirty = false, target: Face | "all" = face) {
-    draw()
-    changed(target, dirty)
+  function rollback(before: Snapshot) {
+    face = before.face
+    Object.assign(design.panels, before.panels)
   }
 
-  function commit(before: Panel) {
-    history.record({ face, panel: before })
-    refresh(true)
+  function commit(before: Snapshot) {
+    history.record(before)
+    changed("all", true)
   }
 
   function replaceSticker(changes: Partial<Sticker>) {
@@ -140,9 +56,10 @@ export function createPainting(
   }
 
   function position(x: number, y: number) {
+    const { width, height } = panel().paint
     replaceSticker({
-      x: Math.max(0, Math.min(canvas.width, x)),
-      y: Math.max(0, Math.min(canvas.height, y)),
+      x: Math.max(0, Math.min(width, x)),
+      y: Math.max(0, Math.min(height, y)),
     })
   }
 
@@ -167,79 +84,84 @@ export function createPainting(
         return
     }
     event.preventDefault()
-    refresh()
+    changed(face, false)
   }
 
-  function point(event: PointerEvent, rect: DOMRect): Point {
-    return {
-      x: ((event.clientX - rect.left) * canvas.width) / rect.width,
-      y: ((event.clientY - rect.top) * canvas.height) / rect.height,
+  function place(hit: SurfacePoint) {
+    if (!selection) return
+    const sticker = panel().stickers[selection.index]
+    if (hit.face !== face) {
+      design.panels[face] = { ...panel(), stickers: panel().stickers.toSpliced(selection.index, 1) }
+      face = hit.face
+      selection.index = face === selection.before.face ? selection.initial : panel().stickers.length
+      design.panels[face] = {
+        ...panel(),
+        stickers: panel().stickers.toSpliced(selection.index, 0, sticker),
+      }
     }
+    replaceSticker({ x: hit.x, y: hit.y })
   }
 
   function down(event: PointerEvent) {
     if (loading || gesture || event.button !== 0 || !event.isPrimary) return
     if (!selection && painting.opacity === 0) return
-    const rect = canvas.getBoundingClientRect()
-    if (!rect.width || !rect.height) return
-    const start = point(event, rect)
-    const before = panel()
-    const stroke = selection ? undefined : startStroke(before.paint, painting)
+    const start = pick(event.clientX, event.clientY)
+    if (!start) return
+    const stroke = selection ? undefined : createStroke(design, painting)
     canvas.setPointerCapture(event.pointerId)
-    gesture = { id: event.pointerId, start, last: start, before, stroke }
+    gesture = {
+      id: event.pointerId,
+      last: start,
+      before: snapshot(),
+      stroke,
+      index: selection?.index,
+    }
     if (stroke) {
+      face = start.face
       stroke.draw(start)
       stroke.render()
-      design.panels[face] = { ...before, paint: stroke.paint }
-      refresh()
+    } else {
+      place(start)
     }
+    changed("all", false)
   }
 
   function move(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return
-    const { start, stroke, before } = gesture
-    const rect = canvas.getBoundingClientRect()
-    if (!rect.width || !rect.height) return
+    const { stroke, before } = gesture
     const samples = event.getCoalescedEvents?.()
     for (const sample of samples?.length ? samples : [event]) {
-      const next = point(sample, rect)
-      if (next.x === gesture.last.x && next.y === gesture.last.y) continue
-      if (selection) {
-        const original = before.stickers[selection.index]
-        position(original.x + next.x - start.x, original.y + next.y - start.y)
+      const next = pick(sample.clientX, sample.clientY)
+      const { last } = gesture
+      if (!next) {
+        gesture.last = undefined
+        continue
+      }
+      if (last && next.face === last.face && next.x === last.x && next.y === last.y) continue
+      if (stroke) {
+        face = next.face
+        stroke.draw(next, last)
       } else {
-        stroke?.draw(next)
+        place(next)
       }
       gesture.last = next
     }
-    if (event.type === "pointermove") {
-      stroke?.render()
-      refresh()
+    stroke?.render()
+    if (event.type === "pointerup") {
+      gesture = undefined
+      if (stroke) return commit(before)
     }
-  }
-
-  function up(event: PointerEvent) {
-    if (gesture?.id !== event.pointerId) return
-    move(event)
-    const { stroke, before, start, last } = gesture
-    gesture = undefined
-    if (stroke) {
-      stroke.render()
-      commit(before)
-    } else {
-      // Tapping also allows placement without a drag.
-      if (last === start) position(start.x, start.y)
-      refresh()
-    }
+    changed("all", false)
   }
 
   function interrupt(event?: PointerEvent) {
     if (!gesture || (event && event.pointerId !== gesture.id)) return
-    const { id, before } = gesture
+    const { id, before, index } = gesture
     gesture = undefined
-    design.panels[face] = before
+    rollback(before)
+    if (selection && index !== undefined) selection.index = index
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
-    if (!signal.aborted) refresh()
+    if (!signal.aborted) changed("all", false)
   }
 
   function restore(direction: "undo" | "redo") {
@@ -248,10 +170,13 @@ export function createPainting(
     const target = history[direction]()
     if (!target) return
     if (target !== "all") face = target
-    refresh(true, target)
+    changed("all", true)
   }
 
   const painting = {
+    get stroking() {
+      return Boolean(gesture?.stroke)
+    },
     tool: "round" as Brush["tool"],
     color: "#ffffff",
     size: 28,
@@ -268,58 +193,69 @@ export function createPainting(
     get canRedo() {
       return history.canRedo
     },
-    setFace(next: Face) {
-      if (selection || loading) return
-      interrupt()
-      face = next
-      refresh()
-    },
-    setBase(color: string) {
+    setBase(color: string | null) {
       if (selection || loading || design.color === color) return
       interrupt()
       history.record({ face: "all", color: design.color })
       design.color = color
-      refresh(true, "all")
+      changed("all", true)
     },
     undo: () => restore("undo"),
     redo: () => restore("redo"),
     clear() {
       if (selection || loading) return
       interrupt()
-      const before = panel()
-      const { width, height } = before.paint
-      if (!before.stickers.length) {
-        const { data } = context2D(before.paint).getImageData(0, 0, width, height)
-        if (!data.some((value) => value !== 0)) return
+      const occupied = faces.filter((region) => {
+        const { paint, stickers } = design.panels[region]
+        if (stickers.length) return true
+        const { data } = context2D(paint).getImageData(0, 0, paint.width, paint.height)
+        return data.some((value) => value !== 0)
+      })
+      if (!occupied.length) return
+      const before = snapshot()
+      for (const region of occupied) {
+        const { width, height } = design.panels[region].paint
+        design.panels[region] = { paint: blankCanvas(width, height), stickers: [] }
       }
-      design.panels[face] = { paint: blankCanvas(width, height), stickers: [] }
       commit(before)
     },
-    async addImage(file: File) {
+    async addImage(file: File, initial?: SurfacePoint) {
       if (selection || loading) return
       interrupt()
       loading = true
       try {
         const image = await readSticker(file, design)
         if (signal.aborted) return
-        const { width, height } = canvas
+        if (initial) face = initial.face
+        const { width, height } = panel().paint
         // Match the percent slider so rotating alone never changes the initial scale.
         const percent = Math.min(100, (width * 80) / image.width, (height * 80) / image.height)
         const scale = Math.floor(percent) / 100
-        const sticker = { image, x: width / 2, y: height / 2, scale, angle: 0 }
+        const sticker = {
+          image,
+          x: initial?.x ?? width / 2,
+          y: initial?.y ?? height / 2,
+          scale,
+          angle: 0,
+        }
         const before = panel()
-        selection = { index: before.stickers.length, before }
+        selection = {
+          index: before.stickers.length,
+          initial: before.stickers.length,
+          before: snapshot(),
+        }
         design.panels[face] = { ...before, stickers: [...before.stickers, sticker] }
       } finally {
         loading = false
       }
-      refresh()
+      changed(face, false)
     },
-    select(index: number) {
-      if (loading || selection || !panel().stickers[index]) return
+    select(region: Face, index: number) {
+      if (loading || selection || !design.panels[region].stickers[index]) return
       interrupt()
-      selection = { index, before: panel() }
-      refresh()
+      face = region
+      selection = { index, initial: index, before: snapshot() }
+      changed(face, false)
     },
     transform(scale: number, angle: number) {
       if (!selection || !Number.isFinite(scale) || !Number.isFinite(angle)) return
@@ -327,14 +263,14 @@ export function createPainting(
         scale: Math.max(0.01, Math.min(4, scale)),
         angle: Math.max(-180, Math.min(180, angle)),
       })
-      refresh()
+      changed(face, false)
     },
     finish() {
       if (!selection) return
       interrupt()
       const { index, before } = selection
       selection = undefined
-      const previous = before.stickers[index]
+      const previous = face === before.face && before.panels[face].stickers[index]
       const { x, y, scale, angle } = panel().stickers[index]
       if (
         previous &&
@@ -343,8 +279,8 @@ export function createPainting(
         previous.scale === scale &&
         previous.angle === angle
       ) {
-        design.panels[face] = before
-        refresh()
+        rollback(before)
+        changed(face, false)
       } else {
         commit(before)
       }
@@ -352,23 +288,25 @@ export function createPainting(
     cancel() {
       if (!selection) return
       interrupt()
-      design.panels[face] = selection.before
+      rollback(selection.before)
       selection = undefined
-      refresh()
+      changed("all", false)
     },
     remove() {
       if (!selection) return
       interrupt()
-      const { index, before } = selection
-      if (!before.stickers[index]) return painting.cancel()
+      const { initial, before } = selection
+      const original = before.panels[before.face]
+      if (!original.stickers[initial]) return painting.cancel()
       selection = undefined
-      design.panels[face] = { ...before, stickers: before.stickers.toSpliced(index, 1) }
+      rollback(before)
+      design.panels[face] = { ...original, stickers: original.stickers.toSpliced(initial, 1) }
       commit(before)
     },
     dispose() {
       listeners.abort()
       interrupt()
-      if (selection) design.panels[face] = selection.before
+      if (selection) rollback(selection.before)
       selection = undefined
       history.dispose()
     },
@@ -376,11 +314,10 @@ export function createPainting(
 
   canvas.addEventListener("pointerdown", down, { signal })
   canvas.addEventListener("pointermove", move, { signal })
-  canvas.addEventListener("pointerup", up, { signal })
+  canvas.addEventListener("pointerup", move, { signal })
   canvas.addEventListener("pointercancel", interrupt, { signal })
   canvas.addEventListener("lostpointercapture", interrupt, { signal })
-  canvas.addEventListener("keydown", keydown, { signal })
+  canvas.addEventListener("keydown", keydown, { signal, capture: true })
   window.addEventListener("blur", () => interrupt(), { signal })
-  draw()
   return painting
 }
