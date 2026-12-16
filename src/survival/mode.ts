@@ -1,42 +1,55 @@
 import * as T from "three"
 import type { GameCamera } from "../camera"
-import { gameSaveKey } from "../drive-save"
 import type { Position, Simulation } from "../game"
+import { gameSaveKey } from "../save-key"
 import { createSurvivalSave } from "./checkpoint"
-import { preferences } from "./options"
+import { developerSettings, preferences } from "./options"
 import { Run } from "./run"
 import { createHorde } from "./scene"
 import { createSurvivalUI } from "./ui"
 
-export function createSurvival(
+type Actions = Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">
+
+export function prepareSurvival(overhead = false) {
+  const settings = overhead ? undefined : developerSettings
+  const { ammoLimited } = preferences
+  const key = gameSaveKey(
+    location.pathname,
+    overhead ? "overhead" : settings ? "developer" : "survival",
+  )
+  const store = createSurvivalSave(key, () => localStorage, settings)
+  let checkpoint = store.load()
+  return {
+    needsConfirmation: store.needsConfirmation,
+    create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
+      const run = new Run(Math.random, ammoLimited, overhead ? "overhead" : settings)
+      if (checkpoint) {
+        Object.assign(car, checkpoint.pose)
+        run.restore(checkpoint.run)
+        checkpoint = undefined
+      }
+      return attachSurvival(scene, camera, car, actions, run, store)
+    },
+  }
+}
+
+export type CreateSurvival = ReturnType<typeof prepareSurvival>["create"]
+
+function attachSurvival(
   scene: T.Scene,
   camera: GameCamera,
   car: Simulation,
-  resume: boolean,
-  actions: Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">,
-  overhead = false,
+  actions: Actions,
+  run: Run,
+  store: ReturnType<typeof createSurvivalSave>,
 ) {
-  const run = new Run(
-    Math.random,
-    overhead ? "overhead" : preferences.ammoLimited ? "limited" : "standard",
-  )
-  const slot = overhead ? "overhead" : "survival"
-  const store = createSurvivalSave(gameSaveKey(location.pathname, slot), () => localStorage)
-  if (resume) {
-    const checkpoint = store.load()
-    if (checkpoint) {
-      Object.assign(car, checkpoint.pose)
-      run.restore(checkpoint.run)
-    }
-  } else store.clear()
-
   function save() {
     if (run.over) store.clear()
     else store.write(car, run)
   }
 
   const ui = createSurvivalUI(run, { ...actions, checkpoint: save })
-  const horde = createHorde(scene)
+  const horde = createHorde(scene, run.progress.tuning)
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
   const bounds = new T.Sphere()

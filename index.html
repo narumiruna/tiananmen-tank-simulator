@@ -24,7 +24,10 @@
         <div class="modes">
           <button type="button" id="start" class="primary">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3v18l14-9z"/></svg>
-            <span data-i18n="survivalMode">Survival Mode</span>
+            <span>
+              <span data-i18n="survivalMode">Survival Mode</span>
+              <small id="developerActive" data-i18n="developerMode" hidden></small>
+            </span>
             <span data-i18n="loading"></span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
           </button>
@@ -69,7 +72,7 @@
             <fieldset>
               <legend data-i18n="damageNumbers"></legend>
               <div class="numberOptions">
-                <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff"/><span data-i18n="off">Off</span></label>
+                <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff" autofocus/><span data-i18n="off">Off</span></label>
                 <label for="numbersAll"><input type="radio" name="numbers" value="all" id="numbersAll"/><span data-i18n="allEnemies">All enemies</span></label>
                 <label for="numbersBoss"><input type="radio" name="numbers" value="boss" id="numbersBoss"/><span data-i18n="bossOnly">Bosses only</span></label>
               </div>
@@ -87,8 +90,30 @@
             <p id="ammoHint" data-i18n="ammoHint"></p>
             <h3 data-i18n="rules">Survival rules</h3>
             <dl id="rules"></dl>
+            <form id="developerForm" method="dialog" aria-labelledby="developerTitle" novalidate autocomplete="off">
+              <label for="developerMode">
+                <input type="checkbox" id="developerMode" aria-controls="developerFields" aria-describedby="developerHint"/>
+                <strong id="developerTitle" data-i18n="developerMode">Developer mode</strong>
+              </label>
+              <p id="developerHint" data-i18n="developerHint"></p>
+              <section id="developerFields" aria-labelledby="developerTitle" hidden>
+                <div id="developerGroups"></div>
+                <button type="button" id="resetDeveloper" data-i18n="resetDeveloper"></button>
+              </section>
+            </form>
           </div>
-          <form method="dialog"><button type="submit" id="back" class="primary" data-i18n="backToMenu"></button></form>
+          <form method="dialog" class="optionActions" aria-labelledby="optionsTitle">
+            <button type="submit" id="back" class="primary" data-i18n="backToMenu"></button>
+            <button type="submit" id="applyDeveloper" form="developerForm" class="primary" data-i18n="applyDeveloper" hidden></button>
+          </form>
+        </dialog>
+        <dialog id="replaceDialog" aria-labelledby="replaceTitle" aria-describedby="replaceWarning">
+          <h2 id="replaceTitle" data-i18n="replaceTitle">Restart the test run?</h2>
+          <p id="replaceWarning" data-i18n="replaceWarning"></p>
+          <form method="dialog" class="optionActions" aria-labelledby="replaceTitle">
+            <button type="submit" id="cancelReplace" class="primary" data-i18n="cancel" autofocus></button>
+            <button type="submit" id="confirmReplace" value="replace" data-i18n="confirmReplace"></button>
+          </form>
         </dialog>
       </section>
       <section id="studio" hidden aria-labelledby="studioTitle"></section>

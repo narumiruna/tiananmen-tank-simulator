@@ -1,6 +1,9 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
-import { rules } from "./rules"
+import { openDeveloper, readDeveloper, saveDeveloper } from "./developer"
+import { isAmmoField, rules, statKeys, type Tuning } from "./rules"
+
+export let developerSettings: Tuning | undefined
 
 export type OverheadAngle = 60 | 90 | 45
 
@@ -38,8 +41,8 @@ function parseAngle(value: string | null): OverheadAngle {
   return 60
 }
 
-function readBest(key: "best" | "overheadBest") {
-  const best = Number(read(key))
+function parseBest(raw: string | null) {
+  const best = Number(raw)
   return Number.isSafeInteger(best) && best > 0 ? best : 0
 }
 
@@ -49,14 +52,30 @@ export const preferences: Preferences = {
   bars: read("bars") === "true",
   ammoLimited: read("ammoLimited") === "true",
   overheadAngle: parseAngle(read("overheadAngle")),
-  best: readBest("best"),
-  overheadBest: readBest("overheadBest"),
+  best: parseBest(read("best")),
+  overheadBest: parseBest(read("overheadBest")),
 }
 
 export function recordBest(cleared: number, overhead = false) {
   const key = overhead ? "overheadBest" : "best"
-  preferences[key] = Math.max(preferences[key], readBest(key))
+  preferences[key] = Math.max(preferences[key], parseBest(read(key)))
   if (cleared > preferences[key]) set(key, cleared)
+}
+
+// A storage event can reach this tab after its final frame was rendered.
+export function watchBest(overhead: boolean, signal: AbortSignal, show: (score: number) => void) {
+  const key = overhead ? "overheadBest" : "best"
+  window.addEventListener(
+    "storage",
+    (event) => {
+      if (event.key !== prefix + key) return
+      const score = parseBest(event.newValue)
+      if (score <= preferences[key]) return
+      preferences[key] = score
+      show(score)
+    },
+    { signal },
+  )
 }
 
 function showRules() {
@@ -69,25 +88,45 @@ function showRules() {
     description.textContent = parts.filter(Boolean).join(" · ")
     list.append(term, description)
   }
-  row(m.mode, m[rules.goal], m[rules.difficulty])
-  row(m.clearWave, m[rules.clear])
-  row(m.bosses, rules.minorBosses && m.minor, m.major.replace("{n}", String(rules.majorEvery)))
-  row(m.survivors, rules.keepEnemies && m.carryOver)
+  const tuning = developerSettings ?? rules
+  const { ammoLimited } = preferences
+  const choices = Math.min(
+    tuning.choices,
+    statKeys.filter((stat) => ammoLimited || !isAmmoField(stat)).length,
+  )
+  const repairChance = ammoLimited ? tuning.repairChance : 100
+  const interval = tuning.supplyEvery === rules.supplyEvery ? m.medium : m.supplyInterval
+  row(m.mode, m.endless, developerSettings ? m.developerMode : m.normal)
+  row(m.clearWave, m.boss)
+  row(
+    m.bosses,
+    tuning.majorEvery > 1 && m.minor,
+    tuning.majorEvery === 1 ? m.majorOnly : m.major.replace("{n}", String(tuning.majorEvery)),
+  )
+  row(m.survivors, m.carryOver)
   row(
     m.upgrades,
-    m[rules.growth].replace("{n}", String(rules.choices)),
-    rules.savePoints && m.canSave,
-    rules.pauseOnLevel && m.pauses,
-    `XP ×${rules.xpMultiplier}`,
+    choices === 1 ? m.singleUpgrade : m.random.replace("{n}", String(choices)),
+    m.canSave,
+    m.pauses,
+    `XP ×${tuning.xpMultiplier}`,
   )
-  row(m.armorLabel, m[rules.armorRegen])
-  const { ammoLimited } = preferences
-  row(m.ammoLabel, ammoLimited ? m.autoRefill : m.unlimited, ammoLimited && m.ammoBoxes)
+  row(
+    m.armorLabel,
+    tuning.regen > 0 && m.continuous,
+    developerSettings !== undefined && `${m.regen}: ${tuning.regen}`,
+  )
+  row(
+    m.ammoLabel,
+    ammoLimited ? tuning.refill > 0 && m.autoRefill : m.unlimited,
+    ammoLimited && developerSettings !== undefined && `${m.refill}: ${tuning.refill}`,
+    repairChance < 100 && m.ammoBoxes,
+  )
   row(
     m.supplies,
-    ammoLimited && m.ammoBoxes,
-    m.repairBoxes,
-    m[rules.supplyFrequency].replace("{n}", String(rules.supplyEvery)),
+    repairChance < 100 && `${m.ammoBoxes} +${tuning.ammoBox} (${100 - repairChance}%)`,
+    repairChance > 0 && `${m.repairBoxes} +${tuning.repair} (${repairChance}%)`,
+    interval.replace("{n}", String(tuning.supplyEvery)),
   )
 }
 
@@ -99,20 +138,38 @@ export function setupOptions() {
   const angle = get<HTMLSelectElement>("#overheadAngle")
   angle.value = String(preferences.overheadAngle)
   angle.onchange = () => set("overheadAngle", parseAngle(angle.value))
+  let saved = readDeveloper()
+  let syncDeveloper: (() => void) | undefined
   const ammoLimited = get<HTMLInputElement>("#ammoLimited")
   ammoLimited.checked = preferences.ammoLimited
   ammoLimited.onchange = () => {
     set("ammoLimited", ammoLimited.checked)
+    syncDeveloper?.()
     showRules()
   }
-  for (const input of dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')) {
+  const radios = dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')
+  for (const input of radios) {
     const value = input.value as Preferences["numbers"]
     input.checked = value === preferences.numbers
     input.onchange = () => set("numbers", value)
   }
   get("#options").onclick = () => {
     showRules()
+    syncDeveloper = openDeveloper(
+      saved,
+      developerSettings !== undefined,
+      ammoLimited,
+      (settings) => {
+        developerSettings = settings
+        get("#developerActive").hidden = !settings
+        if (settings) {
+          saved = settings
+          saveDeveloper(settings)
+        }
+      },
+    )
+    for (const input of radios) input.autofocus = input.checked
     dialog.showModal()
-    get<HTMLInputElement>('input[name="numbers"]:checked', dialog).focus()
+    get(".scrollPanel", dialog).scrollTop = 0
   }
 }

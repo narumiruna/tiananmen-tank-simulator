@@ -1,13 +1,14 @@
 import { monumentBaseSize, monumentZ, type Position } from "../game"
 import type { Enemy } from "./enemies"
 import { size } from "./figures"
-import { rules, value } from "./rules"
+import { overheadRules, value } from "./rules"
 
 export type Shot = Position & { angle: number; age: number }
 
 export const shotSpeed = 48
 export const shotLifetime = 1
-export const maxShots = 1 + Math.ceil(shotLifetime * value("rate", rules.maxRank, "overhead"))
+export const maxShots =
+  1 + Math.ceil(shotLifetime * value("rate", overheadRules.maxRank, overheadRules))
 
 // Check the short path inside the vehicle too: a walker can be closer than
 // the end of the model. Only the part outside the turret is drawn.

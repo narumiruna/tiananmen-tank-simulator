@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 import { gameSaveKey } from "../src/drive-save"
 import type { Simulation } from "../src/game"
+import type { Field } from "../src/survival/rules"
 import type { Run } from "../src/survival/run"
 
 declare global {
@@ -40,25 +41,36 @@ async function setAmmoLimit(page: Page, limited: boolean) {
   await page.locator("#back").click()
 }
 
-async function start(page: Page) {
+async function start(page: Page, batch = 3) {
   await page.locator("#start").click()
+  await expectStarted(page, batch)
+}
+
+async function expectStarted(page: Page, batch: number) {
   await expect(page.locator("#stage")).toBeFocused()
   await expect(page.locator("#wave")).toHaveText("1")
-  await page.waitForFunction(() => window.run?.enemies.length === 3 && !window.run.over, null, {
-    timeout: 30_000,
-  })
+  await page.waitForFunction(
+    (size) => window.run?.enemies.length === size && !window.run.over,
+    batch,
+    {
+      timeout: 30_000,
+    },
+  )
   await expect(page.locator("#compass")).toBeHidden()
   await expect(page.locator("#boss")).toBeHidden()
   await expect(page.locator("#reticle")).toBeVisible()
 }
 
-async function levelUp(page: Page) {
-  await page.evaluate(() => {
-    const p = window.run.progress
-    p.earn(80 + (p.level - 1) * 30 - p.xp)
-  })
+async function levelUp(page: Page, { base = 80, multiplier = 1, choices = 3 } = {}) {
+  await page.evaluate(
+    ({ base, multiplier }) => {
+      const p = window.run.progress
+      p.earn((base + (p.level - 1) * 30 - p.xp) / multiplier)
+    },
+    { base, multiplier },
+  )
   await expect(page.locator("#upgradeTitle")).toBeFocused()
-  await expect(page.locator("#choices button")).toHaveCount(3)
+  await expect(page.locator("#choices button")).toHaveCount(choices)
 }
 
 test("both modes start without audio output and recover on a later gesture", async ({ page }) => {
@@ -298,6 +310,372 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
   await expect(page.locator("#kills")).toHaveText("0")
   await page.waitForFunction(() => window.run.overhead && window.run.shots.length > 1)
   await expect(page.locator("#ammoRow")).toBeHidden()
+})
+
+const developerSave = gameSaveKey("/", "developer")
+const developerSettings = gameSaveKey("/", "developer-settings")
+const survivalSave = gameSaveKey("/", "survival")
+const bestKey = "tiananmen-tank-simulator.survival.best"
+
+function stored(page: Page, key: string) {
+  return page.evaluate((key) => localStorage.getItem(key), key)
+}
+
+async function developerField(page: Page, name: Field) {
+  const selector = `input[name="${name}"]`
+  const summary = page.locator(`#developerFields details:not([open]):has(${selector}) > summary`)
+  if (await summary.count()) await summary.click()
+  return page.locator(`#developerFields ${selector}`)
+}
+
+async function configureDeveloper(page: Page, values: Partial<Record<Field, number>>) {
+  await page.locator("#options").click()
+  await page.locator("#developerMode").check()
+  for (const key of Object.keys(values) as Field[]) {
+    const field = await developerField(page, key)
+    await field.fill(String(values[key]))
+  }
+  await page.locator("#applyDeveloper").click()
+  await expect(page.locator("#optionsDialog")).toBeHidden()
+  await expect(page.locator("#developerActive")).toBeVisible()
+}
+
+test("overhead ignores developer tuning and follows only its own record across tabs", async ({
+  page,
+}) => {
+  await setAmmoLimit(page, true)
+  await configureDeveloper(page, { batch: 1, xpBase: 40 })
+  await page.locator("#overhead").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.waitForFunction(() => window.run?.overhead)
+  expect(await page.evaluate(() => window.run.developer)).toBe(false)
+  await expect(page.locator("#ammoRow")).toBeHidden()
+  await expect(page.locator("#xp")).toHaveText("0/80 XP")
+  await page.evaluate(() => {
+    Object.assign(window.run, { cleared: 2, wave: 3 })
+    window.run.progress.armor = 0
+  })
+  const best = page.locator("#best")
+  await expect(best).toHaveText("2")
+  const other = await page.context().newPage()
+  await other.goto("/")
+  await other.evaluate(async (url) => {
+    const { recordBest } = await import(url)
+    recordBest(8)
+    recordBest(4, true)
+  }, "/src/survival/options.ts")
+  await expect(best).toHaveText("4")
+  await other.close()
+  expect(await stored(page, bestKey)).toBe("8")
+  expect(await stored(page, developerSave)).toBeNull()
+  await page.locator("#resultsMenu").click()
+  await start(page, 1)
+  await expect(page.locator("#xp")).toHaveText("0/40 XP")
+  await expect(page.locator("#ammoRow")).toBeVisible()
+})
+
+test("developer drafts gate ammo fields, preview maximum ranks and focus invalid values", async ({
+  page,
+}) => {
+  const mode = page.locator("#developerMode")
+  const limited = page.locator("#ammoLimited")
+  const fields = page.locator("#developerFields input[type=number]")
+  const preview = page.locator("output[data-stat=crush]")
+  const apply = page.locator("#applyDeveloper")
+  await expect(page.locator("#developerActive")).toBeHidden()
+  await page.locator("#options").click()
+  await expect(mode).not.toBeChecked()
+  await mode.press("Space")
+  await expect(fields).toHaveCount(37)
+  await expect(page.locator("#developerFields details")).toHaveCount(4)
+  const enabled = page.locator("#developerFields input[type=number]:enabled")
+  await expect(enabled).toHaveCount(31)
+  const disabled = page.locator("#developerFields input:disabled")
+  expect(
+    await disabled.evaluateAll((inputs) =>
+      inputs.map((input) => input.getAttribute("name")).sort(),
+    ),
+  ).toEqual(["ammoBox", "capacity", "capacityStep", "refill", "refillStep", "repairChance"])
+  await limited.check()
+  await expect(enabled).toHaveCount(37)
+  await limited.uncheck()
+  await expect(enabled).toHaveCount(31)
+
+  const step = await developerField(page, "crushStep")
+  await expect(preview).toHaveText("160")
+  await step.fill("20")
+  await expect(preview).toHaveText("180")
+  const rank = await developerField(page, "maxRank")
+  await rank.fill("3")
+  await expect(preview).toHaveText("140")
+  await page.locator("#back").click()
+  await expect(page.locator("#developerActive")).toBeHidden()
+  await page.locator("#options").click()
+  await expect(mode).not.toBeChecked()
+  await mode.check()
+  await expect(step).toHaveValue("16")
+  await expect(rank).toHaveValue("5")
+
+  const choices = await developerField(page, "choices")
+  await choices.fill("10")
+  const delay = await developerField(page, "minDelay")
+  await delay.fill("7")
+  await page.locator("#developerFields details:has(input[name=choices]) > summary").click()
+  await apply.click()
+  await expect(choices).toBeFocused()
+  await expect(choices).toHaveAttribute("aria-invalid", "true")
+  await expect(page.locator("#developerError")).toBeVisible()
+  await choices.fill("9")
+  await apply.click()
+  await expect(delay).toBeFocused()
+  await delay.fill("1")
+  const speed = await developerField(page, "speed")
+  await speed.fill("200")
+  await apply.click()
+  await expect(speed).toBeFocused()
+  await speed.fill("100")
+  await step.clear()
+  await apply.click()
+  await expect(step).toBeFocused()
+  await expect(page.locator("#optionsDialog")).toBeVisible()
+  expect(await stored(page, developerSettings)).toBeNull()
+  await step.fill("20")
+  await apply.click()
+  await expect(page.locator("#developerActive")).toBeVisible()
+  const saved = await stored(page, developerSettings)
+  expect(saved).not.toBeNull()
+
+  await page.locator("#options").click()
+  await limited.check()
+  await page.locator("#resetDeveloper").click()
+  await expect(step).toHaveValue("16")
+  await expect(choices).toHaveValue("3")
+  await expect(preview).toHaveText("160")
+  await expect(limited).toBeChecked()
+  await page.keyboard.press("Escape")
+  expect(await stored(page, developerSettings)).toBe(saved)
+  await page.locator("#options").click()
+  await expect(mode).toBeChecked()
+  await expect(step).toHaveValue("20")
+  await expect(choices).toHaveValue("9")
+  await expect(limited).toBeChecked()
+  await step.clear()
+  await mode.uncheck()
+  await expect(page.locator("#developerFields")).toBeHidden()
+  await expect(enabled).toHaveCount(0)
+  await step.evaluate((element) => (element as HTMLInputElement).focus())
+  await expect(step).not.toBeFocused()
+  await apply.click()
+  await expect(page.locator("#optionsDialog")).toBeHidden()
+  await expect(page.locator("#developerActive")).toBeHidden()
+  expect(await stored(page, developerSettings)).toBe(saved)
+})
+
+test("developer rank limits include stored ammo stats even while their fields are disabled", async ({
+  page,
+}) => {
+  await setAmmoLimit(page, true)
+  await configureDeveloper(page, { capacity: 94 })
+  const saved = await stored(page, developerSettings)
+  await page.locator("#options").click()
+  await page.locator("#ammoLimited").uncheck()
+  const rank = await developerField(page, "maxRank")
+  await rank.fill("6")
+  await page.locator("#applyDeveloper").click()
+  await expect(rank).toBeFocused()
+  await expect(page.locator("#developerError")).toContainText("99")
+  expect(await stored(page, developerSettings)).toBe(saved)
+  await page.locator("#resetDeveloper").click()
+  await page.locator("#applyDeveloper").click()
+  await page.locator("#options").click()
+  await page.locator("#ammoLimited").check()
+  await expect(await developerField(page, "capacity")).toHaveValue("94")
+  await expect(rank).toHaveValue("5")
+})
+
+test("developer spawns, XP and pending upgrades resume separately from the normal save and best", async ({
+  page,
+}) => {
+  await page.locator("#language").selectOption("en")
+  await start(page)
+  await page.evaluate(() => {
+    window.run.wave = 3
+    window.run.cleared = 2
+    window.run.progress.earn(17)
+  })
+  await expect(page.locator("#wave")).toHaveText("3")
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  const normal = await stored(page, survivalSave)
+  expect(normal).not.toBeNull()
+  expect(await stored(page, bestKey)).toBe("2")
+
+  await configureDeveloper(page, {
+    batch: 2,
+    xpBase: 40,
+    xpMultiplier: 2,
+    choices: 1,
+    pointsPerLevel: 2,
+  })
+  await start(page, 2)
+  await page.evaluate(() => window.run.progress.earn(19))
+  await expect(page.locator("#xp")).toHaveText("38/40 XP")
+  await levelUp(page, { base: 40, multiplier: 2, choices: 1 })
+  await expect(page.locator("#upgradeLevel")).toHaveText("2")
+  await expect(page.locator("#available")).toHaveText("2")
+  const offers = await page.evaluate(() => window.run.progress.choices)
+  await page.reload()
+  await observeRun(page)
+  await expect(page.locator("#developerActive")).toBeHidden()
+  expect(await stored(page, developerSave)).not.toBeNull()
+  await page.locator("#options").click()
+  await expect(page.locator("#developerMode")).not.toBeChecked()
+  await page.locator("#developerMode").check()
+  await expect(await developerField(page, "batch")).toHaveValue("2")
+  await expect(await developerField(page, "xpBase")).toHaveValue("40")
+  await page.locator("#applyDeveloper").click()
+  await page.locator("#start").click()
+  await expect(page.locator("#upgradeTitle")).toBeFocused()
+  await expect(page.locator("#available")).toHaveText("2")
+  expect(await page.evaluate(() => window.run.progress.choices)).toEqual(offers)
+  await page.keyboard.press("1")
+  await expect(page.locator("#available")).toHaveText("1")
+  await page.locator("#savePoints").click()
+  await expect(page.locator("#xp")).toHaveText("0/70 XP")
+  await page.evaluate(() => {
+    window.run.wave = 6
+    window.run.cleared = 5
+  })
+  await expect(page.locator("#wave")).toHaveText("6")
+  expect(await stored(page, bestKey)).toBe("2")
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await expect(page.locator("#resultsTitle")).toBeFocused()
+  await expect(page.locator("#cleared")).toHaveText("5")
+  await expect(page.locator("#best")).toContainText("Not ranked")
+  expect(await stored(page, developerSave)).toBeNull()
+  await page.locator("#retry").click()
+  await expect(page.locator("#xp")).toHaveText("0/40 XP")
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  await expect(page.locator("#developerActive")).toBeVisible()
+  const retry = await stored(page, developerSave)
+  expect(retry).not.toBeNull()
+  await page.locator("#options").click()
+  await page.locator("#developerMode").uncheck()
+  await page.locator("#applyDeveloper").click()
+  expect(await stored(page, survivalSave)).toBe(normal)
+  expect(await stored(page, bestKey)).toBe("2")
+  await page.locator("#start").click()
+  await expect(page.locator("#wave")).toHaveText("3")
+  await expect(page.locator("#xp")).toHaveText("17/80 XP")
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await expect(page.locator("#resultsTitle")).toBeFocused()
+  await expect(page.locator("#best")).toHaveText("2")
+  expect(await stored(page, developerSave)).toBe(retry)
+})
+
+test("developer ammo switches preserve upgrades; replacing a run requires confirmation", async ({
+  page,
+}) => {
+  // Advance the simulation, not the WebGL frame clock, for each full set of supplies.
+  async function supplies() {
+    return page.evaluate(() => {
+      window.run.step(4, window.car, () => false)
+      return window.run.progress.supplies.map((box) => box.kind)
+    })
+  }
+  await setAmmoLimit(page, true)
+  await configureDeveloper(page, {
+    capacity: 13,
+    crushStep: 20,
+    maxRank: 3,
+    choices: 9,
+    repairChance: 0,
+    supplyEvery: 1,
+  })
+  await start(page)
+  await expect(page.locator("#ammo")).toHaveText("13/13")
+  expect(await supplies()).toEqual(Array(4).fill("ammo"))
+  await levelUp(page, { choices: 9 })
+  const crush = page.locator("#choices button[data-stat=crush]")
+  await expect(crush.locator("strong")).toHaveText("80 → 100")
+  await crush.click()
+  await expect(page.locator("#stage")).toBeFocused()
+  expect(await page.evaluate(() => window.run.progress.stat("crush"))).toBe(100)
+  await levelUp(page, { choices: 9 })
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#options").click()
+  await page.locator("#developerMode").check()
+  const chance = await developerField(page, "repairChance")
+  await expect(chance).toHaveValue("0")
+  await chance.clear()
+  await page.locator("#ammoLimited").uncheck()
+  await expect(chance).toBeDisabled()
+  await page.locator("#applyDeveloper").click()
+  await page.locator("#start").click()
+  await expect(page.locator("#upgradeTitle")).toBeFocused()
+  await expect(page.locator("#upgradeLevel")).toHaveText("3")
+  await expect(page.locator("#choices button")).toHaveCount(7)
+  await expect(crush.locator("strong")).toHaveText("100 → 120")
+  expect(await page.evaluate(() => window.run.progress.supplies)).toEqual([])
+  await page.keyboard.press("8")
+  await expect(page.locator("#upgradeDialog")).toBeVisible()
+  await page.keyboard.press("7")
+  await expect(page.locator("#stage")).toBeFocused()
+  expect(await supplies()).toEqual(Array(4).fill("repair"))
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+
+  const old = await stored(page, developerSave)
+  expect(old).not.toBeNull()
+  await page.locator("#options").click()
+  await page.locator("#ammoLimited").check()
+  await expect(await developerField(page, "repairChance")).toHaveValue("0")
+  await chance.fill("100")
+  await page.locator("#applyDeveloper").click()
+  expect(await stored(page, developerSave)).toBe(old)
+  const startButton = page.locator("#start")
+  for (const cancel of ["button", "Escape"]) {
+    await startButton.click()
+    await expect(page.locator("#replaceDialog")).toBeVisible()
+    await expect(page.locator("#game")).toBeHidden()
+    if (cancel === "button") await page.locator("#cancelReplace").click()
+    else await page.keyboard.press("Escape")
+    await expect(startButton).toBeFocused()
+    expect(await stored(page, developerSave)).toBe(old)
+  }
+  await startButton.click()
+  await page.locator("#confirmReplace").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#level")).toHaveText("1")
+  await expect(page.locator("#ammo")).toHaveText("13/13")
+  expect(await supplies()).toEqual(Array(4).fill("repair"))
+  await levelUp(page, { choices: 9 })
+  const ninth = await page.evaluate(() => window.run.progress.choices[8])
+  await expect(page.locator("#choices button").last()).toHaveAttribute("aria-keyshortcuts", "9")
+  await page.keyboard.press("9")
+  await expect(page.locator("#stage")).toBeFocused()
+  expect(await page.evaluate((stat) => window.run.progress.ranks[stat], ninth)).toBe(1)
+  await page.evaluate(() => window.run.progress.earn(13))
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  const replacement = await stored(page, developerSave)
+  expect(replacement).not.toBeNull()
+  expect(replacement).not.toBe(old)
+  await page.reload()
+  await observeRun(page)
+  await configureDeveloper(page, {})
+  await page.locator("#start").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#xp")).toHaveText("13/110 XP")
+  expect(await page.evaluate(() => window.run.progress.supplies.map((box) => box.kind))).toEqual(
+    Array(4).fill("repair"),
+  )
 })
 
 test("ammo limits apply to the next resume without resetting the run", async ({ page }) => {
@@ -970,6 +1348,66 @@ test.describe("touch", () => {
     await expect(button).not.toHaveClass(/active/)
     expect(await page.evaluate(() => window.car.heading)).toBeCloseTo(Math.PI / 2)
     expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(-Math.PI / 2)
+  })
+
+  test("all locales: developer upgrades reach the last card by touch in both orientations", async ({
+    page,
+  }) => {
+    test.slow()
+    const mode = page.locator("#developerMode")
+    const cards = page.locator("#choices button")
+    for (const [i, locale] of locales.entries()) {
+      const width = [390, 320, 375][i]
+      const height = [844, 568, 667][i]
+      await page.setViewportSize({ width, height })
+      await page.locator("#language").selectOption(locale)
+      await page.locator("#options").tap()
+      await expect(mode).toHaveAccessibleName(["Developer mode", "開発者モード", "開發者模式"][i])
+      if (i === 0) await mode.tap()
+      await page.locator("#developerFields details:has(input[name=choices]) > summary").tap()
+      const input = page.locator("#developerFields input[name=choices]")
+      await input.tap()
+      await expect(input).toBeFocused()
+      await input.fill("9")
+      await expect(input).toHaveAccessibleName(
+        ["Max cards per upgrade", "強化時の最大カード枚数", "每次最多卡片數"][i],
+      )
+      await page.locator("#applyDeveloper").tap()
+      await expect(page.locator("#developerActive")).toBeInViewport()
+
+      for (const count of [9, 7]) {
+        await page.locator("#options").tap()
+        await page.locator("#ammoLimited").tap()
+        await expect(page.locator("#rules")).toContainText(
+          [`up to ${count} random`, `最大 ${count} 項目`, `最多 ${count} 選`][i],
+        )
+        await page.locator("#back").tap()
+        await page.locator("#start").tap()
+        await expectStarted(page, 3)
+        for (const size of [
+          { width, height },
+          { width: height, height: width },
+        ]) {
+          await page.setViewportSize(size)
+          await levelUp(page, { choices: count })
+          await expect(
+            page.locator("#choices [data-stat=capacity], #choices [data-stat=refill]"),
+          ).toHaveCount(count === 9 ? 2 : 0)
+          const last = cards.last()
+          await last.scrollIntoViewIfNeeded()
+          await expect(last).toBeInViewport({ ratio: 0.98 })
+          await last.tap()
+          await expect(page.locator("#upgradeDialog")).toBeHidden()
+        }
+        await page.evaluate(() => {
+          window.run.progress.armor = 0
+        })
+        await expect(page.locator("#best")).toContainText(
+          ["Not ranked", "記録対象外", "不列入歷史最佳"][i],
+        )
+        await page.locator("#resultsMenu").tap()
+      }
+    }
   })
 
   test("switching fingers on Forward keeps the button and drive active", async ({ page }) => {

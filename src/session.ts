@@ -15,14 +15,14 @@ import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
-import type { createSurvival } from "./survival/mode"
+import type { CreateSurvival } from "./survival/mode"
 import { preferences } from "./survival/options"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
 export async function createSession(sound: Engine, menu: () => void) {
   const game = get("#game")
-  let survival: ReturnType<typeof createSurvival> | undefined
+  let survival: ReturnType<CreateSurvival> | undefined
   let overhead: ReturnType<typeof createOverheadView> | undefined
   let impact: Position | undefined
   const canvas = get<HTMLCanvasElement>("#stage")
@@ -209,37 +209,30 @@ export async function createSession(sound: Engine, menu: () => void) {
     game.removeAttribute("data-overhead")
     world.pedestrians.visible = true
   }
-  function begin(create: typeof createSurvival, resume: boolean) {
+  function begin(create: CreateSurvival) {
     view.overhead = !!overhead
     game.toggleAttribute("data-survival", true)
     game.toggleAttribute("data-overhead", view.overhead)
     world.pedestrians.visible = false
-    survival = create(
-      scene,
-      overhead?.camera ?? camera,
-      car,
-      resume,
-      {
-        suspend: input.suspend,
-        resume: input.resume,
-        menu,
-        retry() {
-          clearRun()
-          begin(create, false)
-          savedAt = performance.now()
-          canvas.focus()
-        },
+    survival = create(scene, overhead?.camera ?? camera, car, {
+      suspend: input.suspend,
+      resume: input.resume,
+      menu,
+      retry() {
+        clearRun()
+        begin(create)
+        savedAt = performance.now()
+        canvas.focus()
       },
-      view.overhead,
-    )
+    })
   }
   return {
-    start(create: typeof createSurvival | undefined, design: Design | null, topDown = false) {
+    start(create: CreateSurvival | undefined, design: Design | null, topDown = false) {
       overhead = topDown ? createOverheadView(preferences.overheadAngle) : undefined
       if (design) livery.update(design)
       else livery.clear()
       freeDriving = !create
-      if (create) begin(create, true)
+      if (create) begin(create)
       else {
         const pose = driveSave.load()
         if (pose) Object.assign(car, pose)

@@ -2,13 +2,17 @@ import { afterEach, expect, test, vi } from "vitest"
 import { activeDesign } from "../src/itasha/storage"
 import { openStudio } from "../src/itasha/studio"
 import { createSession } from "../src/session"
-import { createSurvival } from "../src/survival/mode"
+import { prepareSurvival } from "../src/survival/mode"
+
+const createSurvival = vi.hoisted(() => vi.fn())
 
 vi.mock("../src/itasha/studio", () => ({ openStudio: vi.fn() }))
 vi.mock("../src/itasha/storage", () => ({ activeDesign: vi.fn(async () => null) }))
 vi.mock("../src/session", () => ({ createSession: vi.fn() }))
 vi.mock("../src/survival/options", () => ({ setupOptions() {} }))
-vi.mock("../src/survival/mode", () => ({ createSurvival: vi.fn() }))
+vi.mock("../src/survival/mode", () => ({
+  prepareSurvival: vi.fn(() => ({ create: createSurvival, needsConfirmation: false })),
+}))
 vi.mock("../src/i18n", () => ({ setupLanguage() {}, translate() {} }))
 
 afterEach(() => {
@@ -30,6 +34,7 @@ async function openMenu() {
   const itasha = { ...free, focus: vi.fn() }
   const back = { onclick() {} }
   const error = { hidden: true }
+  const replace = Object.assign(new EventTarget(), { returnValue: "replace", showModal: vi.fn() })
   const audio = {
     pressed: "true",
     onclick() {},
@@ -49,11 +54,26 @@ async function openMenu() {
     ["#sound", audio],
     ["#loadError", error],
     ["#stage", stage],
+    ["#replaceDialog", replace],
   ])
   vi.stubGlobal("window", {})
   vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
   await import("../src/index")
-  return { menu, game, start, overhead, options, free, itasha, back, error, stage, left, audio }
+  return {
+    menu,
+    game,
+    start,
+    overhead,
+    options,
+    free,
+    itasha,
+    back,
+    error,
+    stage,
+    left,
+    audio,
+    replace,
+  }
 }
 
 test("the menu restores only explicit mute and removes it when sound is enabled", async () => {
@@ -177,6 +197,33 @@ test("overhead survival uses the active design and restores labels and focus on 
   expect(stage.dataset.label).toBe("stage")
   expect(left.dataset.label).toBe("left")
   expect(createSession).toHaveBeenCalledOnce()
+})
+
+test("a mismatched test run requires a fresh confirmation before starting the session", async () => {
+  const session = { start: vi.fn(), stop: vi.fn() }
+  vi.mocked(createSession).mockResolvedValue(session)
+  const { start, replace, menu, game } = await openMenu()
+  for (const result of ["cancel", "replace"]) {
+    vi.mocked(prepareSurvival).mockReturnValueOnce({
+      create: createSurvival,
+      needsConfirmation: true,
+    })
+    const request = start.onclick()
+    await vi.waitFor(() => expect(replace.showModal).toHaveBeenCalledOnce())
+    expect(replace.returnValue).toBe("cancel")
+    expect(createSession).not.toHaveBeenCalled()
+    expect(session.start).not.toHaveBeenCalled()
+    replace.returnValue = result
+    replace.dispatchEvent(new Event("close"))
+    await request
+    if (result === "cancel") {
+      expect(start.focus).toHaveBeenCalledOnce()
+      expect(menu.hidden).toBe(false)
+      expect(game.hidden).toBe(true)
+    }
+    replace.showModal.mockClear()
+  }
+  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null, false)
 })
 
 test("a failed load keeps the menu usable and permits a retry", async () => {

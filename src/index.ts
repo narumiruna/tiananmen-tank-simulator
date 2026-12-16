@@ -53,6 +53,17 @@ function backToMenu() {
   opener.focus()
 }
 
+function confirmReplacement() {
+  const dialog = get<HTMLDialogElement>("#replaceDialog")
+  dialog.returnValue = "cancel"
+  return new Promise<boolean>((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "replace"), {
+      once: true,
+    })
+    dialog.showModal()
+  })
+}
+
 async function play(button: HTMLButtonElement) {
   if (button.disabled || menu.hidden) return
   for (const item of buttons) item.disabled = true
@@ -69,7 +80,11 @@ async function play(button: HTMLButtonElement) {
       return
     }
     sound.unlock()
-    const create = button === free ? undefined : (await import("./survival/mode")).createSurvival
+    const survival =
+      button === free
+        ? undefined
+        : (await import("./survival/mode")).prepareSurvival(button === overhead)
+    if (survival?.needsConfirmation && !(await confirmReplacement())) return
     if (!session) {
       const { createSession } = await import("./session")
       session = await createSession(sound, backToMenu)
@@ -80,7 +95,7 @@ async function play(button: HTMLButtonElement) {
       element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
     }
     translate(game)
-    session.start(create, design, button === overhead)
+    session.start(survival?.create, design, button === overhead)
     opener = button
     menu.hidden = true
     game.hidden = false

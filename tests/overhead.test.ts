@@ -52,11 +52,12 @@ test.each([60, 90, 45] as const)(
 )
 
 const hidden = () => false
+const overhead = () => new Run(() => 0, true, "overhead")
 
 test.each([10, 30, 144])(
   "automatic fire at %i FPS preserves cooldown, direction and unlimited ammo",
   (fps) => {
-    const run = new Run(() => 0, "overhead")
+    const run = overhead()
     const car = new Simulation()
     run.progress.ammo = 0
     for (let i = 0; i < fps; i++) run.step(1 / fps, car, hidden)
@@ -84,7 +85,7 @@ test.each([10, 30, 144])(
 test("a shot can reach a nearby walker, pays XP only once and never pierces the monument", () => {
   const car = new Simulation()
   car.azimuth = 0
-  const run = new Run(() => 0, "overhead")
+  const run = overhead()
   const walker = enemyAt({ x: 0, z: car.z - 3 }, car, 1, 0, Math.random, "walker")
   run.enemies.push(walker)
   run.step(0.1, car, hidden)
@@ -100,7 +101,7 @@ test("a shot can reach a nearby walker, pays XP only once and never pierces the 
 test("overhead waves prefer nearby offscreen positions but can expand beyond the view", () => {
   const car = new Simulation()
   for (const edge of [20, 40]) {
-    const run = new Run(() => 0, "overhead")
+    const run = overhead()
     run.step(0, car, (p) => Math.hypot(p.x - car.x, p.z - car.z) <= edge)
     expect(run.enemies).toHaveLength(3)
     for (const enemy of run.enemies) {
@@ -114,7 +115,7 @@ test("overhead waves prefer nearby offscreen positions but can expand beyond the
 test("clearing a boss with auto-fire awards one level before the next wave", () => {
   const car = new Simulation()
   car.azimuth = 0
-  const run = new Run(() => 0, "overhead")
+  const run = overhead()
   const boss = enemyAt({ x: car.x, z: car.z - 10 }, car, 1, 0, Math.random, "walker", "king")
   boss.hp = 40
   run.enemies.push(boss)
@@ -130,8 +131,8 @@ test("clearing a boss with auto-fire awards one level before the next wave", () 
 })
 
 test("standard and limited runs never auto-fire", () => {
-  for (const mode of ["standard", "limited"] as const) {
-    const run = new Run(() => 0, mode)
+  for (const limited of [false, true]) {
+    const run = new Run(() => 0, limited)
     run.step(3, new Simulation(), hidden)
     expect(run.shots).toEqual([])
     expect(run.progress.stat("rate")).toBe(1)

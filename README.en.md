@@ -15,7 +15,7 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** for a read-only summary of normal Survival rules. You can set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
@@ -37,6 +37,16 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
 - Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed. On touchscreens, use the direction buttons.
 - Aim independently of movement by pointing with the mouse or touching the scene. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
+
+### Developer mode
+
+Developer settings apply to **Survival Mode** only. They do not affect **Overhead Survival**.
+
+At the bottom of **Game Options**, enable **Developer mode** to adjust player stats, upgrades, supplies, and waves. The preview shows stats at maximum rank as you edit. Unlimited ammo leaves 31 fields editable. Enable **Limit ammo** for all [37 fields, units, ranges, and steps](docs/prd/survival-mode.md#開發者模式數值限制) (Traditional Chinese). Disabled fields retain their last applied values.
+
+- The switch and your edits take effect only when you select **Apply settings**. **Restore defaults** changes only the draft. Press `Esc` to discard it. Scroll through upgrade cards on mobile or press the matching number key (up to `9`).
+- Test runs have a separate save and never count toward your best score. Matching values resume the run. If values differ, you’ll be asked to confirm a restart before play. Changing **Limit ammo** alone won’t restart the run.
+- Returning to the menu keeps the switch as set. Reloading turns it off but keeps the last applied values in your browser. To resume normal play, turn developer mode off and apply.
 
 ## Itasha Studio
 

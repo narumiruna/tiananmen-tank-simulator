@@ -1,4 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest"
+import { gameSaveKey } from "../src/save-key"
+import { rules } from "../src/survival/rules"
 
 const prefix = "tiananmen-tank-simulator.survival."
 const defaults = {
@@ -11,6 +13,7 @@ const defaults = {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.resetModules()
 })
@@ -29,15 +32,34 @@ function controls() {
   const ammoLimited = { checked: false, onchange() {} }
   const overheadAngle = { value: "", onchange() {} }
   const numbers = ["off", "all", "boss"].map((value) => ({ value, checked: false, onchange() {} }))
+  const options = { onclick() {} }
+  const active = { hidden: true }
+  const summary = new Map<string, string>()
   const elements = new Map<string, object>([
     ["#bars", bars],
     ["#ammoLimited", ammoLimited],
     ["#overheadAngle", overheadAngle],
-    ["#options", {}],
-    ["#optionsDialog", { querySelectorAll: () => numbers }],
+    ["#options", options],
+    ["#developerActive", active],
+    [
+      "#optionsDialog",
+      { querySelectorAll: () => numbers, querySelector: () => ({}), showModal() {} },
+    ],
+    [
+      "#rules",
+      {
+        replaceChildren: () => summary.clear(),
+        append(term: HTMLElement, description: HTMLElement) {
+          summary.set(term.textContent, description.textContent)
+        },
+      },
+    ],
   ])
-  vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
-  return { bars, numbers, ammoLimited, overheadAngle }
+  vi.stubGlobal("document", {
+    querySelector: (selector: string) => elements.get(selector),
+    createElement: () => ({}),
+  })
+  return { bars, numbers, ammoLimited, overheadAngle, options, active, summary }
 }
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
@@ -125,6 +147,105 @@ test("each survival mode keeps its own best even when another tab sets a record"
   vi.resetModules()
   const restored = await import("../src/survival/options")
   expect(restored.preferences).toEqual(preferences)
+})
+
+test("developer values are path-scoped, validated and never turn on the switch at load", async () => {
+  const data = storage()
+  const location = { pathname: "/alpha/index.html" }
+  vi.stubGlobal("location", location)
+  const { readDeveloper, saveDeveloper } = await import("../src/survival/developer")
+  const custom = { ...rules, crushStep: 20, maxRank: 3, repairChance: 0 }
+  saveDeveloper(custom)
+  const key = gameSaveKey("/alpha", "developer-settings")
+  expect(JSON.parse(data.get(key) ?? "null")).toEqual(custom)
+  location.pathname = "/beta/"
+  expect(readDeveloper()).toEqual(rules)
+  location.pathname = "/alpha/"
+  expect(readDeveloper()).toEqual(custom)
+  const reloaded = await import("../src/survival/options")
+  expect(reloaded.developerSettings).toBeUndefined()
+  for (const corrupt of ["{", "{}", JSON.stringify({ ...custom, minDelay: 10 })]) {
+    data.set(key, corrupt)
+    expect(readDeveloper()).toEqual(rules)
+    expect(data.get(key)).toBe(corrupt)
+  }
+})
+
+test("applied developer settings survive blocked storage and show effective rules", async () => {
+  const blocked = () => {
+    throw new Error("blocked")
+  }
+  vi.stubGlobal("location", { pathname: "/" })
+  vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked })
+  const { options, active, ammoLimited, summary } = controls()
+  const panel = await import("../src/survival/developer")
+  const open = vi.spyOn(panel, "openDeveloper").mockReturnValue(() => {})
+  const survival = await import("../src/survival/options")
+  survival.setupOptions()
+  options.onclick()
+  const [initial, enabled, , apply] = open.mock.calls[0]
+  expect(initial).toEqual(rules)
+  expect(enabled).toBe(false)
+  const custom = { ...rules, choices: 9, supplyEvery: 7, repairChance: 0 }
+  apply(custom)
+  expect(survival.developerSettings).toBe(custom)
+  expect(active.hidden).toBe(false)
+  options.onclick()
+  expect(open.mock.lastCall?.slice(0, 2)).toEqual([custom, true])
+  expect(summary.get("Upgrades")).toContain("7")
+  expect(summary.get("Supplies")).toContain("Every 7s")
+  expect(summary.get("Supplies")).not.toMatch(/Ammo boxes|Medium/)
+  ammoLimited.checked = true
+  ammoLimited.onchange()
+  expect(summary.get("Upgrades")).toContain("9")
+  expect(summary.get("Supplies")).toContain("Ammo boxes")
+  expect(summary.get("Supplies")).not.toContain("Repair kits")
+  apply({ ...custom, repairChance: 100, majorEvery: 1, choices: 1 })
+  options.onclick()
+  expect(summary.get("Bosses")).toBe("Major boss each wave")
+  expect(summary.get("Upgrades")).toContain("One random upgrade")
+  expect(summary.get("Supplies")).toContain("Repair kits")
+  expect(summary.get("Supplies")).not.toContain("Ammo boxes")
+  expect(summary.get("Ammo")).not.toContain("Ammo boxes")
+  apply()
+  expect(survival.developerSettings).toBeUndefined()
+  expect(active.hidden).toBe(true)
+  expect(survival.preferences.ammoLimited).toBe(true)
+})
+
+test("a developer run using defaults never records a clear or a game over", async () => {
+  const records = storage()
+  records.set(`${prefix}best`, "1")
+  const options = await import("../src/survival/options")
+  const recordBest = vi.spyOn(options, "recordBest")
+  const { Run } = await import("../src/survival/run")
+  const { createSurvivalUI } = await import("../src/survival/ui")
+  const element = {
+    addEventListener: vi.fn(),
+    toggleAttribute: vi.fn(),
+    setAttribute: vi.fn(),
+    hasAttribute: () => false,
+    style: { setProperty: vi.fn() },
+    showModal: vi.fn(),
+  }
+  vi.stubGlobal("document", { querySelector: () => element })
+  vi.stubGlobal("window", new EventTarget())
+  const run = new Run(Math.random, false, rules)
+  const ui = createSurvivalUI(run, {
+    checkpoint: vi.fn(),
+    retry: vi.fn(),
+    menu: vi.fn(),
+    suspend: vi.fn(),
+    resume: vi.fn(),
+  })
+  run.cleared = 4
+  ui.update()
+  run.progress.armor = 0
+  ui.update()
+  expect(element.showModal).toHaveBeenCalledOnce()
+  expect(recordBest).not.toHaveBeenCalled()
+  expect(options.preferences.best).toBe(1)
+  expect(records.get(`${prefix}best`)).toBe("1")
 })
 
 test("an older tab cannot replace a newer best with a lower clear count", async () => {
