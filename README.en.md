@@ -109,7 +109,8 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
 - The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Bosses wear corresponding outfits and have additional mutations.
 - In Free Mode, [pedestrians](src/pedestrians.ts) walk along the riverbanks on either side of the bridges and on the paths outside the flower beds. They stay clear of bridge approaches, stop when the game pauses, and return to their starting positions on reset. They remain still when reduced motion is enabled.
-- [Endless Survival requirements and acceptance tests](docs/prd/survival-mode.md) · [Free Mode and Itasha Studio requirements and acceptance tests](docs/prd/tank-simulator.md) · [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)
+- Requirements and acceptance tests (in Traditional Chinese): [Survival Mode](docs/prd/survival-mode.md) · [Overhead Survival](docs/prd/overhead-survival.md) · [Free Mode](docs/prd/free-mode.md) · [Itasha Studio](docs/prd/itasha-mode.md)
+- [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)
 
 ## Development
 

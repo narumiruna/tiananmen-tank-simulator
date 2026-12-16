@@ -109,7 +109,8 @@ npm run dev
 - 城樓正中央的[毛澤東肖像](public/textures/gate-portrait.png)使用提供的原始照片，未作放大或調色。
 - [虛構殭屍](src/survival/figures.ts)的服裝取材自 1949 年至今中國的日常生活，從中山裝式工作服、復古運動服、工廠吊帶褲和反光背心，到現代外送員的保溫箱。頭目沿用對應服裝，另有突變特徵。
 - 自由模式的[路人](src/pedestrians.ts)沿橋口兩側的河岸與花壇外側的廣場步道行走，避開上橋通道。暫停時路人會停下，重置後回到出發位置。系統啟用「減少動態效果」時，路人保持靜止。
-- [無限生存需求與驗收方式](docs/prd/survival-mode.md) · [自由模式與痛車模式需求與驗收方式](docs/prd/tank-simulator.md) · [場景參考圖與特效參考影片](docs/visual-references.md)
+- 需求與驗收方式：[生存模式](docs/prd/survival-mode.md) · [俯視生存](docs/prd/overhead-survival.md) · [自由模式](docs/prd/free-mode.md) · [痛車模式](docs/prd/itasha-mode.md)
+- [場景參考圖與特效參考影片](docs/visual-references.md)
 
 ## 開發
 
