@@ -15,7 +15,7 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** for a read-only summary of normal Survival rules. You can set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Garage** to preview, apply, or create designs for the Kestrel 27. Open **Game Options** for a read-only summary of normal Survival rules. You can set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
@@ -49,20 +49,34 @@ At the bottom of **Game Options**, enable **Developer mode** to adjust player st
 - Test runs have a separate save and never count toward your best score. Matching values resume the run. If values differ, you’ll be asked to confirm a restart before play. Changing **Limit ammo** alone won’t restart the run.
 - Returning to the menu keeps the switch as set. Reloading turns it off but keeps the last applied values in your browser. To resume normal play, turn developer mode off and apply.
 
-## Itasha Studio
+## Garage
 
-- Paint directly on the 3D vehicle. Use the buttons in the upper left to return to the menu, start a new design, or open **My designs**. Each session starts with **Floating tools**. Drag the six-dot handle to move the palette.
+Open **Garage** from the main menu to see your active design. The Garage lists only the original appearance and your saved designs. Use **Browse mode** in the upper right to switch views without changing the preview, angle, or zoom.
+
+- **Carousel** (default): Select a neighboring thumbnail, use the previous or next button, or swipe across the carousel outside the vehicle. With focus on the carousel controls, press Left or Right to cycle through designs.
+- **Filmstrip**: Scroll the row of thumbnails below the vehicle and select a design to compare it from the same angle.
+- **Gallery**: Scroll the grid and select a card to open the 3D preview. Going back returns focus to that card.
+
+Drag the vehicle to rotate it, or use the arrow keys when the 3D canvas has focus. Pinch or use the scroll wheel to zoom. You can reset the view or toggle auto-rotation. It starts off and pauses when you drag.
+
+Previewing a design does not change your vehicle in the game. Choose **Apply design** or **Restore original** to change it. When you return from the main menu, the Garage opens in your last browse mode and shows the active design again.
+
+### Design studio
+
+Choose **New design** to start with a blank design, or select a saved design to edit it.
+
+- Paint directly on the 3D vehicle. Use the buttons in the upper left to return to the Garage or start a new design. Each session starts with **Floating tools**. Drag the six-dot handle to move the palette.
 - Open **Tool layout** in the upper right and select the thumbnail for **Side panel**, **Bottom bar**, or **Floating tools**. Switching layouts keeps your design, color, and camera view. On portrait phones, the side panel appears below the vehicle.
 - A blank design keeps the model’s original green tones and patina until you set a base color. Artwork wraps directly around the painted exterior, with no extra panels. The upper shell has its own wrap and moves independently of the lower body.
 - Select **Rotate** and drag, or drag with the right mouse button. Use the mouse wheel, zoom buttons, or a pinch in Rotate mode. You can also choose **Full**, **Detail**, **Side**, or **Top**. Select **Sticker** to resume positioning a sticker.
 - Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. Paint across curved edges, or tap or drag on the vehicle to position a selected sticker. Wheels, tracks, metal details, and the background are off limits.
 - The eraser removes only brush marks. Clearing the design removes strokes and stickers from every surface without changing the base color. You can undo and redo edits.
 - Choose a PNG, JPEG, or WebP file or paste an image with `Ctrl+V` or `⌘V`. Drag, resize, rotate, or remove individual stickers. Images stay on your device. Each file can be up to 12 MiB and 16,777,216 pixels. The longest side is reduced to at most 1,024 pixels. Each design supports up to 32 stickers and 4,194,304 total sticker pixels after resizing.
-- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from **My designs**. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in Free Mode and both survival modes. The selection survives scene resets, retries, and page reloads.
+- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from the Garage. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in Free Mode and both survival modes. The selection survives scene resets, retries, and page reloads.
 
 You can still edit older designs. Saved layers now follow the new surface mapping, so check their placement in 3D and adjust as needed.
 
-Designs are stored locally in IndexedDB for this browser and game path. Clearing site data deletes them. Restore the original appearance to keep your designs for later. Deleting the active design also restores the original appearance.
+Designs are stored locally in IndexedDB for this browser and game path. The same database stores your browse mode as a separate setting. Clearing site data deletes both your designs and this setting. To delete a design, preview it in the Garage, select the trash icon, and confirm. Deleting the active design restores the original appearance. To keep the design, select the original paint and choose **Restore original** instead.
 
 ## Free Mode and Survival Mode controls
 
@@ -105,13 +119,13 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 
 ## Models and scene
 
-- The main menu and Itasha Studio share a [still image from the game](public/menu.webp) as their background. The studio loads the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode**, **Overhead Survival**, or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The main menu and the design studio share a [still image from the game](public/menu.webp) as their background. The Garage uses a [static hangar background](public/garage.webp), original artwork generated for this project. The Garage and studio load the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode**, **Overhead Survival**, or **Free Mode**. Updates and rendering stop when you return to the main menu.
 - The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
 - [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
 - The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Bosses wear corresponding outfits and have additional mutations.
 - In Free Mode, [pedestrians](src/pedestrians.ts) walk along the riverbanks on either side of the bridges and on the paths outside the flower beds. They stay clear of bridge approaches, stop when the game pauses, and return to their starting positions on reset. They remain still when reduced motion is enabled.
-- Requirements and acceptance tests (in Traditional Chinese): [Survival Mode](docs/prd/survival-mode.md) · [Overhead Survival](docs/prd/overhead-survival.md) · [Free Mode](docs/prd/free-mode.md) · [Itasha Studio](docs/prd/itasha-mode.md)
+- Requirements and acceptance tests (in Traditional Chinese): [Survival Mode](docs/prd/survival-mode.md) · [Overhead Survival](docs/prd/overhead-survival.md) · [Free Mode](docs/prd/free-mode.md) · [Garage](docs/prd/itasha-mode.md)
 - [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)
 
 ## Development
@@ -135,7 +149,7 @@ The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys ali
 
 In a game mode, ask “What are the FPS and draw calls? Are there runtime errors?” Pi can inspect game state, recent unhandled errors, and Three.js statistics. It can capture the 3D canvas without HTML overlays. The studio renders on demand, so 0 FPS is normal when idle.
 
-In Itasha Studio, try “Set the base color to `#ffb7c5`, switch to the side view, and show me a preview.” Pi can draw strokes, add PNG, JPEG, or WebP files from this project, and move, scale, and rotate stickers. Pi and manual edits share undo and redo history. Finish active strokes or sticker edits and close dialogs first. You still control saving and applying the design.
+In the Garage, create or edit a design to open the design studio. Then try “Set the base color to `#ffb7c5`, switch to the side view, and show me a preview.” Pi can draw strokes, add PNG, JPEG, or WebP files from this project, and move, scale, and rotate stickers. Pi and manual edits share undo and redo history. Finish active strokes or sticker edits and close dialogs first. You still control saving and applying the design.
 
 The [Game Bridge](dev/bridge.ts) accepts only local WebSocket connections. Production builds and `npm start` do not provide it. Tool results, including requested frames, enter the Pi conversation and may go to your configured model provider.
 

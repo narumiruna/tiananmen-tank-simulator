@@ -54,6 +54,66 @@ function lightStudio(scene: T.Scene) {
   }
 }
 
+function createPosters(renderer: T.WebGLRenderer, scene: T.Scene, model: T.Group) {
+  // Clone the stock nodes before either livery wraps them. Only the paintable
+  // meshes get separate materials and UVs; the studio's queued edits stay intact.
+  const copy = model.clone()
+  const paint = createLivery(copy)
+  const width = 384
+  const height = 216
+  const camera = new T.OrthographicCamera(-4.8, 4.8, 2.7, -2.7, 0.1, 80)
+  const center = new T.Vector3(0, 1.66, -0.52)
+  camera.position.setFromSphericalCoords(14, Math.PI / 2 - 0.32, -Math.PI / 2 - 0.61).add(center)
+  camera.lookAt(center)
+
+  function capture() {
+    const pixels = new Uint8Array(width * height * 4)
+    const previous = renderer.getRenderTarget()
+    const target = new T.WebGLRenderTarget(width, height, {
+      colorSpace: T.SRGBColorSpace,
+      samples: 4,
+    })
+    try {
+      model.visible = false
+      scene.add(copy)
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+      // A small synchronous read avoids retaining a GPU fence across context loss.
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
+      return pixels
+    } finally {
+      scene.remove(copy)
+      model.visible = true
+      renderer.setRenderTarget(previous)
+      target.dispose()
+    }
+  }
+
+  async function poster(design: Design): Promise<Blob | null> {
+    try {
+      const gl = renderer.getContext()
+      if (gl.isContextLost()) return null
+      paint.update(design)
+      const pixels = capture()
+      if (gl.isContextLost() || !pixels.some(Boolean)) return null
+      const ctx = context2D(blankCanvas(width, height))
+      const image = ctx.createImageData(width, height)
+      // WebGL rows start at the bottom; ImageData starts at the top.
+      const row = width * 4
+      for (let y = 0; y < height; y++) {
+        image.data.set(pixels.subarray(y * row, (y + 1) * row), (height - 1 - y) * row)
+      }
+      ctx.putImageData(image, 0, 0)
+      return await new Promise<Blob | null>((resolve) => ctx.canvas.toBlob(resolve, "image/webp"))
+    } catch {
+      // A failed optional thumbnail must not prevent saving or poison the next one.
+      paint.clear()
+      return null
+    }
+  }
+  return { poster, dispose: paint.clear }
+}
+
 export async function createPreview(
   canvas: HTMLCanvasElement,
   showView: (view?: keyof typeof views) => void,
@@ -64,8 +124,26 @@ export async function createPreview(
     new T.TextureLoader().loadAsync(`${base}textures/patina.webp`),
   ])
   weather(model, patina)
-  const livery = createLivery(model)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  const listeners = new AbortController()
+  try {
+    return setupPreview(canvas, showView, model, patina, renderer, listeners)
+  } catch (error) {
+    listeners.abort()
+    renderer.dispose()
+    throw error
+  }
+}
+
+function setupPreview(
+  canvas: HTMLCanvasElement,
+  showView: (view?: keyof typeof views) => void,
+  model: T.Group,
+  patina: T.Texture,
+  renderer: T.WebGLRenderer,
+  listeners: AbortController,
+) {
+  const livery = createLivery(model)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -75,26 +153,41 @@ export async function createPreview(
   const scene = new T.Scene()
   scene.add(model)
   const disposeLights = lightStudio(scene)
+  const posters = createPosters(renderer, scene, model)
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80)
   const target = new T.Vector3()
   const offset = new T.Spherical(14)
-  const listeners = new AbortController()
   const { signal } = listeners
   let frame = 0
-  let pending: { design: Design; changed: Face | "all" } | undefined
+  let sized = false
+  let spinning = false
+  let lastSpin = 0
+  let current: Design | undefined
+  let pending: Face | "all" | undefined
+
+  function pause() {
+    cancelAnimationFrame(frame)
+    frame = lastSpin = 0
+  }
 
   function draw() {
-    if (pending) {
-      livery.update(pending.design, pending.changed)
+    if (pending && current) {
+      livery.update(current, pending)
       pending = undefined
     }
     renderer.render(scene, camera)
   }
 
   function render() {
-    if (frame || !canvas.clientWidth) return
-    frame = requestAnimationFrame(() => {
+    if (frame || !sized || document.hidden || signal.aborted) return
+    frame = requestAnimationFrame((time) => {
       frame = 0
+      if (renderer.getContext().isContextLost()) return
+      if (spinning) {
+        if (lastSpin) offset.theta += Math.min(time - lastSpin, 90) * 0.00044
+        lastSpin = time
+        placeCamera()
+      }
       draw()
     })
   }
@@ -126,7 +219,8 @@ export async function createPreview(
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
-    if (!width || !height) return
+    sized = width > 0 && height > 0
+    if (!sized) return pause()
     renderer.setSize(width, height, false)
     const aspect = width / height
     const h = Math.max(5.55, 9.5 / aspect) / 2
@@ -138,14 +232,38 @@ export async function createPreview(
     render()
   }
   const observer = new ResizeObserver(resize)
+  signal.addEventListener("abort", () => {
+    observer.disconnect()
+    current = undefined
+    releaseResources()
+  })
   observer.observe(canvas)
   resize()
   orient("full")
+
+  function releaseResources() {
+    pause()
+    posters.dispose()
+    livery.clear()
+    scene.traverse((mesh) => {
+      if (!(mesh instanceof T.Mesh)) return
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    })
+    disposeLights()
+    patina.dispose()
+  }
   function restore() {
+    if (current) pending = "all"
     renderer.shadowMap.needsUpdate = true
     render()
   }
+  // Drop Three's old GPU handles before it rebuilds its caches on restoration.
+  canvas.addEventListener("webglcontextlost", releaseResources, { signal })
   canvas.addEventListener("webglcontextrestored", restore, { signal })
+  document.addEventListener("visibilitychange", () => (document.hidden ? pause() : render()), {
+    signal,
+  })
 
   const ray = new T.Raycaster()
   const pointer = new T.Vector2()
@@ -273,6 +391,18 @@ export async function createPreview(
     ...(import.meta.hot && { debug: { renderer, render: draw } }),
     orient,
     center,
+    poster(design: Design) {
+      return signal.aborted ? Promise.resolve(null) : posters.poster(design)
+    },
+    spin(enabled: boolean) {
+      if (signal.aborted || spinning === enabled) return
+      spinning = enabled
+      lastSpin = 0
+      if (enabled) {
+        showView()
+        render()
+      }
+    },
     setDrawing(enabled: boolean) {
       drawing = enabled
       cursor()
@@ -285,25 +415,16 @@ export async function createPreview(
     zoom(factor: number) {
       zoomAt(factor)
     },
-    update(design: Design, changed: Face | "all") {
+    update(design: Design, changed: Face | "all" = "all") {
       // Coalesce paint uploads across pointer samples in the same frame.
-      pending = { design, changed: pending && pending.changed !== changed ? "all" : changed }
+      current = design
+      pending = pending && pending !== changed ? "all" : changed
       render()
     },
     dispose() {
       listeners.abort()
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-      livery.clear()
-      scene.traverse((mesh) => {
-        if (!(mesh instanceof T.Mesh)) return
-        mesh.geometry.dispose()
-        mesh.material.dispose()
-      })
-      disposeLights()
-      patina.dispose()
       renderer.dispose()
-      renderer.forceContextLoss()
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
     },
   }
 }

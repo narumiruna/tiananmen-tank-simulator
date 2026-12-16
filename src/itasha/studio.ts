@@ -3,7 +3,7 @@ import { editDesign } from "../dev/studio"
 import { context2D, get } from "../dom"
 import { messages, translate } from "../i18n"
 import { blankCanvas, type Design, type Face, faces } from "./design"
-import { setupLibrary } from "./library"
+import { type StudioDesign, setupLibrary } from "./library"
 import { createPainting } from "./painting"
 import { setupPalette } from "./palette"
 import { createPreview } from "./preview"
@@ -32,8 +32,34 @@ const colors = [
 ]
 const baseColors = ["#7055d1", "#34436d", "#ed709b", "#54b7b4", "#f5f0ef", "#3f444d"]
 
-export async function openStudio(back: () => void) {
+export async function openStudio(back: (id: string | null) => void, initial?: StudioDesign) {
   const root = get("#studio")
+  const listeners = new AbortController()
+
+  function dispose() {
+    listeners.abort()
+    root.hidden = true
+    root.replaceChildren()
+  }
+  function leave(id: string | null) {
+    dispose()
+    back(id)
+  }
+
+  try {
+    await setupStudio(root, listeners.signal, leave, initial)
+  } catch (error) {
+    dispose()
+    throw error
+  }
+}
+
+async function setupStudio(
+  root: HTMLElement,
+  signal: AbortSignal,
+  leave: (id: string | null) => void,
+  initial?: StudioDesign,
+) {
   root.innerHTML = markup
   translate(root)
   for (const button of root.querySelectorAll<HTMLButtonElement>("button[data-label]")) {
@@ -44,8 +70,7 @@ export async function openStudio(back: () => void) {
   const preview = await createPreview(model, (view) => {
     for (const button of views) button.ariaPressed = String(view === button.dataset.view)
   })
-  const listeners = new AbortController()
-  const { signal } = listeners
+  signal.addEventListener("abort", () => preview.dispose())
   const palette = setupPalette(root, signal)
   const notice = get("#studioNotice")
   const ink = get<HTMLInputElement>("#ink")
@@ -64,15 +89,7 @@ export async function openStudio(back: () => void) {
   let design: Design
   let brush: "round" | "spray" | "marker" = "round"
 
-  function leave() {
-    if (import.meta.hot) observe()
-    listeners.abort()
-    painting.dispose()
-    preview.dispose()
-    root.hidden = true
-    root.replaceChildren()
-    back()
-  }
+  signal.addEventListener("abort", () => painting?.dispose())
 
   function use(
     action: "paintModel" | "eraser" | "openStickers" | "rotateModel" | "bodyColor",
@@ -101,7 +118,7 @@ export async function openStudio(back: () => void) {
   get("#zoomOut").onclick = () => preview.zoom(1.25)
   get("#resetPreview").onclick = () => preview.orient("full")
   for (const view of ["full", "detail", "side", "top"] as const) {
-    get(`[data-view="${view}"]`).onclick = () => preview.orient(view)
+    get(`[data-view="${view}"]`, root).onclick = () => preview.orient(view)
   }
 
   function choose(color: string) {
@@ -275,6 +292,8 @@ export async function openStudio(back: () => void) {
       preview.orient("full")
     },
     leave,
+    preview.poster,
+    initial,
   )
   window.addEventListener(
     "beforeunload",
@@ -294,6 +313,11 @@ export async function openStudio(back: () => void) {
       state: () => ({ unsaved: library.unsaved(), editingSticker: painting.selected }),
       edit: (tool, args) => editDesign(tool, args, root, preview, design, painting),
     })
+    signal.addEventListener("abort", () => observe())
   }
-  get("#leaveStudio").focus()
+  const exit = get("#leaveStudio")
+  exit.onkeydown = (event) => {
+    if (event.key === "Enter" && event.repeat) event.preventDefault()
+  }
+  exit.focus()
 }

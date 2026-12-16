@@ -52,7 +52,7 @@
 }
 #studio
   :where(dialog, #imageTools, .colors, #stickerTools)
-  button:where(:not(.primary, #closeSave, #closeGallery)) {
+  button:where(:not(.primary, #closeSave)) {
   border-color: #ffffff65;
   background: #14202b9e;
 }
@@ -145,44 +145,6 @@
 #studio #layoutToggle[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
-#studioLayouts {
-  --width: min(350px, 100vw - 32px);
-  position: fixed;
-  inset: calc(env(safe-area-inset-top) + 2 * var(--space) + 56px)
-    max(16px, env(safe-area-inset-right)) auto auto;
-  margin: 0;
-  width: var(--width);
-  min-width: 0;
-  max-height: calc(100dvh - 120px);
-  overflow: auto;
-  padding: 12px 8px 8px;
-  background: var(--floating);
-  color: inherit;
-  border: 1px solid var(--edge);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
-  pointer-events: auto;
-}
-@supports (top: anchor(bottom)) {
-  #studioLayouts:popover-open {
-    position-anchor: auto;
-    top: calc(anchor(bottom) + 10px);
-    right: clamp(16px, anchor(right), 100vw - var(--width) - 16px);
-  }
-}
-#studio #layoutTitle {
-  color: var(--dim);
-  font-size: 12px;
-  margin: 0 8px 9px;
-}
-#studioLayouts .studioRow button {
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  padding: 9px 2px;
-  font-size: 13px;
-  white-space: normal;
-}
 #studio[data-layout="a"] #layoutToggle,
 [data-layout-choice="a"] {
   --dock: 0 0 0 70%;
@@ -265,7 +227,6 @@
 #studio .studioRow[hidden],
 #studioNotice:empty,
 :where(#studioNotice:not(:empty)) + #previewHint,
-#galleryNotice:empty,
 #studio #saveError:empty,
 #studio #stickers:empty {
   display: none;
@@ -549,8 +510,7 @@
 }
 #studio #setBody,
 #stockPaint,
-#cancelSticker,
-#closeGallery {
+#cancelSticker {
   margin-left: auto;
 }
 #studio :is(.colors, #recent, #stickers) {
@@ -592,30 +552,6 @@
 #studio #confirmDesign .studioRow {
   justify-content: end;
   flex-wrap: wrap;
-}
-#gallery {
-  width: min(680px, 94vw);
-}
-#designs article {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding-block: 10px;
-  border-top: 1px solid var(--edge);
-  overflow-wrap: anywhere;
-}
-#designs img {
-  width: 100%;
-  border-radius: 6px;
-}
-#designs strong {
-  color: var(--gold);
-  display: block;
-}
-#studio #factory {
-  width: 100%;
-  margin-top: 12px;
 }
 #studio[data-layout="a"] {
   .studioWorkspace {
@@ -955,12 +891,6 @@
     #imageTools > :first-child {
       flex-wrap: wrap;
     }
-  }
-  #studio #designs article {
-    grid-template-columns: 64px minmax(0, 1fr);
-  }
-  #studio #designs .studioRow {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 370px) {

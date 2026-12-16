@@ -1,5 +1,12 @@
 import { expect, type Page, test } from "@playwright/test"
 
+async function openBlankStudio(page: Page, action: "click" | "tap" = "click") {
+  await page.locator("#itasha")[action]()
+  await page.locator("#garageNew")[action]()
+  await expect(page.locator("#studio")).toBeVisible()
+  await expect(page.locator("#garage")).toBeHidden()
+}
+
 async function layout(page: Page, choice: "a" | "b" | "c", action: "click" | "tap" = "click") {
   const button = page.locator(`[data-layout-choice=${choice}]`)
   await page.locator("#layoutToggle")[action]()
@@ -71,7 +78,7 @@ test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toEqual([])
 })
 
-test("the studio retries a failed model load, returns focus and never starts the square", async ({
+test("the garage retries a failed model load and studio navigation never starts the square", async ({
   page,
 }) => {
   const requests: string[] = []
@@ -80,16 +87,49 @@ test("the studio retries a failed model load, returns focus and never starts the
   await page.goto("/")
   const button = page.locator("#itasha")
   expect(requests.some((url) => url.endsWith("kestrel.glb"))).toBe(false)
+  const garage = page.locator("#garage")
+  const leaveGarage = page.locator("#leaveGarage")
   await button.click()
-  await expect(page.locator("#loadError")).toBeVisible()
+  await expect(garage).toBeVisible()
+  await expect(page.locator("#garageError")).toBeVisible()
+  await expect(leaveGarage).toBeFocused()
+  // If the editor fails too, retry must still recover the garage.
+  await page.route("**/models/kestrel.glb", (route) => route.abort(), { times: 1 })
+  await page.click("#garageNew")
+  await expect(garage).not.toHaveAttribute("inert", "")
+  await page.click("#retryGarage")
+  await expect(page.locator("#garageError")).toBeHidden()
+  await expect(page.locator("#garageModel")).toBeVisible()
+  await expect(page.locator("#garageSpin")).toBeEnabled()
+
+  // A second model request initializes the editor. A failed attempt must not leave its canvas.
+  await page.route("**/models/kestrel.glb", (route) => route.abort(), { times: 1 })
+  await page.click("#garageNew")
+  await expect(page.locator("#garageError")).toBeVisible()
+  await expect(page.locator("#studio")).toBeHidden()
+  await expect(page.locator("#modelPreview")).toHaveCount(0)
+  await page.click("#retryGarage")
+  await expect(page.locator("#leaveStudio")).toBeFocused()
+  await page.click("#leaveStudio")
+  await leaveGarage.click()
   await expect(button).toBeFocused()
   for (const locale of ["zh-TW", "en", "ja"]) {
     await page.selectOption("#language", locale)
     for (let n = 0; n < 2; n++) {
       await button.press("Enter")
+      await expect(leaveGarage).toBeFocused()
+      await expect(page.locator("#garageNew")).toBeEnabled()
+      await page.locator("#garageNew").press("Enter")
       await expect(page.locator("#leaveStudio")).toBeFocused()
+      await expect(garage).toBeHidden()
+      await expect(page.locator("#modelPreview")).toHaveCount(1)
+      await expect(page.locator("#libraryActions button")).toHaveCount(2)
+      await expect(page.locator("#newDesign")).toBeVisible()
       await expect(page.locator("#game")).toBeHidden()
       await page.locator("#leaveStudio").press("Enter")
+      await expect(garage).toBeVisible()
+      await expect(page.locator("#modelPreview")).toHaveCount(0)
+      await leaveGarage.press("Enter")
       await expect(button).toBeFocused()
     }
   }
@@ -98,7 +138,7 @@ test("the studio retries a failed model load, returns focus and never starts the
 
 test("the floating palette moves without painting and resets on re-entry", async ({ page }) => {
   await page.goto("/")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   const studio = page.locator("#studio")
   const palette = page.locator("#palette")
   await expect(studio).toHaveAttribute("data-layout", "c")
@@ -116,7 +156,7 @@ test("the floating palette moves without painting and resets on re-entry", async
   await layout(page, "b")
   await page.click("#rotateModel")
   await page.click("#leaveStudio")
-  await page.click("#itasha")
+  await page.click("#garageNew")
   await expect(studio).toHaveAttribute("data-layout", "c")
   await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
   await expect.poll(() => palette.boundingBox()).toEqual(initial)
@@ -127,7 +167,7 @@ test("the floating layout picker has unnumbered choices and dismisses without pa
 }) => {
   await page.goto("/")
   await page.selectOption("#language", "zh-TW")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   const picker = page.locator("#studioLayouts")
   const toggle = page.getByRole("button", { name: "工具配置" })
   await expect(picker).toBeHidden()
@@ -150,9 +190,11 @@ test("the floating layout picker has unnumbered choices and dismisses without pa
   await expect(toggle).toBeFocused()
 })
 
-test("canceling the floating save dialog keeps the draft unchanged", async ({ page }) => {
+test("canceling a save keeps the draft; editing and copying preserve garage selection", async ({
+  page,
+}) => {
   await page.goto("/")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   const open = page.locator("#openSave")
   const dialog = page.locator("#saveDialog")
   const name = page.locator("#designName")
@@ -174,13 +216,51 @@ test("canceling the floating save dialog keeps the draft unchanged", async ({ pa
   await expect(name).toHaveValue("Original")
   await page.click("#closeSave")
   await page.click("#leaveStudio")
+  await expect(page.locator("#garageName")).toHaveText("Original")
+  const poster = await page.evaluate(async (url) => {
+    const { gallery }: typeof import("../src/itasha/storage") = await import(url)
+    const { items } = await gallery()
+    const saved = items[0].poster
+    if (!saved) return null
+    const image = await createImageBitmap(saved)
+    const shape = [image.width, image.height]
+    image.close()
+    return shape
+  }, "/src/itasha/storage.ts")
+  expect(poster).toEqual([384, 216])
+  await page.click("#garageEdit")
+  await open.click()
+  await expect(name).toHaveValue("Original")
+  await expect(page.locator("#saveAs")).toBeEnabled()
+  await name.fill("Renamed")
+  await page.click("#saveDesign")
+  await expect(dialog).toBeHidden()
+  await page.click("#leaveStudio")
+  await expect(page.locator("#garageName")).toHaveText("Renamed")
+  await expect(page.locator("#garageCards button")).toHaveCount(2) // Stock and the renamed design.
+  await page.click("#garageEdit")
+  // Give the same-name copy a different base to identify it after abandoning a blank draft.
+  await page.click("#paintModel")
+  await page.fill("#hex", "#ff00ff")
+  await page.click("#setBody")
+  await open.click()
+  await page.click("#saveAs")
+  await expect(dialog).toBeHidden()
+  await page.click("#newDesign")
+  await page.click("#leaveStudio")
+  await expect(page.locator("#garageName")).toHaveText("Renamed")
+  await page.click("#garageEdit")
+  await expect(page.locator("#baseInk")).toHaveValue("#ff00ff")
+  await page.click("#leaveStudio")
+  await expect(page.locator("#garageCards button").filter({ hasText: "Renamed" })).toHaveCount(2)
+  await page.click("#leaveGarage")
   await expect(page.locator("#itasha")).toBeFocused()
 })
 
 test("layout changes preserve the brush, zoom, paint and history", async ({ page }) => {
   await page.setViewportSize({ width: 1350, height: 822 })
   await page.goto("/")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   const preview = page.locator("#modelPreview")
   const pink = () => magenta(page)
   await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
@@ -226,7 +306,7 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   })
   await page.goto("/")
   await page.selectOption("#language", "en")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   await layout(page, "a")
   const preview = page.locator("#modelPreview")
   const stickers = page.locator("#stickers button")
@@ -278,13 +358,13 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   await expect(page.locator("#studioNotice")).toContainText("saved")
   await page.reload()
   await page.click("#itasha")
-  await page.click("#myDesigns")
-  const original = page.locator("#designs article").filter({ hasText: "In use" })
-  await expect(original).toContainText("A")
-  await original.getByText("Delete").click()
+  await expect(page.locator("#garageName")).toHaveText("A")
+  await expect(page.locator("#garageStatus")).toHaveText("In use")
+  await page.click("#garageDelete")
+  await expect(page.locator("#garageDeleteName")).toHaveText("A")
   await page.click('[value="cancel"]')
-  await expect(page.locator("#designs article")).toHaveCount(2)
-  await original.getByText("Edit").click()
+  await expect(page.locator("#garageCards button")).toHaveCount(3)
+  await page.click("#garageEdit")
   await layout(page, "a")
   await expect(stickers).toHaveCount(2)
   await stickers.first().click()
@@ -302,13 +382,15 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   await page.click('[value="cancel"]')
   await page.click("#leaveStudio")
   await page.click('[value="discard"]')
+  await expect(page.locator("#garageName")).toHaveText("A")
+  await page.click("#leaveGarage")
   await expect(page.locator("#itasha")).toBeFocused()
   expect(uploads).toEqual([])
 })
 
 test("a sticker placed on bare enamel survives reload without a base coat", async ({ page }) => {
   await page.goto("/")
-  await page.click("#itasha")
+  await openBlankStudio(page)
   await page.click("#openStickers")
   await uploadSticker(page, "#ff00ff")
   await page.locator("#modelPreview").click({ position: await enamel(page) })
@@ -319,8 +401,7 @@ test("a sticker placed on bare enamel survives reload without a base coat", asyn
   await expect(page.locator("#studioNotice")).not.toBeEmpty()
   await page.reload()
   await page.click("#itasha")
-  await page.click("#myDesigns")
-  await page.locator("#designs article button").first().click()
+  await page.click("#garageEdit")
   await expect.poll(() => magenta(page)).toBeGreaterThan(100)
   await page.click("#openStickers")
   await expect(page.locator("#stickers button")).toHaveCount(1)
@@ -331,7 +412,7 @@ test.describe("mobile studio", () => {
 
   test("the first tap paints and history follows touch layout changes", async ({ page }) => {
     await page.goto("/")
-    await page.tap("#itasha")
+    await openBlankStudio(page, "tap")
     await expect(page.locator("#studio")).toHaveAttribute("data-layout", "c")
     await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
     await page.locator("#modelPreview").tap({ position: await enamel(page) })
@@ -347,7 +428,7 @@ test.describe("mobile studio", () => {
   test("touch orbit adds no paint and denied saves keep the draft", async ({ page }) => {
     await page.goto("/")
     await page.selectOption("#language", "en")
-    await page.tap("#itasha")
+    await openBlankStudio(page, "tap")
     await layout(page, "a", "tap")
     await page.fill("#hex", "#ff00ff")
     await layout(page, "c", "tap")

@@ -37,8 +37,12 @@ function capture(active: Screen) {
   return { jpeg: image.toDataURL("image/jpeg", 0.9).split(",")[1] }
 }
 
+function currentMode() {
+  return screen?.mode ?? (document.querySelector("#garage:not([hidden])") ? "garage" : "menu")
+}
+
 async function execute(tool: string, args: Record<string, unknown>) {
-  const mode = screen?.mode ?? "menu"
+  const mode = currentMode()
   if (tool === "game_get_state") {
     return {
       mode,
@@ -85,9 +89,7 @@ export function connectBridge() {
       }
       sample = { time, frame }
     }
-    socket.send(
-      JSON.stringify({ type: "status", mode: screen?.mode ?? "menu", fps, errors: count }),
-    )
+    socket.send(JSON.stringify({ type: "status", mode: currentMode(), fps, errors: count }))
   }
 
   function connect() {

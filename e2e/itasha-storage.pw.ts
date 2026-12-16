@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { gameSaveKey } from "../src/save-key"
 
 type Storage = typeof import("../src/itasha/storage")
 type Design = typeof import("../src/itasha/design")
@@ -100,6 +101,48 @@ test("same-name copies keep independent layers, ordered stickers and thumbnails 
   })
 })
 
+test("a large gallery reads only summaries and the active key, with or without posters", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (urls) => {
+    const db: Storage = await import(urls.storage)
+    const { createDesign }: Design = await import(urls.design)
+    const design = createDesign()
+    const first = await db.saveDesign(null, "legacy", design, true)
+    const poster = new Blob(["car preview"], { type: "image/webp" })
+    const edited = await db.saveDesign(null, "edit", design, false, poster)
+    await db.saveDesign(edited, "edited", design, false, null)
+    for (let i = 0; i < 40; i++) {
+      await db.saveDesign(null, `copy ${i}`, design, false, i % 2 ? poster : null)
+    }
+    const get = IDBObjectStore.prototype.get
+    IDBObjectStore.prototype.get = function (key) {
+      if (this.name !== "settings" || key !== "active") throw new Error("Unexpected gallery read")
+      return get.call(this, key)
+    }
+    const objectStore = IDBTransaction.prototype.objectStore
+    IDBTransaction.prototype.objectStore = function (name) {
+      if (name === "designs") throw new Error("Gallery read full designs")
+      return objectStore.call(this, name)
+    }
+    const { active, items } = await db.gallery()
+    return {
+      legacyActive: active === first,
+      count: items.length,
+      thumbnails: items.every((item) => item.thumbnail.type === "image/png"),
+      posters: items.filter((item) => item.poster?.size === poster.size).length,
+      edited: items.some((item) => item.id === edited && !("poster" in item)),
+    }
+  }, urls)
+  expect(result).toEqual({
+    legacyActive: true,
+    count: 42,
+    thumbnails: true,
+    posters: 20,
+    edited: true,
+  })
+})
+
 test("selection follows committed edits; only deleting the active design restores stock", async ({
   page,
 }) => {
@@ -145,6 +188,42 @@ test("selection follows committed edits; only deleting the active design restore
   })
 })
 
+test("a poster that exceeds quota is omitted without losing the save or its selection", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (urls) => {
+    const db: Storage = await import(urls.storage)
+    const { createDesign }: Design = await import(urls.design)
+    const design = createDesign()
+    design.color = "#123456"
+    const put = IDBObjectStore.prototype.put
+    const attempts: boolean[] = []
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === "summaries") {
+        attempts.push("poster" in value)
+        if (value.poster) throw new DOMException("Full", "QuotaExceededError")
+      }
+      return put.call(this, value, key)
+    }
+    const id = await db.saveDesign(null, "saved", design, true, new Blob(["poster"]))
+    const { active, items } = await db.gallery()
+    return {
+      attempts,
+      active: active === id,
+      names: items.map((item) => item.name),
+      thumbnail: items[0].thumbnail.type,
+      color: (await db.activeDesign())?.color,
+    }
+  }, urls)
+  expect(result).toEqual({
+    attempts: [true, false],
+    active: true,
+    names: ["saved"],
+    thumbnail: "image/png",
+    color: "#123456",
+  })
+})
+
 test("quota errors and late transaction aborts roll back layers, summary and selection", async ({
   page,
 }) => {
@@ -156,18 +235,25 @@ test("quota errors and late transaction aborts roll back layers, summary and sel
     design.color = "#abcdef"
     const b = await db.saveDesign(null, "b", design, false)
     design.color = "#999999"
+    const poster = new Blob(["poster"])
     const put = IDBObjectStore.prototype.put
+    const attempts: string[] = []
     IDBObjectStore.prototype.put = function (...args) {
-      if (this.name === "summaries") throw new DOMException("Full", "QuotaExceededError")
+      if (this.name === "summaries") {
+        attempts.push(args[0].name)
+        throw new DOMException("Full", "QuotaExceededError")
+      }
       return put.apply(this, args)
     }
     const quota = await db.saveDesign(b, "full", design, true).catch((error) => error.name)
+    const stillFull = await db.saveDesign(b, "retry", design, true, poster).catch((e) => e.name)
     IDBObjectStore.prototype.put = function (...args) {
       const request = put.apply(this, args)
+      if (this.name === "summaries") attempts.push(args[0].name)
       if (this.name === "settings") request.onsuccess = () => this.transaction.abort()
       return request
     }
-    const failed = await db.saveDesign(b, "bad", design, true).then(
+    const failed = await db.saveDesign(b, "bad", design, true, poster).then(
       () => false,
       () => true,
     )
@@ -177,6 +263,8 @@ test("quota errors and late transaction aborts roll back layers, summary and sel
     return {
       failed,
       quota,
+      stillFull,
+      attempts,
       name,
       color: (await db.loadDesign(b)).color,
       unchanged: active === a,
@@ -186,6 +274,8 @@ test("quota errors and late transaction aborts roll back layers, summary and sel
   expect(result).toEqual({
     failed: true,
     quota: "QuotaExceededError",
+    stillFull: "QuotaExceededError",
+    attempts: ["full", "retry", "retry", "bad"],
     name: "b",
     color: "#abcdef",
     unchanged: true,
@@ -197,18 +287,21 @@ test("legacy designs keep their three editable layers and get a blank upper shel
   page,
 }) => {
   const result = await page.evaluate(async (urls) => {
-    const { saveDesign, activeDesign }: Storage = await import(urls.storage)
+    const { saveDesign, activeDesign, gallery }: Storage = await import(urls.storage)
     const { createDesign }: Design = await import(urls.design)
     const design = createDesign()
     design.color = "#527882"
     design.panels.left.paint.getContext("2d")?.fillRect(4, 5, 1, 1)
     const id = await saveDesign(null, "legacy", design, true)
-    const request = indexedDB.open("tiananmen-tank-simulator.itasha.v1:/")
+    const request = indexedDB.open("tiananmen-tank-simulator.itasha.v1:/", 1)
     await new Promise<void>((resolve, reject) => {
       request.onerror = () => reject(request.error)
       request.onsuccess = () => {
         const db = request.result
-        const tx = db.transaction("designs", "readwrite")
+        const tx = db.transaction(["designs", "summaries"], "readwrite")
+        const summaries = tx.objectStore("summaries")
+        const item = summaries.get(id)
+        item.onsuccess = () => summaries.put({ ...item.result, poster: "invalid" }, id)
         const store = tx.objectStore("designs")
         const record = store.get(id)
         record.onsuccess = () => {
@@ -226,9 +319,16 @@ test("legacy designs keep their three editable layers and get a blank upper shel
     const loaded = await activeDesign()
     if (!loaded) throw new Error("No active design")
     const alpha = (c: HTMLCanvasElement) => c.getContext("2d")?.getImageData(4, 5, 1, 1).data[3]
-    return [loaded.color, alpha(loaded.panels.left.paint), alpha(loaded.panels.upper.paint)]
+    const { items, active } = await gallery()
+    return [
+      loaded.color,
+      alpha(loaded.panels.left.paint),
+      alpha(loaded.panels.upper.paint),
+      active === id,
+      "poster" in items[0],
+    ]
   }, urls)
-  expect(result).toEqual(["#527882", 255, 0])
+  expect(result).toEqual(["#527882", 255, 0, true, false])
 })
 
 test("a missing or malformed selected design never blocks play", async ({ page }) => {
@@ -282,6 +382,96 @@ test("a missing or malformed selected design never blocks play", async ({ page }
   })
 })
 
+test("the latest garage view survives reload without changing works, selection or progress", async ({
+  page,
+}) => {
+  const progress = gameSaveKey("/", "drive")
+  const id = await page.evaluate(
+    async ({ urls, progress }) => {
+      const db: Storage = await import(urls.storage)
+      const { createDesign }: Design = await import(urls.design)
+      const design = createDesign()
+      design.color = "#abcdef"
+      const id = await db.saveDesign(null, "active", design, true)
+      localStorage.setItem(progress, "unchanged")
+      await Promise.all([
+        db.saveGarageView("strip"),
+        db.saveGarageView("ring"),
+        db.saveGarageView("wall"),
+      ])
+      return id
+    },
+    { urls, progress },
+  )
+  await page.reload()
+  const result = await page.evaluate(
+    async ({ urls, progress }) => {
+      const db: Storage = await import(urls.storage)
+      const { items, active } = await db.gallery()
+      return {
+        view: await db.garageView(),
+        active,
+        names: items.map((item) => item.name),
+        color: (await db.activeDesign())?.color,
+        progress: localStorage.getItem(progress),
+      }
+    },
+    { urls, progress },
+  )
+  expect(result).toEqual({
+    view: "wall",
+    active: id,
+    names: ["active"],
+    color: "#abcdef",
+    progress: "unchanged",
+  })
+})
+
+test("invalid preferences and failed writes do not block later choices or design saves", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (urls) => {
+    const db: Storage = await import(urls.storage)
+    const { createDesign }: Design = await import(urls.design)
+    const initial = await db.garageView()
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "garageView") return put.call(this, "broken", key)
+      return put.call(this, value, key)
+    }
+    await db.saveGarageView("strip")
+    const corrupt = await db.garageView()
+    IDBObjectStore.prototype.put = put
+    await db.saveGarageView("wall")
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key)
+      if (key === "garageView") request.onsuccess = () => this.transaction.abort()
+      return request
+    }
+    const [id] = await Promise.all([
+      db.saveDesign(null, "saved", createDesign(), true),
+      db.saveGarageView("ring"),
+    ])
+    const retained = await db.garageView()
+    IDBObjectStore.prototype.put = put
+    await db.saveGarageView("strip")
+    return {
+      initial,
+      corrupt,
+      retained,
+      view: await db.garageView(),
+      active: (await db.gallery()).active === id,
+    }
+  }, urls)
+  expect(result).toEqual({
+    initial: "ring",
+    corrupt: "ring",
+    retained: "wall",
+    view: "strip",
+    active: true,
+  })
+})
+
 test("blocked storage reports failures to the editor but play uses stock", async ({ page }) => {
   const result = await page.evaluate(async (urls) => {
     Object.defineProperty(window, "indexedDB", {
@@ -295,9 +485,14 @@ test("blocked storage reports failures to the editor but play uses stock", async
       db.gallery(),
       db.saveDesign(null, "a", createDesign(), true),
     ])
-    return [await db.activeDesign(), ...attempts.map((attempt) => attempt.status)]
+    await db.saveGarageView("wall")
+    return [
+      await db.garageView(),
+      await db.activeDesign(),
+      ...attempts.map((attempt) => attempt.status),
+    ]
   }, urls)
-  expect(result).toEqual([null, "rejected", "rejected"])
+  expect(result).toEqual(["ring", null, "rejected", "rejected"])
 })
 
 test("game directories are isolated and '/index.html' shares the directory's selection", async ({
@@ -309,12 +504,28 @@ test("game directories are isolated and '/index.html' shares the directory's sel
     Object.defineProperty(crypto, "randomUUID", { value: undefined })
     history.replaceState(null, "", "/one/")
     const id = await db.saveDesign(null, "one", createDesign(), true)
+    const pending = db.saveGarageView("strip")
     history.replaceState(null, "", "/two/")
+    await pending
     const sibling = await db.gallery()
+    const other = await db.garageView()
+    await db.saveGarageView("wall")
     await db.saveDesign(null, "two", createDesign(), true)
     history.replaceState(null, "", "/one/index.html")
     const { items, active } = await db.gallery()
-    return { sibling, selected: active === id, names: items.map((item) => item.name) }
+    return {
+      sibling,
+      other,
+      view: await db.garageView(),
+      selected: active === id,
+      names: items.map((item) => item.name),
+    }
   }, urls)
-  expect(result).toEqual({ sibling: { items: [], active: null }, selected: true, names: ["one"] })
+  expect(result).toEqual({
+    sibling: { items: [], active: null },
+    other: "ring",
+    view: "strip",
+    selected: true,
+    names: ["one"],
+  })
 })

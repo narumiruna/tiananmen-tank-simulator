@@ -1,0 +1,627 @@
+#garage {
+  --space: clamp(12px, 3.5vh, 38px);
+  --floating: #101d2bf2;
+  --edge: #ffffff38;
+  --dim: #c1cdd7;
+  --shadow: 0 4px 18px #0004;
+  --inset: clamp(15px, 3.25vw, 68px);
+  --size: 44px;
+  color-scheme: dark;
+  pointer-events: auto;
+  inset: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(#06101ded, #0a162349 22%, transparent 50%, #07132073 73%, #06101cf5),
+    #101c2b url("/garage.webp") center / cover;
+  padding: max(var(--space), env(safe-area-inset-top)) max(var(--inset), env(safe-area-inset-right))
+    max(var(--space), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
+  font-size: 14px;
+}
+#garage:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#garage button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--size);
+  min-width: var(--size);
+  height: auto;
+  width: auto;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border-color: var(--edge);
+  color: inherit;
+  font-weight: 600;
+  background: var(--floating);
+  touch-action: manipulation;
+}
+#garage button:where(:disabled) {
+  cursor: default;
+}
+#garage :is(button, canvas):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+#garage svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+#garage button:where(:has(> svg:only-child)) {
+  padding: 0;
+}
+#garage button:where(:hover:enabled, [aria-pressed="true"], [aria-expanded="true"]),
+#garage #leaveGarage,
+#garageSpin svg,
+#garageViewToggle svg:where(:first-child) {
+  color: var(--gold);
+}
+#garage button:where(:hover:enabled, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: var(--gold);
+}
+#garage button:where([aria-pressed="true"]) {
+  background: #ffd27818;
+}
+.garageActions,
+.garageCamera,
+.garageTools,
+:where(#garageViews) > div,
+#garageError {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.garageActions {
+  z-index: 3;
+}
+.garageBrand {
+  font: 700 13px monospace;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  padding-left: 20px;
+}
+.garageCamera,
+#garage[data-view="wall"] #garageViewToggle {
+  margin-left: auto;
+}
+#garageViewToggle svg:last-child {
+  width: 14px;
+}
+#garageViewToggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+#garageViews {
+  z-index: 5;
+}
+#garageViews button:where(:not(:hover, [aria-pressed="true"])) {
+  border-color: transparent;
+  background: none;
+  gap: 5px;
+}
+#garageViews i {
+  width: min(72px, 90%);
+  aspect-ratio: 1.5;
+  background: linear-gradient(140deg, #506d88, #223745);
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+}
+:where(#garageViews) i:after {
+  content: "";
+  border-radius: 2px;
+  background: currentColor;
+}
+[data-view-choice="ring"] i:after {
+  width: 34%;
+  height: 56%;
+  box-shadow:
+    -22px 0 0 -6px,
+    22px 0 0 -6px;
+}
+[data-view-choice="strip"] i:after {
+  width: 84%;
+  height: 68%;
+  background:
+    linear-gradient(currentColor 67%, transparent 67%) top / 100% 100% no-repeat,
+    repeating-linear-gradient(90deg, currentColor 0 21%, transparent 21% 26%) bottom / 100% 21%
+    no-repeat;
+}
+[data-view-choice="wall"] i:after {
+  width: 22%;
+  height: 33%;
+  transform: translate(-125%, -65%);
+  box-shadow:
+    20px 0,
+    40px 0,
+    0 20px,
+    20px 20px,
+    40px 20px;
+}
+#garageError {
+  justify-content: center;
+  align-self: center;
+  padding: 6px 10px;
+  background: #291d1bf2;
+  color: #ffe4b5;
+  border: 1px solid #fbb46280;
+  border-radius: 12px;
+  margin-top: 8px;
+  z-index: 1;
+}
+#garageError button {
+  flex: none;
+  color: var(--gold);
+}
+#garageBrowse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  min-height: 0;
+  flex: 1;
+  isolation: isolate;
+  gap: clamp(8px, 2vh, 20px);
+}
+#garageStage {
+  position: relative;
+  container-type: size;
+  grid-area: 1 / 1;
+  --width: min(96cqw, 178cqh);
+  --step: 2%;
+}
+:where(#garage[data-view="ring"]) #garageStage {
+  --width: min(74cqw, 178cqh);
+  --step: 14%;
+}
+#garageModel {
+  position: absolute;
+  inset: 0 -50%;
+  margin: auto;
+  width: var(--width);
+  height: min(100%, calc(var(--width) * 0.6));
+  cursor: grab;
+  touch-action: none;
+  border-radius: 14px;
+}
+#garageModel:active {
+  cursor: grabbing;
+}
+#garageStage::before {
+  content: "";
+  position: absolute;
+  top: calc(50% + min(14vh, 8vw));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94%, 100vh);
+  aspect-ratio: 2.95;
+  border-radius: 50%;
+  border: 1px solid #dbeaff66;
+  border-bottom: 2px solid #f9bc69;
+  outline: 1px solid #e6efff40;
+  outline-offset: -10px;
+  background: radial-gradient(ellipse closest-side, #050e1ba8 28%, #1020329c 72%, #d7efff17);
+  box-shadow:
+    0 7px 0 #0c1825,
+    0 9px 0 #e0f0ff44,
+    0 16px 25px #061123b0;
+}
+#garageLoading {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  text-align: center;
+  color: var(--gold);
+}
+#garageStage button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  border-radius: 50%;
+  width: clamp(var(--size), 4.2vw, 60px);
+  aspect-ratio: 1;
+  border-color: #f4fcff6e;
+}
+#garagePrev {
+  left: var(--step);
+}
+#garageNext {
+  right: var(--step);
+}
+.garageInfo {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1fr) 1fr;
+  align-items: center;
+  gap: 10px;
+  text-shadow: 0 2px 10px #041322;
+}
+.garageSelection {
+  text-align: center;
+  min-width: 0;
+}
+.garageSelection > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--gold);
+}
+#garagePosition {
+  font: 600 13px monospace;
+  color: #d4e0ea;
+  white-space: nowrap;
+}
+#garageName {
+  margin-top: 5px;
+  font-size: clamp(23px, min(3vw, 5.3vh), 44px);
+}
+#garageName,
+#garageCards span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#garageHint,
+#garageEmpty {
+  font-size: 14px;
+  color: #d8e2ea;
+}
+#garageEmpty {
+  text-align: center;
+}
+.garageTools {
+  justify-content: flex-end;
+}
+#garageDeleteName {
+  overflow-wrap: anywhere;
+}
+#garageDeleteDialog button[value="delete"] {
+  color: #ffaaa0;
+  border-color: #ffaaa080;
+}
+#garage #garageApply {
+  background: var(--gold);
+  color: #152332;
+  min-width: 112px;
+  font-weight: 700;
+}
+#garage #garageApply:where(:hover:enabled) {
+  background: #ffe3a4;
+}
+#garage #garageApply:where(:disabled) {
+  background: #392f20d4;
+  border-color: #ffd27880;
+  color: var(--gold);
+}
+#garageCards {
+  border: 0;
+  min-width: 0;
+  display: flex;
+  gap: clamp(8px, 1vw, 16px);
+  padding: 5px;
+  margin: -5px;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+#garageCards button {
+  position: relative;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px 11px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 52%, #405368, #192839 75%);
+  border-radius: 14px;
+}
+#garageCards button[aria-current="true"] {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--gold);
+}
+#garageCards img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+  pointer-events: none;
+}
+#garageCards strong {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  background: var(--gold);
+  color: #152331;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+#garage[data-view="strip"] #garageCards {
+  justify-content: safe center;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+#garage[data-view="strip"] #garageCards button {
+  flex: 0 0 clamp(119px, 11vw, 210px);
+  height: clamp(94px, 14vh, 157px);
+  scroll-snap-align: center;
+  font-size: 13px;
+}
+#garage[data-view="wall"] #garageCards {
+  grid-area: 1 / 1;
+  margin-top: var(--space);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(42vw, 300px), 1fr));
+  grid-auto-rows: clamp(160px, 33vh, 330px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#garage[data-view="wall"] #garageCards button {
+  font-size: clamp(15px, 1.35vw, 23px);
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+#garage[data-view="wall"] #garageCards strong {
+  font-size: 12px;
+  top: 10px;
+  right: 10px;
+}
+#garage[data-view="ring"] #garageBrowse {
+  touch-action: pan-y;
+}
+#garage[data-view="ring"] #garageCards {
+  pointer-events: none;
+  grid-area: 1 / 1;
+  position: relative;
+  container-type: size;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+#garage[data-view="ring"] #garageCards button {
+  position: absolute;
+  transform: translateY(-8%);
+  width: min(27cqw, 72cqh);
+  height: min(22cqw, 56cqh);
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  text-shadow: 0 2px 8px #061628;
+  opacity: 0.85;
+  overflow: visible;
+  touch-action: pan-y;
+}
+#garage[data-view="ring"] #garageCards button:hover {
+  opacity: 1;
+}
+#garageCards [data-offset="-1"] {
+  --from: -1;
+}
+#garageCards [data-offset="1"] {
+  --from: 1;
+}
+#garage[data-view="ring"] [data-offset="-1"] {
+  left: -5%;
+}
+#garage[data-view="ring"] [data-offset="1"] {
+  right: -5%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #garage[data-view="ring"] #garageCards button {
+    animation: arrive 0.32s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translate(calc(var(--from) * 20%), -8%) scale(0.8);
+    }
+  }
+}
+@media (max-width: 920px) {
+  .garageBrand,
+  #garageEdit span,
+  #garageSpin span {
+    display: none;
+  }
+  #garage :is(#garageEdit, #garageSpin) {
+    padding: 0;
+  }
+  #garageHint {
+    font-size: 12px;
+  }
+  #garage[data-view="wall"] #garageCards {
+    grid-template-columns: repeat(auto-fill, minmax(min(42vw, 226px), 1fr));
+    grid-auto-rows: clamp(150px, 26vw, 220px);
+  }
+}
+@media (max-width: 720px), (max-aspect-ratio: 1 / 1) {
+  #garage {
+    --inset: 12px;
+    --space: 14px;
+  }
+  .garageActions,
+  .garageCamera,
+  .garageTools {
+    gap: 6px;
+  }
+  #garageNew span {
+    display: none;
+  }
+  #garage #garageNew {
+    padding: 0;
+  }
+  #garage #garageViewToggle {
+    padding: 6px 9px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  #garageStage {
+    --width: min(108cqw, 176cqh);
+    --step: 2%;
+  }
+  #garage #garageStage button {
+    top: 84%;
+  }
+  #garageStage:before {
+    top: calc(50% + min(10vw, 8vh));
+    width: min(100%, 90vh);
+  }
+  #garage[data-view="ring"] #garageCards button {
+    top: 1%;
+    width: 32%;
+    height: min(23cqw, 25%);
+    font-size: 12px;
+    gap: 0;
+    transform: none;
+  }
+  #garage[data-view="ring"] [data-offset="-1"] {
+    left: 2%;
+  }
+  #garage[data-view="ring"] [data-offset="1"] {
+    right: 2%;
+  }
+  #garage[data-view="ring"] strong {
+    top: 2px;
+    right: -10px;
+    padding: 1px 4px;
+  }
+  .garageInfo {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .garageSelection {
+    text-align: start;
+  }
+  .garageSelection > div {
+    justify-content: flex-start;
+    gap: 6px;
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #garagePosition {
+    font-size: 11px;
+  }
+  #garageName {
+    font-size: 22px;
+  }
+  #garage #garageApply {
+    font-size: 13px;
+    min-width: 88px;
+    padding-inline: 10px;
+  }
+  #garageHint {
+    grid-area: 2 / 1 / 3 / -1;
+    text-align: center;
+  }
+  #garage[data-view="strip"] #garageCards button {
+    height: 93px;
+    flex-basis: 108px;
+    font-size: 12px;
+  }
+  #garage[data-view="wall"] #garageCards button {
+    padding: 6px 8px 10px;
+  }
+}
+@media (max-width: 380px) {
+  #garage {
+    --inset: 8px;
+    --size: 40px;
+  }
+  #garage #garageViewToggle svg:first-child {
+    display: none;
+  }
+  #garage #garageViewToggle {
+    padding: 4px 6px;
+  }
+  #garageName {
+    font-size: 19px;
+  }
+}
+@media (max-height: 530px) {
+  #garage {
+    --space: 8px;
+    --size: 38px;
+    --inset: 12px;
+  }
+  #garageBrowse {
+    gap: 6px;
+  }
+  #garageHint,
+  .garageBrand,
+  #garageSpin span {
+    display: none;
+  }
+  #garage #garageSpin {
+    padding: 0;
+  }
+  .garageInfo {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .garageSelection {
+    text-align: start;
+  }
+  .garageSelection > div {
+    justify-content: flex-start;
+    font-size: 12px;
+  }
+  #garageName {
+    font-size: 19px;
+    margin-top: 1px;
+  }
+  #garage[data-view="strip"] #garageCards button {
+    height: 70px;
+    flex-basis: 98px;
+    font-size: 11px;
+    gap: 1px;
+    padding: 2px 4px 5px;
+  }
+  #garage[data-view="wall"] #garageCards {
+    grid-auto-rows: 140px;
+    grid-template-columns: repeat(auto-fill, minmax(min(42vw, 185px), 1fr));
+  }
+  #garage[data-view="ring"] #garageCards button {
+    height: 68%;
+    width: 20%;
+    font-size: 12px;
+  }
+  #garage[data-view="ring"] [data-offset="-1"] {
+    left: 0;
+  }
+  #garage[data-view="ring"] [data-offset="1"] {
+    right: 0;
+  }
+  #garageStage {
+    --step: 19%;
+  }
+  #garageStage:before {
+    width: min(73%, 83vh);
+    top: 59%;
+  }
+}
+@media (max-width: 720px) and (max-height: 530px) {
+  #garage[data-view="ring"] #garageCards button {
+    height: 25%;
+    width: 30%;
+  }
+  #garageStage {
+    --step: 0%;
+  }
+  #garageStage::before {
+    width: 98%;
+  }
+}
+#garage:not([hidden]) ~ nav,
+#garage [hidden],
+#garage[data-view="wall"] :is(#garageStage, .garageInfo, .garageCamera),
+#garage[data-view="detail"] #garageCards {
+  display: none;
+}
