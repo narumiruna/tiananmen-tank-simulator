@@ -66,6 +66,7 @@
     "saveAs": "別名で保存",
     "saveApply": "保存して適用",
     "studioLayouts": "ツールの配置",
+    "layoutShort": "配置",
     "layoutSide": "右パネル",
     "layoutBottom": "下部バー",
     "layoutFloat": "フロート",

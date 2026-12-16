@@ -66,6 +66,7 @@
     "saveAs": "Save a copy",
     "saveApply": "Save & apply",
     "studioLayouts": "Tool layout",
+    "layoutShort": "Layout",
     "layoutSide": "Side panel",
     "layoutBottom": "Bottom bar",
     "layoutFloat": "Floating tools",

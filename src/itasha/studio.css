@@ -22,7 +22,7 @@
 }
 #studio:not([hidden]) {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 #studio button {
@@ -51,7 +51,7 @@
   height: 19px;
 }
 #studio
-  :where(#libraryActions, dialog, #imageTools, .colors, #stickerTools)
+  :where(dialog, #imageTools, .colors, #stickerTools)
   button:where(:not(.primary, #closeSave, #closeGallery)) {
   border-color: #ffffff65;
   background: #14202b9e;
@@ -96,10 +96,9 @@
   color: #aebfcd;
 }
 #studio .studioRow,
-.studioHead,
-#studioLayouts,
+.studioActions,
 .cameraBar,
-.previewHead,
+.previewMessage,
 #toolStrip,
 #studioTools,
 #historyTools {
@@ -107,46 +106,122 @@
   align-items: center;
   gap: 8px;
 }
-.studioHead {
-  padding: 12px var(--pad);
-  justify-content: space-between;
-  border-bottom: 1px solid var(--edge);
-  background: linear-gradient(90deg, #0b1825, #192c3d 62%, #101e2e);
+.studioActions {
+  top: var(--space);
+  z-index: 1;
 }
-#studioTitle {
-  font-size: clamp(18px, 1.6vw, 24px);
-  letter-spacing: 0.01em;
-  text-shadow: 0 3px 14px #0006;
+#studio .studioActions :where(#libraryActions button, #layoutToggle, #openSave) {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
 }
-#studio #leaveStudio {
+#studio .studioActions :where(#libraryActions button, #layoutToggle) {
+  background: var(--floating);
+  border-color: var(--edge);
+
+  &:is(:hover, [aria-expanded="true"]) {
+    color: var(--gold);
+    border-color: var(--gold);
+  }
+}
+#studio #libraryActions #leaveStudio {
   color: var(--gold);
+  padding: 0;
+  margin-right: 8px;
 }
-#studioLayouts,
+#layoutToggle {
+  margin-left: auto;
+}
+#layoutToggle [data-i18n="layoutShort"] {
+  display: none;
+}
+#studio #layoutToggle svg {
+  width: 15px;
+  height: 15px;
+}
+#studio #layoutToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#studioLayouts {
+  --width: min(350px, 100vw - 32px);
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 2 * var(--space) + 56px)
+    max(16px, env(safe-area-inset-right)) auto auto;
+  margin: 0;
+  width: var(--width);
+  min-width: 0;
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  padding: 12px 8px 8px;
+  background: var(--floating);
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+@supports (top: anchor(bottom)) {
+  #studioLayouts:popover-open {
+    position-anchor: auto;
+    top: calc(anchor(bottom) + 10px);
+    right: clamp(16px, anchor(right), 100vw - var(--width) - 16px);
+  }
+}
+#studio #layoutTitle {
+  color: var(--dim);
+  font-size: 12px;
+  margin: 0 8px 9px;
+}
+#studioLayouts .studioRow button {
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 9px 2px;
+  font-size: 13px;
+  white-space: normal;
+}
+#studio[data-layout="a"] #layoutToggle,
+[data-layout-choice="a"] {
+  --dock: 0 0 0 70%;
+}
+#studio[data-layout="b"] #layoutToggle,
+[data-layout-choice="b"] {
+  --dock: 70% 0 0;
+}
+#studio[data-layout="c"] #layoutToggle,
+[data-layout-choice="c"] {
+  --dock: 18% 10% 18% 75%;
+}
+.layoutIcon {
+  position: relative;
+  width: min(72px, 90%);
+  aspect-ratio: 1.5;
+  border-radius: 5px;
+  overflow: hidden;
+  background: linear-gradient(140deg, #506d88, #223745);
+}
+.layoutIcon::after {
+  content: "";
+  position: absolute;
+  inset: var(--dock);
+  background: currentColor;
+}
+#layoutToggle .layoutIcon {
+  width: 19px;
+  height: 16px;
+  color: var(--gold);
+  border: 2px solid;
+  border-radius: 3px;
+  background: none;
+}
 #studioTools {
   padding: 4px;
   gap: 4px;
   border-radius: 13px;
   background: var(--soft);
-}
-#studioLayouts {
-  border: 0;
-  margin: 0;
-  min-width: 0;
-}
-#studioLayouts b {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: #ffffff1a;
-  font:
-    bold 13px Arial,
-    sans-serif;
-}
-#studioLayouts [aria-pressed="true"] b {
-  color: #162026;
-  background: var(--gold);
 }
 #saveForm .studioRow {
   justify-content: space-between;
@@ -219,6 +294,7 @@
   min-width: 0;
 }
 .studioPreview {
+  container-type: size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -259,25 +335,23 @@
 #studio[data-sticker] #modelPreview.drawing {
   cursor: move;
 }
-.previewHead,
+.studioActions,
+.previewMessage,
 .cameraBar {
   position: absolute;
   inset-inline: var(--space);
-  justify-content: space-between;
   pointer-events: none;
 }
-.previewHead {
-  top: var(--space);
-  color: var(--dim);
-  font-size: 13px;
-}
-.previewHead span:first-child {
+.modelName {
+  position: absolute;
+  top: calc(100% + 17px);
+  left: 3px;
   font: bold 12px monospace;
   letter-spacing: 0.1em;
   color: var(--gold);
   text-shadow: 0 1px 6px #0009;
 }
-.previewHead span:first-child::before {
+.modelName::before {
   content: "";
   display: inline-block;
   width: 18px;
@@ -286,14 +360,78 @@
   transform: skew(-22deg);
   background: repeating-linear-gradient(90deg, var(--gold) 0 4px, transparent 4px 7px);
 }
+.previewMessage {
+  bottom: var(--space);
+  min-height: 42px;
+  inset-inline: 30%;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+}
 #previewHint {
-  padding: 5px 9px;
-  background: #101d2bd9;
-  color: #fffdf5;
-  border-radius: 8px;
+  padding: 7px 13px;
+  background: #101d2bc7;
+  border-radius: 20px;
 }
 .cameraBar {
   bottom: var(--space);
+  justify-content: space-between;
+}
+@container (width < 790px) {
+  .previewMessage {
+    inset: calc(var(--space) + 54px) var(--space) auto;
+    min-height: 0;
+    font-size: 12px;
+  }
+  .modelName,
+  .studioActions:has([aria-expanded="true"]) ~ .previewMessage {
+    display: none;
+  }
+}
+@container (height < 390px) {
+  #previewHint {
+    display: none;
+  }
+}
+@container (width < 620px) {
+  #studio .studioActions,
+  #studio #libraryActions {
+    gap: 5px;
+  }
+  #studio .studioActions :is(#libraryActions button, #layoutToggle, #openSave) {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  #studio #libraryActions #leaveStudio {
+    margin-right: 0;
+  }
+  #libraryActions span,
+  #openSave svg,
+  #layoutToggle [data-i18n="studioLayouts"] {
+    display: none;
+  }
+  #layoutToggle [data-i18n="layoutShort"] {
+    display: inline;
+  }
+}
+@container (width < 350px) {
+  #layoutToggle .layoutIcon {
+    display: none;
+  }
+}
+@container (width < 295px) {
+  #studio .studioActions :is(#libraryActions button, #layoutToggle, #openSave) {
+    min-width: 38px;
+    padding: 4px;
+  }
+  #layoutToggle [data-i18n="layoutShort"],
+  #openSave span {
+    display: none;
+  }
+  #layoutToggle .layoutIcon,
+  #openSave svg {
+    display: block;
+  }
 }
 #studio .cameraBar .studioRow {
   background: var(--floating);
@@ -674,17 +812,6 @@
   #studio button {
     padding-inline: 7px;
   }
-  .studioHead {
-    padding-block: 7px;
-  }
-  #studioLayouts button {
-    min-height: 34px;
-  }
-  #studio #myDesigns svg,
-  #studio #openSave svg,
-  #studio #newDesign span:first-child {
-    display: none;
-  }
   #studio[data-layout="b"] #brushTools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-width: 670px;
@@ -700,16 +827,10 @@
   }
 }
 @media (max-width: 860px), (max-height: 625px) {
-  .previewHead span:first-child {
-    display: none;
-  }
   #studio .cameraBar button {
     min-width: 30px;
     padding-inline: 5px;
     font-size: 12px;
-  }
-  #studioLayouts span {
-    display: none;
   }
   #studio[data-layout="c"] {
     #toolStrip,
@@ -764,34 +885,6 @@
     --pad: 8px;
     --space: 8px;
   }
-  .studioHead {
-    flex-wrap: wrap;
-    gap: 5px;
-    padding: 4px 10px 6px;
-  }
-  #studioTitle {
-    font-size: 17px;
-  }
-  #studioLayouts {
-    order: 1;
-    width: 100%;
-    gap: 1px;
-  }
-  #studioLayouts span {
-    display: inline;
-  }
-  #studio :where(#studioLayouts) button[data-layout-choice] {
-    flex: 1;
-    font-size: 12px;
-    padding-inline: 3px;
-    gap: 3px;
-    min-height: 31px;
-  }
-  #studioLayouts b {
-    width: 18px;
-    height: 19px;
-    font-size: 11px;
-  }
   #studio .studioRow {
     gap: 5px;
   }
@@ -806,10 +899,6 @@
   }
   #studio .cameraBar button[data-label] {
     min-width: 28px;
-  }
-  .previewHead {
-    justify-content: center;
-    font-size: 12px;
   }
   #studio #saveDialog {
     padding: 18px;
@@ -874,28 +963,10 @@
     grid-column: 1 / -1;
   }
 }
-@media (max-width: 460px) {
-  #studio #newDesign span:first-child,
-  #studio #myDesigns svg {
-    display: inline;
-    font-size: 19px;
-  }
-  #studio #newDesign span[data-i18n],
-  #studio #myDesigns span[data-i18n] {
-    display: none;
-  }
-  #studio #openSave {
-    padding-inline: 12px;
-  }
-}
 @media (max-width: 370px) {
   #studio {
     font-size: 12px;
   }
-  #studio #libraryActions button {
-    padding-inline: 4px;
-  }
-  #studio #studioLayouts button,
   #studio[data-layout="b"] #studioTools button {
     font-size: 10px;
   }
@@ -903,9 +974,6 @@
     width: 8vw;
   }
 
-  #studio #studioTitle {
-    font-size: 14px;
-  }
   #studio #brushes svg {
     display: none;
   }
@@ -914,9 +982,6 @@
   #studio {
     --space: 6px;
     --pad: 7px;
-  }
-  .studioHead {
-    padding-block: 2px;
   }
   #studio[data-layout="a"] .studioWorkspace {
     grid-template-columns: minmax(0, 1fr) 292px;
