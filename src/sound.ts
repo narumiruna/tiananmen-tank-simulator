@@ -97,6 +97,16 @@ export class Engine {
     this.playNoise(2700, 1.4, 1)
     this.playNoise(360, 0.31, 1.55, 0.027)
   }
+  crush(kind: "wood" | "soil") {
+    if (kind === "wood") {
+      this.playNoise(320, 0.64, 0.78)
+      this.playNoise(2400, 1.75, 0.55, 0.025)
+      this.playNoise(1350, 1.2, 0.44, 0.115)
+    } else {
+      this.playNoise(580, 0.86, 0.36)
+      this.playNoise(2850, 1.45, 0.14, 0.055)
+    }
+  }
   impact(kind: SurfaceKind) {
     this.playNoise(...contacts[kind])
   }

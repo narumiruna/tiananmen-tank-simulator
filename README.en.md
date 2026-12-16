@@ -23,6 +23,7 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 In both modes, you drive the Kestrel 27 with your active design through the same 3D model of Tiananmen Square. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
 
+- In both survival modes, zombies killed by driving into them fall in the direction of impact. Kills count immediately. Reduced motion skips the fall.
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
 - **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. **Limit ammo** in **Game Options** applies only to **Survival Mode**. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
@@ -66,11 +67,11 @@ Designs are stored locally in IndexedDB for this browser and game path. Clearing
 
 **Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
-**First drive:** Hold `W` to drive straight ahead. The right track crushes a crate, then the left track knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
+**First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press **S** to back down. Along the avenue, flower beds, monument, and bridges, only the railing sections you hit fall over. You still cannot drive into the river or gate tower.
 
-**Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The flagpole, monument itself, and buildings still stop the vehicle. Driving into a streetlight or hitting it with a shot knocks it down. Drive across the flower beds in the square to flatten flowers in your path. A shot that hits flowers flattens a small patch. Press **R** to restore the scene.
+**Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The flagpole, monument itself, and buildings still stop the vehicle. Driving into a streetlight or hitting it with a shot knocks it down. In the flower beds, plants bend under the hull and flatten under the tracks. The tracks cut two ruts in the soil and leave fading muddy prints on the paving stones. A shot that hits flowers flattens a small patch. Press **R** to restore the scene.
 
 **Aim mode:** Left-click the scene to hide the pointer and center the reticle. Move the mouse horizontally to turn the turret and vertically to raise or lower the barrel with the camera. The camera tilts farther than the barrel, and the base of the turret stays flush with the hull. Aiming does not change your driving direction. Left-click again or press `Enter` to fire. A brief flash lights the area, the camera kicks back, and smoke spreads to both sides.
 
@@ -78,7 +79,7 @@ Designs are stored locally in IndexedDB for this browser and game path. Clearing
 
 **Building damage:** Impacts chip away pieces of a building. Holes and cracks remain after the dust clears. Repeated hits in the same spot enlarge the damaged area. The scene keeps the 32 most recent damage marks. Press `R` to restore the scene and cancel pending impact effects and sounds.
 
-An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled. Boards and traffic cones appear in their final positions without tumbling.
+An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled. Boards, cones, and plants settle immediately.
 
 In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without resetting. Press `Tab` again to reach the language selector. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
 

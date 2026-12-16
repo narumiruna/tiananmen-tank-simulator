@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises"
-import { Box3, Texture, Vector3 } from "three"
+import { Box3, InstancedMesh, Mesh, Texture, Vector3 } from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { afterEach, expect, test, vi } from "vitest"
 import { Simulation } from "../src/game"
@@ -23,6 +23,37 @@ test("vertical aim uses the full range on each side of neutral and ignores free 
   }
 })
 
+test("mud tints running gear independently and leaves the hull clean", async () => {
+  const file = await readFile("public/models/kestrel.glb")
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "")
+  const hull = scene.getObjectByName("Hull")
+  if (!hull) throw new Error("Missing hull")
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ({ fillRect: vi.fn() }) }),
+  })
+  const update = createVehicle(scene, new Texture())
+  const car = new Simulation()
+  const gear = hull.children.filter((node) => node instanceof InstancedMesh)
+  const paint: Mesh[] = []
+  hull.traverse((node) => {
+    if (node instanceof Mesh && !(node instanceof InstancedMesh)) paint.push(node)
+  })
+  expect(paint.length).toBeGreaterThan(0)
+  const colors = () => gear.map((mesh) => mesh.material.color.getHex())
+  const hullColors = () => paint.map((mesh) => mesh.material.color.getHex())
+  const clean = colors()
+  const shell = hullColors()
+  update(car, 0, 0, [1, 0])
+  expect(colors()).not.toEqual(clean)
+  const left = colors()
+  update(car, 0, 0, [0, 1])
+  expect(colors()).not.toEqual(clean)
+  expect(colors()).not.toEqual(left)
+  expect(hullColors()).toEqual(shell)
+  update(car, 0, 0, [0, 0])
+  expect(colors()).toEqual(clean)
+})
+
 test("only the barrel pitches, carrying the flash at its tip as the turret turns", async () => {
   const file = await readFile("public/models/kestrel.glb")
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "")
@@ -43,7 +74,6 @@ test("only the barrel pitches, carrying the flash at its tip as the turret turns
   const flash = update(car, 0, 0)
   expect(flash).toBe(marker)
   const neutral = flash.getWorldPosition(new Vector3())
-
   for (const [aim, angle] of [
     [1, 0.0525],
     [-1, -0.08],

@@ -108,7 +108,9 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   for (const x of gardens) {
     const { width, length, edge, curb, soil } = gardenBed
     part(box, x, curb / 2, gardenZ, width, curb, length, 0xb5a992)
-    part(box, x, soil / 2, gardenZ, width - edge * 2, soil, length - edge * 2, 0x66712c)
+    // The deformable top is a separate surface. Leave clearance for the deepest tread.
+    const base = soil - gardenBed.topsoil
+    part(box, x, base / 2, gardenZ, width - edge * 2, base, length - edge * 2, 0x69513b)
   }
   for (let i = 0; i < flagSteps.count; i++) {
     const size = flagBaseSize - 2 * flagSteps.run * i
@@ -393,12 +395,20 @@ function pavementShade() {
 
 export async function createWorld(scene: T.Scene) {
   const loader = new T.TextureLoader()
-  const [sky, stone, trees, wood, patina, portrait] = await Promise.all(
-    ["sky.webp", "stone.webp", "elms.webp", "timber.webp", "patina.webp", "gate-portrait.png"].map(
-      (name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`),
-    ),
+  const [sky, stone, trees, wood, patina, portrait, earth, blossom, leaves] = await Promise.all(
+    [
+      "sky.webp",
+      "stone.webp",
+      "elms.webp",
+      "timber.webp",
+      "patina.webp",
+      "gate-portrait.png",
+      "soil.webp",
+      "blossom.webp",
+      "leaves.webp",
+    ].map((name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`)),
   )
-  for (const map of [sky, stone, trees]) map.colorSpace = T.SRGBColorSpace
+  for (const map of [sky, stone, trees, earth, blossom, leaves]) map.colorSpace = T.SRGBColorSpace
   scene.fog = new T.FogExp2(0xe3d7cc, 0.0026)
   const dome = skyDome(sky)
   const sun = new T.DirectionalLight(0xffedcd, 2.25)
@@ -451,6 +461,9 @@ export async function createWorld(scene: T.Scene) {
   return {
     wood,
     patina,
+    earth,
+    blossom,
+    leaves,
     scenery,
     buildings,
     pedestrians,

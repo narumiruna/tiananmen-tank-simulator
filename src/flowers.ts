@@ -18,16 +18,20 @@ export const plazaBeds = gardens.map((x) => {
     flowers.push({
       index: flowers.length,
       x: x + dx,
-      y: 0.72 + 0.04 * Math.sin(flowers.length),
+      y: gardenBed.soil + 0.29 + 0.092 * Math.sin(flowers.length),
       z: gardenZ + dz,
       soil: gardenBed.soil,
       radius: 0.36,
       color,
     })
   }
-  for (let j = 0; j < 270; j++) {
-    const dx = 3.3 * Math.sin(j * 8.6)
-    plant(dx, 26.5 * Math.cos(j * 67), Math.abs(dx) > 2 ? 0xdd321e : 0xffbd32)
+  for (let row = -48; row <= 48; row++) {
+    for (let col = -5; col <= 5; col++) {
+      const seed = row * 13 + col
+      const dx = col * 0.55 + 0.18 * Math.sin(seed * 8.6)
+      const dz = row * 0.55 + 0.18 * Math.cos(seed * 67)
+      plant(dx, dz, Math.abs(dx) > 2 || Math.sin(seed) < -0.6 ? 0xeb4322 : 0xffbe34)
+    }
   }
   for (const side of [-1, 1]) {
     for (let i = -59; i <= 59; i++) plant(side * 3.29, i * 0.45, 0x9e2115)

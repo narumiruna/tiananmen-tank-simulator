@@ -346,6 +346,35 @@ test("area damage and ramming honor rank, radius, contact and per-enemy cooldown
   expect(progress.ammo).toBe(6)
 })
 
+test("only a lethal crush records motion when other hits and deaths share its tick", () => {
+  const { run, car, step } = game()
+  step(0)
+  const [direct, crushed, survivor] = run.enemies
+  const exploder = enemyAt(car, car, 1, 0, fixed, "exploder")
+  run.enemies.push(exploder)
+  for (const enemy of run.enemies) Object.assign(enemy, { x: car.x, z: car.z, hp: 200 })
+  direct.hp = 80
+  crushed.hp = 120
+  car.heading = Math.PI / 2
+  car.speed = -4
+  step(0, car)
+  // The exploder self-destructs after surviving both hits.
+  expect(run.enemies).toEqual([survivor])
+  expect(survivor.hp).toBe(20)
+  expect(run.kills).toBe(2)
+  expect(run.progress.xp).toBe(20)
+  expect(run.hits.map((hit) => hit.amount)).toEqual([100, 100, 80, 100, 80, 100, 80])
+  const falls = run.hits.filter((hit) => hit.crushHeading !== undefined)
+  expect(falls).toHaveLength(1)
+  expect(falls[0].enemy).toBe(crushed)
+  expect(falls[0].crushHeading).toBeCloseTo(-Math.PI / 2)
+  const saved = run.checkpoint()
+  expect(saved).not.toHaveProperty("hits")
+  run.restore(saved)
+  expect(run.hits).toHaveLength(0)
+  expect(run.checkpoint()).toEqual(saved)
+})
+
 test.each(["walker", "runner", "brute"] as Kind[])("%s attacks at its own interval", (kind) => {
   const { run, car, step } = game()
   step(0)

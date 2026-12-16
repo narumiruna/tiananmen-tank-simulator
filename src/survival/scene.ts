@@ -11,6 +11,8 @@ import { maxShots, shotSpeed } from "./shots"
 const amber = 0xffd06e
 const mint = 0x52f3b3
 const dark = 0x14212d
+const maxFalls = 12
+const fallDuration = 0.72
 const colors = {
   summon: 0xb34bff,
   quake: 0xff8226,
@@ -115,6 +117,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   const offsets = new WeakMap<Enemy, number>()
   let serial = 0
   let still = false
+  let skipFallsThrough = -1
 
   function batch(name: string, geometry: T.BufferGeometry, material: T.Material, capacity: number) {
     const mesh = new T.InstancedMesh(geometry, material, capacity)
@@ -152,24 +155,30 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     ],
     8,
   )
+  // Leave room for the largest falling models without taking live slots.
   const solid = batch(
     "Figures",
     profile,
     new T.MeshLambertMaterial({ flatShading: true }),
-    crowd * 32,
+    crowd * 32 + maxFalls * 48,
   )
-  const panel = batch("Uniforms", new T.BoxGeometry(), new T.MeshLambertMaterial(), crowd * 16)
+  const panel = batch(
+    "Uniforms",
+    new T.BoxGeometry(),
+    new T.MeshLambertMaterial(),
+    (crowd + maxFalls) * 16,
+  )
   const spike = batch(
     "Fangs & crests",
     new T.ConeGeometry(0.5, 1, 6),
     new T.MeshLambertMaterial(),
-    crowd * 2 + 12,
+    crowd * 2 + 12 + maxFalls * 12,
   )
   const light = batch(
     "Eyes & markings",
     new T.BoxGeometry(),
     new T.MeshBasicMaterial(),
-    crowd * 4 + 4,
+    crowd * 4 + 4 + maxFalls * 6,
   )
   const targets = batches.slice()
 
@@ -251,6 +260,40 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       }
       place(x, height, z, scale, Math.PI - enemy.heading)
       drawEnemy(enemy, still ? 0 : run.time, offset, solid, panel, spike, light)
+    }
+  }
+
+  // Append only for rendering. Picking rebuilds the batches from living enemies.
+  function falls(run: Run) {
+    let count = 0
+    for (let i = run.hits.length - 1; i >= 0 && count < maxFalls; i--) {
+      const { enemy, time, crushHeading, x, z } = run.hits[i]
+      const age = run.time - time
+      if (age >= fallDuration || time <= skipFallsThrough) break
+      if (crushHeading === undefined) continue
+
+      const scale = size(enemy)
+      const fall = T.MathUtils.smoothstep(age, 0, 0.49)
+      const sink = T.MathUtils.smoothstep(age, 0.56, fallDuration)
+      // Carry the figure forward and glance outward on off-centre hits.
+      const facing = Math.PI - enemy.heading
+      const relative = facing + crushHeading
+      const across = Math.sin(relative)
+      const glance = T.MathUtils.clamp(across * 1.5, -0.6, 0.6)
+      const turn = Math.atan2(across, Math.cos(relative))
+      const yaw = facing + (glance - turn) * fall
+      const slide = 1.9 * (1 - (1 - age / fallDuration) ** 3)
+      const px = x + Math.sin(crushHeading - glance) * slide
+      const pz = z - Math.cos(crushHeading - glance) * slide
+      const { height, tilt } = groundAt(px, pz, 0.3)
+      bounds.center.set(px, height + scale, pz)
+      bounds.radius = 3.2 * scale
+      if (!frustum.intersectsSphere(bounds)) continue
+      count++
+      place(px, height - sink * scale * 1.4, pz, scale, yaw, tilt * fall)
+      drawEnemy(enemy, time, offsets.get(enemy) ?? 0, solid, panel, spike, light, fall)
+      place(px, height + 0.017, pz, scale * (1 - sink), yaw, tilt)
+      shade(0x2a2025, 0, 0, -0.12, 1.11, 1, 0.9 + 0.85 * fall)
     }
   }
 
@@ -432,6 +475,9 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       bridgePools.clear()
       bridgeRims.clear()
       for (const e of run.effects) effect(e, run.time)
+      // Fallen figures can use spare shadow slots after all live actors and supplies.
+      if (reduced) skipFallsThrough = run.time
+      else falls(run)
       labels(run, camera)
       for (const mesh of batches) {
         mesh.visible = mesh.count > 0

@@ -131,6 +131,35 @@ test.each([10, 30, 60, 144])("track prints finish fading before reuse at %i FPS"
   expect(trails.count).toBe(0)
 })
 
+test.each([-1, 1])(
+  "only the track that touched the soil carries mud out (direction %i)",
+  (sign) => {
+    const car = Object.assign(new Simulation(), { x: 34, z: -10, heading: 0 })
+    const { props, trails } = makeScene(car)
+    const move = (z: number) => {
+      car.z = z
+      car.left += sign * 0.42
+      car.right += sign * 0.42
+      props.update(0.07, Math.abs(car.left) / 6)
+    }
+    move(-10 + sign * 26)
+    expect(props.mud).toEqual([0, 0])
+    move(-10)
+    expect(props.mud).toEqual([0, 1])
+    const dirt = trails.geometry.getAttribute("dirt")
+    expect(dirt.getX(0)).toBe(0)
+    expect(dirt.getX(trails.count - 1)).toBe(1)
+    move(-10 - sign * 31)
+    expect(props.mud[1]).toBeGreaterThan(0)
+    expect(props.mud[1]).toBeLessThan(1)
+    for (let i = 1; i < 12; i++) move(-10 - sign * (31 + i * 0.42))
+    expect(props.mud).toEqual([0, 0])
+    move(-10)
+    props.reset()
+    expect(props.mud).toEqual([0, 0])
+  },
+)
+
 test("opposite tracks tip cones in opposite directions during a pivot", () => {
   const car = new Simulation()
   car.heading = 0

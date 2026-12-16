@@ -4,6 +4,7 @@ import { positionCamera } from "../src/camera"
 import { createFlowerMesh } from "../src/flower-mesh"
 import { flowers } from "../src/flowers"
 import { clear, flagZ, lamps, limits, maxSpeed, monumentZ, Simulation } from "../src/game"
+import { createGardenSoil } from "../src/garden-soil"
 import { createLampMeshes } from "../src/lamp-mesh"
 import { createRailMeshes } from "../src/rail-mesh"
 import { bridgeSouth, bridges, deckHeight, groundAt } from "../src/terrain"
@@ -108,9 +109,9 @@ test.each([-1, 1])("side %i: drive over a bed, flattening only the flowers in th
   drive(car, 1)
   expect(car.x * side).toBeGreaterThan(46)
   expect(car.ground.height).toBe(0)
-  const crushed = new Set(car.crushedFlowers)
+  const crushed = new Map(car.crushedFlowers)
   expect(crushed.size).toBeGreaterThan(10)
-  for (const index of crushed) {
+  for (const index of crushed.keys()) {
     const flower = flowers[index]
     expect(Math.sign(flower.x)).toBe(side)
     expect(Math.abs(flower.z + 10)).toBeLessThanOrEqual(1.75 + flower.radius)
@@ -135,7 +136,7 @@ test.each([-1, 1])("drive onto the end of a flower bed in direction %i", (forwar
 test("a hit flattens only nearby flowers and reset restores the mesh", () => {
   const car = new Simulation()
   const scenery = new T.Group()
-  const plants = createFlowerMesh(scenery, car)
+  const plants = createFlowerMesh(scenery, car, new T.Texture(), new T.Texture())
   const mesh = scenery.children[0] as T.InstancedMesh
   const matrix = new T.Matrix4()
   function height(index: number) {
@@ -147,10 +148,10 @@ test("a hit flattens only nearby flowers and reset restores the mesh", () => {
     if (!target) throw new Error("No flowers in the test bed")
     const before = height(target.index)
     car.flattenFlowers(target)
-    plants.update()
+    plants.update(0.3, false)
     expect(height(target.index)).toBeLessThan(before)
     expect(car.crushedFlowers.size).toBeGreaterThan(1)
-    for (const index of car.crushedFlowers) {
+    for (const index of car.crushedFlowers.keys()) {
       const p = flowers[index]
       expect(Math.hypot(p.x - target.x, p.z - target.z)).toBeLessThan(1.8)
     }
@@ -158,6 +159,82 @@ test("a hit flattens only nearby flowers and reset restores the mesh", () => {
     plants.reset()
     expect(height(target.index)).toBe(before)
   }
+})
+
+test.each([-1, 1])(
+  "the hull bends flowers before the track presses them in direction %i",
+  (sign) => {
+    const flower = flowers[300]
+    const car = start(flower.x, flower.z)
+    car.speed = sign * 4
+    const scene = new T.Group()
+    const plants = createFlowerMesh(scene, car, new T.Texture(), new T.Texture())
+    const [blooms, , , fragments] = scene.children as T.InstancedMesh[]
+    const point = () => {
+      const matrix = new T.Matrix4()
+      blooms.getMatrixAt(flower.index, matrix)
+      return new T.Vector3().setFromMatrixPosition(matrix)
+    }
+    const before = point()
+    car.collideWithScenery()
+    plants.update(0.06, false)
+    const midway = point()
+    expect(midway.y).toBeLessThan(before.y)
+    expect((midway.z - before.z) * sign).toBeLessThan(0)
+    plants.update(0, false)
+    expect(point()).toEqual(midway)
+    plants.update(0.3, false)
+    const bent = point()
+    expect(bent.y).toBeLessThan(midway.y)
+    car.x += 1.32
+    car.collideWithScenery()
+    plants.update(0.02, false)
+    expect(fragments.count).toBeGreaterThan(0)
+    plants.update(0, true)
+    const flat = point()
+    expect(fragments.count).toBe(0)
+    expect(flat.y).toBeLessThan(bent.y)
+    car.collideWithScenery()
+    plants.update(1, false)
+    expect(point()).toEqual(flat)
+    expect(car.changedFlowers.size).toBe(0)
+    car.reset()
+    plants.reset()
+    expect(point()).toEqual(before)
+  },
+)
+
+test("pivoting sweeps flowers in opposite directions and only deforms the touched soil", () => {
+  const car = start(38, -10)
+  car.turnRate = 1
+  car.collideWithScenery()
+  const pressed = [...car.crushedFlowers].filter(([, contact]) => contact.pressed)
+  expect(pressed.length).toBeGreaterThan(0)
+  for (const [index, contact] of pressed) {
+    expect(Math.cos(contact.heading) * (flowers[index].x - car.x)).toBeLessThan(0)
+  }
+  const scene = new T.Group()
+  const soil = createGardenSoil(scene, new T.Texture())
+  const [west, east] = scene.children as T.Mesh[]
+  const pos = east.geometry.getAttribute("position")
+  const initial = pos.clone()
+  function pristine(mesh: T.Mesh) {
+    return mesh.geometry.getAttribute("position").array.every((v, i) => v === initial.array[i])
+  }
+  soil.update(car)
+  const grooves = new Set<number>()
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    if (pos.getY(i) === initial.getY(i)) continue
+    expect(Math.abs(x)).toBeGreaterThan(0.7)
+    expect(Math.abs(pos.getZ(i))).toBeLessThan(2.3)
+    if (pos.getY(i) < -0.01) grooves.add(Math.sign(x))
+  }
+  expect(grooves).toEqual(new Set([-1, 1]))
+  expect(pristine(west)).toBe(true)
+  expect(car.ground.height).toBeCloseTo(0.57)
+  soil.reset()
+  expect(pristine(east)).toBe(true)
 })
 
 const rates = [10, 30, 60, 144]

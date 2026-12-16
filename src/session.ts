@@ -6,7 +6,9 @@ import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { createDriveSave, driveSaveKey } from "./drive-save"
 import { createFlowerMesh } from "./flower-mesh"
+import { flowers as plants } from "./flowers"
 import { type Position, Simulation } from "./game"
+import { createGardenSoil } from "./garden-soil"
 import { instruments } from "./hud"
 import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
@@ -50,7 +52,8 @@ export async function createSession(sound: Engine, menu: () => void) {
   const props = createProps(scene, car, world.wood)
   const rails = createRailMeshes(world.scenery, car)
   const lights = createLampMeshes(world.scenery, car)
-  const flowers = createFlowerMesh(world.scenery, car)
+  const flowers = createFlowerMesh(world.scenery, car, world.blossom, world.leaves)
+  const soil = createGardenSoil(world.scenery, world.earth)
   const damage = createBuildingDamage(scene, world.buildings, damageTexture())
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -67,6 +70,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   let pitch = 0
   let dirty = true
   let settleUntil = 0
+  let nextRustle = 0
   const pulse = createPulse(scene, (hit) => {
     impact = hit.point
     damage.hit(hit, time, reduced.matches)
@@ -90,6 +94,8 @@ export async function createSession(sound: Engine, menu: () => void) {
     rails.reset()
     lights.reset()
     flowers.reset()
+    soil.reset()
+    nextRustle = 0
     pulse.reset()
     impact = undefined
     damage.reset()
@@ -122,9 +128,11 @@ export async function createSession(sound: Engine, menu: () => void) {
     return angle
   }
   function crush(index: number) {
-    props.crush(index, !reduced.matches)
-    sound.impact(car.props[index].kind === "crate" ? "wood" : "plastic")
-    pitch = 0.026
+    props.crush(index, true)
+    const wooden = car.props[index].kind === "crate"
+    if (wooden) sound.crush("wood")
+    else sound.impact("plastic")
+    pitch = (wooden ? 0.032 : 0.012) * Math.sign(car.speed)
     settleUntil = time + 1.15
   }
   function frame(now: number) {
@@ -136,6 +144,8 @@ export async function createSession(sound: Engine, menu: () => void) {
     const dt = last && !paused ? Math.min(0.1, (now - last) / 1000) : 0
     last = paused ? 0 : now
     const before = car.speed
+    const left = car.left
+    const right = car.right
     const heading = car.heading
     const broken = car.brokenRails.size
     const lamps = car.brokenLamps.size
@@ -145,6 +155,14 @@ export async function createSession(sound: Engine, menu: () => void) {
     if (overhead) car.stepOverhead(drive, dt, crush, speedScale)
     else car.step(drive, dt, crush, speedScale)
     time += dt
+    if (car.left !== left || car.right !== right || car.heading !== heading) soil.update(car)
+    if (time >= nextRustle && car.changedFlowers.size) {
+      const [index] = car.changedFlowers
+      const plant = plants[index]
+      if (!reduced.matches) props.puff(plant.x, plant.soil + 0.18, plant.z, 0.24)
+      sound.crush("soil")
+      nextRustle = time + 0.18
+    }
     if (car.brokenRails.size > broken || car.brokenLamps.size > lamps) {
       sound.impact("masonry")
       settleUntil = Math.max(settleUntil, time + 0.3)
@@ -156,7 +174,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     overhead?.follow(car, view.zoom, view.cursor)
     const angle = overhead ? car.azimuth : follow(dt)
     const aim = verticalAim(view)
-    const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim)
+    const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
     if (
       !overhead &&
       !paused &&
@@ -171,7 +189,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     }
     const kick = pulse.update(time, reduced.matches)
     const lampsMoving = lights.update(dt, reduced.matches)
-    flowers.update()
+    flowers.update(dt, reduced.matches)
     if (kick) {
       camera.translateZ(kick * 0.65)
       camera.rotateX(kick * 0.016)
@@ -255,8 +273,10 @@ export async function createSession(sound: Engine, menu: () => void) {
         const pose = driveSave.load()
         if (pose) Object.assign(car, pose)
       }
-      // A saved pose may be on top of a lamp or railing from a previous session.
+      // Restore contacts without replaying the impact under a saved pose.
       car.collideWithScenery()
+      flowers.update(0, true)
+      soil.update(car)
       lights.update(0, true)
       rails.update(0, true)
       savedAt = performance.now()

@@ -29,8 +29,8 @@ export {
 export const startHeading = Math.PI / 6
 export const startZ = 12
 export const trackOffset = 1.32
-const trackHalfWidth = 0.375
-const trackHalfLength = 2.26
+export const trackHalfWidth = 0.375
+export const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
 const brakeRate = 10
 const stepsPerSecond = 90
@@ -168,6 +168,14 @@ function integrate(value: number, target: number, rate: number, dt: number) {
   return { next, travel: ((value + next) * ramp) / 2 + next * (dt - ramp) }
 }
 
+// The velocity at the contact point includes rotation about the vehicle center.
+export function contactHeading(car: Simulation, point: Position) {
+  if (car.slideHeading !== undefined) return car.slideHeading
+  const vx = car.speed * Math.sin(car.heading) - car.turnRate * (point.z - car.z)
+  const vz = -car.speed * Math.cos(car.heading) + car.turnRate * (point.x - car.x)
+  return vx || vz ? Math.atan2(vx, -vz) : car.heading
+}
+
 export class Simulation {
   x = 0
   z = startZ
@@ -175,12 +183,14 @@ export class Simulation {
   azimuth = 0.8
   speed = 0
   turnRate = 0
+  slideHeading: number | undefined
   left = 0
   right = 0
   props = createProps()
   brokenRails = new Map<Rail, number>()
   brokenLamps = new Map<number, number>()
-  crushedFlowers = new Set<number>()
+  crushedFlowers = new Map<number, { heading: number; pressed: boolean }>()
+  readonly changedFlowers = new Set<number>()
 
   get ground() {
     return vehicleGround(
@@ -203,6 +213,11 @@ export class Simulation {
     return true
   }
 
+  private bendFlower(index: number, heading: number, pressed: boolean) {
+    this.crushedFlowers.set(index, { heading, pressed })
+    this.changedFlowers.add(index)
+  }
+
   collideWithScenery() {
     const body = footprint(this.heading)
     lamps.forEach((lamp, index) => {
@@ -213,17 +228,30 @@ export class Simulation {
     for (const { x, plants } of plazaBeds) {
       if (!body.touches(x - this.x, gardenZ - this.z, gardenBed.width / 2, gardenBed.length / 2))
         continue
+      const c = Math.cos(this.heading)
+      const s = Math.sin(this.heading)
       for (const flower of plants) {
-        if (body.touchesCircle(flower.x - this.x, flower.z - this.z, flower.radius))
-          this.crushedFlowers.add(flower.index)
+        const dx = flower.x - this.x
+        const dz = flower.z - this.z
+        if (!body.touchesCircle(dx, dz, flower.radius)) continue
+        const previous = this.crushedFlowers.get(flower.index)
+        if (previous?.pressed) continue
+        const lateral = dx * c + dz * s
+        const pressed =
+          Math.abs(Math.abs(lateral) - trackOffset) <= trackHalfWidth + flower.radius / 2 &&
+          Math.abs(dx * s - dz * c) <= trackHalfLength + flower.radius
+        if (previous && !pressed) continue
+        this.bendFlower(flower.index, contactHeading(this, flower), pressed)
       }
     }
   }
 
   flattenFlowers(point: Position) {
     for (const flower of flowers) {
-      if ((flower.x - point.x) ** 2 + (flower.z - point.z) ** 2 < 1.8 ** 2)
-        this.crushedFlowers.add(flower.index)
+      const dx = flower.x - point.x
+      const dz = flower.z - point.z
+      if (dx * dx + dz * dz < 1.8 ** 2 && !this.crushedFlowers.get(flower.index)?.pressed)
+        this.bendFlower(flower.index, Math.atan2(dx, -dz), true)
     }
   }
 
@@ -235,6 +263,7 @@ export class Simulation {
   }
 
   step(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
+    this.slideHeading = undefined
     // Keep even a slow frame from stepping over the edge of a prop.
     if (seconds <= 0) return
     const steps = Math.ceil(seconds * stepsPerSecond)
@@ -254,6 +283,7 @@ export class Simulation {
 
   stepOverhead(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
     if (seconds <= 0) return
+    this.slideHeading = undefined
     const length = Math.hypot(input.turn, input.forward)
     this.turnRate = 0
     if (input.brake || !length || speedScale <= 0) {
@@ -281,6 +311,7 @@ export class Simulation {
       if (!x && !z && !turned) return
       this.x += x
       this.z += z
+      this.slideHeading = x || z ? Math.atan2(x, -z) : undefined
       this.updateContacts(Math.hypot(x, z), 0, crush)
     }
   }
