@@ -116,7 +116,7 @@
   border-radius: 8px 8px 0 0;
   font-size: 0.875rem;
 }
-#resources > div,
+#resources > div:where(:not([hidden])),
 #growth {
   display: grid;
   gap: 6px;
@@ -235,9 +235,11 @@ progress::-moz-progress-bar {
   }
   #resources {
     display: grid;
-    grid-template-columns: 1.1fr 1fr;
     gap: 14px;
     font-size: 0.8125rem;
+  }
+  #resources:has(#ammoRow:not([hidden])) {
+    grid-template-columns: 1.1fr 1fr;
   }
   #resources > div {
     grid-template-columns: auto 1fr;

@@ -1,11 +1,7 @@
 import type { Position } from "../game"
-import { rules, type Stat, threshold, value } from "./rules"
+import { rules, type Stat, statKeys, threshold, value } from "./rules"
 
 export type Supply = Position & { kind: "repair" | "ammo" }
-
-const kinds: Supply["kind"][] = []
-if (rules.repairBoxes) kinds.push("repair")
-if (rules.ammoBoxes) kinds.push("ammo")
 
 // Include tangent passes despite rounding in world coordinates and projection.
 const pickupRadius = 3 + 1e-12
@@ -47,14 +43,16 @@ export class Progress {
   choices: Stat[] = []
   supplies: Supply[] = []
 
+  readonly ammoLimited: boolean
   private random: () => number
   private cooldown = 0
   private partialAmmo = 0
   private supplyTime = 0
   private previous?: Position
 
-  constructor(random: () => number) {
+  constructor(random: () => number, ammoLimited = false) {
     this.random = random
+    this.ammoLimited = ammoLimited
   }
 
   checkpoint() {
@@ -81,8 +79,10 @@ export class Progress {
     this.level = state.level
     this.xp = state.xp
     this.points = state.points
-    this.choices = [...state.choices]
-    this.supplies = state.supplies.map(({ x, z, kind }) => ({ x, z, kind }))
+    this.draw(state.choices)
+    this.supplies = state.supplies
+      .filter((box) => this.ammoLimited || box.kind === "repair")
+      .map(({ x, z, kind }) => ({ x, z, kind }))
     this.cooldown = state.cooldown
     this.partialAmmo = state.partialAmmo
     this.supplyTime = state.supplyTime
@@ -115,14 +115,24 @@ export class Progress {
     this.draw()
   }
 
-  private draw() {
+  private draw(saved?: Stat[]) {
     this.choices = []
     if (!this.points) return
-    const stats = Object.keys(this.ranks) as Stat[]
-    const pool = stats.filter((key) => this.ranks[key] < rules.maxRank)
-    while (pool.length && this.choices.length < rules.choices) {
-      const index = Math.floor(this.random() * pool.length)
-      this.choices.push(pool.splice(index, 1)[0])
+    const available = statKeys.filter(
+      (key) =>
+        this.ranks[key] < rules.maxRank &&
+        (this.ammoLimited || (key !== "capacity" && key !== "refill")),
+    )
+    // Reserve valid saved offers before replacing any that no longer apply.
+    const pool = available.filter((key) => !saved?.includes(key))
+    const count = saved?.length ?? rules.choices
+    for (let i = 0; i < count; i++) {
+      const key = saved?.[i]
+      if (key && available.includes(key)) this.choices.push(key)
+      else if (pool.length) {
+        const index = Math.floor(this.random() * pool.length)
+        this.choices.push(pool.splice(index, 1)[0])
+      }
     }
   }
 
@@ -131,8 +141,11 @@ export class Progress {
   }
 
   fire() {
-    if (this.inactive || this.ammo <= 0 || this.cooldown > epsilon) return false
-    this.ammo--
+    if (this.inactive || this.cooldown > epsilon) return false
+    if (this.ammoLimited) {
+      if (this.ammo <= 0) return false
+      this.ammo--
+    }
     this.cooldown = 1 / this.stat("rate")
     return true
   }
@@ -146,7 +159,7 @@ export class Progress {
       this.armor += dt * this.stat("regen")
       if (this.armor + epsilon >= maxArmor) this.armor = maxArmor
     }
-    if (rules.ammoRegen && this.ammo < capacity) {
+    if (this.ammoLimited && this.ammo < capacity) {
       this.partialAmmo += dt * this.stat("refill")
       const rounds = Math.floor(this.partialAmmo + epsilon)
       this.partialAmmo = Math.max(0, this.partialAmmo - rounds)
@@ -164,17 +177,17 @@ export class Progress {
         if (this.armor >= maxArmor) continue
         this.armor = Math.min(maxArmor, this.armor + rules.repair)
       } else {
-        if (this.ammo >= capacity) continue
+        if (!this.ammoLimited || this.ammo >= capacity) continue
         this.ammo = Math.min(capacity, this.ammo + rules.refill)
       }
       this.supplies.splice(i, 1)
     }
     // Neither time at capacity nor a partial round can be banked for later.
-    if (this.ammo === capacity) this.partialAmmo = 0
+    if (this.ammoLimited && this.ammo === capacity) this.partialAmmo = 0
   }
 
   private spawnSupplies(dt: number, spawn: () => Position | undefined) {
-    if (!kinds.length || this.supplies.length >= rules.maxSupplies) return
+    if (this.supplies.length >= rules.maxSupplies) return
     this.supplyTime += dt
     while (this.supplyTime + epsilon >= rules.supplyEvery) {
       const pos = spawn()
@@ -183,7 +196,7 @@ export class Progress {
         this.supplyTime = rules.supplyEvery
         return
       }
-      const kind = kinds[Math.floor(this.random() * kinds.length)]
+      const kind = this.ammoLimited && this.random() >= 0.5 ? "ammo" : "repair"
       this.supplies.push({ x: pos.x, z: pos.z, kind })
       this.supplyTime = Math.max(0, this.supplyTime - rules.supplyEvery)
       if (this.supplies.length === rules.maxSupplies) this.supplyTime = 0

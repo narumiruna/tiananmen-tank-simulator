@@ -39,9 +39,9 @@ export class Run {
   private due = 0
   private arrivalUntil = 0
 
-  constructor(random: () => number = Math.random) {
+  constructor(random: () => number = Math.random, ammoLimited = false) {
     this.random = random
-    this.progress = new Progress(random)
+    this.progress = new Progress(random, ammoLimited)
   }
 
   checkpoint() {

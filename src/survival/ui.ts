@@ -47,6 +47,8 @@ function bar(selector: string) {
 }
 
 function createHud(run: Run) {
+  get("#ammoRow").hidden = !run.progress.ammoLimited
+  get("#ammoLegend").hidden = !run.progress.ammoLimited
   const wave = readout("#wave")
   const kills = readout("#kills")
   const time = readout("#time")
@@ -85,14 +87,16 @@ function createHud(run: Run) {
     }
     warning(run.warning ? m[run.warning] : "")
     const maxArmor = progress.stat("armor")
-    const capacity = progress.stat("capacity")
     const current = armorReadout(progress.armor, maxArmor)
     armor(`${current}/${maxArmor}`)
-    ammo(`${progress.ammo}/${capacity}`)
     armorBar(current, maxArmor)
-    ammoBar(progress.ammo, capacity)
     armorLow.toggleAttribute("hidden", current > maxArmor / 4)
-    ammoEmpty.toggleAttribute("hidden", progress.ammo > 0)
+    if (progress.ammoLimited) {
+      const capacity = progress.stat("capacity")
+      ammo(`${progress.ammo}/${capacity}`)
+      ammoBar(progress.ammo, capacity)
+      ammoEmpty.toggleAttribute("hidden", progress.ammo > 0)
+    }
     const target = threshold(progress.level)
     level(progress.level)
     experience(progress.xp, target)

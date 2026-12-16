@@ -2,6 +2,7 @@ import * as T from "three"
 import { gameSaveKey } from "../drive-save"
 import type { Position, Simulation } from "../game"
 import { createSurvivalSave } from "./checkpoint"
+import { preferences } from "./options"
 import { Run } from "./run"
 import { createHorde } from "./scene"
 import { createSurvivalUI } from "./ui"
@@ -13,7 +14,7 @@ export function createSurvival(
   resume: boolean,
   actions: Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">,
 ) {
-  const run = new Run()
+  const run = new Run(Math.random, preferences.ammoLimited)
   const store = createSurvivalSave(gameSaveKey(location.pathname, "survival"), () => localStorage)
   if (resume) {
     const checkpoint = store.load()

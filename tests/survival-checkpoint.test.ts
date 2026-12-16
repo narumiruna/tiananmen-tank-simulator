@@ -46,6 +46,53 @@ describe("survival checkpoints", () => {
     expect(restored.progress.points).toBe(1)
   })
 
+  it("switches limits across saves without losing progress or banking ammo", () => {
+    const { store, car } = fixture()
+    const limited = new Run(() => 0, true)
+    limited.wave = 4
+    limited.cleared = 3
+    const p = limited.progress
+    p.ammo = 0
+    p.ranks.capacity = 2
+    p.update(2, car, () => undefined)
+    p.armor = 71
+    p.earn(80)
+    p.choices = ["capacity", "damage", "refill"]
+    const repair = { x: -10, z: 20, kind: "repair" } as const
+    p.supplies.push(repair, { x: 5, z: 15, kind: "ammo" })
+    store.write(car, limited)
+
+    const saved = store.load()
+    if (!saved) throw new Error("Missing limited checkpoint")
+    const unlimited = new Run(() => 0)
+    unlimited.restore(saved.run)
+    expect(unlimited).toMatchObject({ wave: 4, cleared: 3 })
+    expect(unlimited.progress).toMatchObject({
+      armor: 71,
+      points: 1,
+      ranks: { capacity: 2 },
+      supplies: [repair],
+      choices: ["rate", "damage", "radius"],
+    })
+    unlimited.progress.choose(null)
+    expect(unlimited.progress.fire()).toBe(true)
+    unlimited.progress.update(8, car, () => undefined)
+    store.write(car, unlimited)
+
+    const next = store.load()
+    if (!next) throw new Error("Missing unlimited checkpoint")
+    expect(next.run.progress).toMatchObject({ ammo: 0, partialAmmo: 0.5, choices: [], points: 1 })
+    const resumed = new Run(() => 0.99, true)
+    resumed.restore(next.run)
+    expect(resumed.progress.choices).toEqual([])
+    expect(resumed.progress.fire()).toBe(false)
+    resumed.progress.update(2, car, () => undefined)
+    expect(resumed.progress.ammo).toBe(1)
+    expect(resumed.progress.supplies).toEqual([repair])
+    resumed.progress.update(3, car, () => ({ x: 5, z: 15 }))
+    expect(resumed.progress.supplies.map((box) => box.kind)).toEqual(["repair", "ammo"])
+  })
+
   it("loads a checkpoint saved on the frame a supply appears at 10 FPS", () => {
     const { access, store, car } = fixture()
     const run = new Run(() => 0.25)
