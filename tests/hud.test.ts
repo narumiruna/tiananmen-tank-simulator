@@ -1,18 +1,20 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { Simulation } from "../src/game"
 import { instruments } from "../src/hud"
+import { enemyAt } from "../src/survival/enemies"
+import { Run } from "../src/survival/run"
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function speedometer() {
+function setupHud() {
   const gear = { textContent: "N" }
   const speed = { textContent: "0" }
   const meter = { style: { width: "5%" } }
-  // The compass and minimap share this update but don't affect the readout.
+  const arc = vi.fn<(x: number, y: number, r: number) => void>()
   const context = new Proxy(
-    { createLinearGradient: () => ({ addColorStop() {} }) },
+    { arc, createLinearGradient: () => ({ addColorStop() {} }) },
     { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
   )
   const canvas = { getContext: () => context }
@@ -29,14 +31,39 @@ function speedometer() {
   })
   const hud = instruments()
   const labels = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-  return (car: Simulation) => {
-    hud(car, 0, labels)
+  const draw = (car: Simulation, run?: Run) => {
+    hud(car, 0, labels, run)
     return [gear.textContent, speed.textContent, meter.style.width]
   }
+  return { draw, arc }
 }
 
+test.each([3.3, 6, 10, 20, 26 / 1.17, 30, 44.99])(
+  "the minimap keeps a dot at distance %f on its bearing and clear of the arrow",
+  (distance) => {
+    const { draw, arc } = setupHud()
+    const car = Object.assign(new Simulation(), { x: 0, z: 0 })
+    const run = new Run()
+    for (let i = 0; i < 36; i++) {
+      const angle = (i * Math.PI) / 18
+      const x = Math.sin(angle)
+      const z = Math.cos(angle)
+      const point = { x: x * distance, z: z * distance }
+      run.enemies = [enemyAt(point, car, 1, 0, Math.random, "walker")]
+      arc.mockClear()
+      draw(car, run)
+      const dots = arc.mock.calls.filter(([, , r]) => r === 6)
+      expect(dots).toHaveLength(1)
+      const [px, py] = dots[0]
+      const radius = Math.max(26, distance * 1.17)
+      expect(px).toBeCloseTo(radius * x, 9)
+      expect(py).toBeCloseTo(radius * z, 9)
+    }
+  },
+)
+
 test.each([-1, 1])("gear changes when reversing at a displayed 1 km/h (sign %i)", (sign) => {
-  const read = speedometer()
+  const { draw: read } = setupHud()
   const car = new Simulation()
   const drive = (forward: number) => car.step({ forward, turn: 0, brake: false }, 1 / 12, () => {})
   drive(sign)
@@ -50,7 +77,7 @@ test.each([-1, 1])("gear changes when reversing at a displayed 1 km/h (sign %i)"
 })
 
 test("neutral ends at half a km/h in either direction", () => {
-  const read = speedometer()
+  const { draw: read } = setupHud()
   const car = new Simulation()
   for (const sign of [1, -1]) {
     car.speed = sign * (5 / 36 - 1e-9)
