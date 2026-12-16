@@ -4,6 +4,64 @@ function clamp(value: number, max: number) {
   return Math.max(0, Math.min(value, max))
 }
 
+function setupLayoutPicker(signal: AbortSignal, select: (layout: string) => void) {
+  const toggle = get<HTMLButtonElement>("#layoutToggle")
+  const panel = get("#studioLayouts")
+  const choices = Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-layout-choice]"))
+  const native = Object.hasOwn(HTMLElement.prototype, "popover")
+
+  function show(open: boolean) {
+    toggle.ariaExpanded = String(open)
+    if (!native) panel.hidden = !open
+  }
+  function close() {
+    if (native) panel.hidePopover()
+    else show(false)
+  }
+  if (native) {
+    panel.onbeforetoggle = (event) => show(event.newState === "open")
+  } else {
+    show(false)
+    toggle.onclick = () => show(!!panel.hidden)
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape" && !panel.hidden) {
+          close()
+          toggle.focus()
+        }
+      },
+      { signal },
+    )
+  }
+  // Dismissing the picker on the vehicle must not paint or move a sticker.
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (toggle.ariaExpanded !== "true" || !(event.target instanceof Element)) return
+      if (panel.contains(event.target) || toggle.contains(event.target)) return
+      if (event.target.id === "modelPreview") event.stopPropagation()
+      close()
+    },
+    { signal, capture: true },
+  )
+  panel.onkeydown = (event) => {
+    const i = choices.indexOf(event.target as HTMLButtonElement)
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key]
+    if (i < 0 || !step) return
+    event.preventDefault()
+    choices[(i + step + choices.length) % choices.length].focus()
+  }
+  for (const button of choices) {
+    button.onclick = () => {
+      select(button.dataset.layoutChoice ?? "c")
+      close()
+      toggle.focus()
+    }
+  }
+  return choices
+}
+
 // All three layouts move the same controls. Neither the design nor the camera belongs here.
 export function setupPalette(root: HTMLElement, signal: AbortSignal) {
   const workspace = get(".studioWorkspace")
@@ -12,7 +70,8 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
   const grip = get("#grip")
   const options = get("#toolOptions")
   const fold = get("#foldTools")
-  const choices = root.querySelectorAll<HTMLButtonElement>("[data-layout-choice]")
+  const actions = get(".studioActions")
+  const choices = setupLayoutPicker(signal, layout)
   let position: { x: number; y: number } | undefined
   let drag: { id: number; dx: number; dy: number } | undefined
 
@@ -24,9 +83,9 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
     const height = workspace.clientHeight
     const freeX = width - palette.offsetWidth
     const freeY = height - palette.offsetHeight
-    const narrow = !vertical && width < 560
-    const x = clamp(position?.x ?? (narrow ? freeX / 2 : freeX - 12), freeX)
-    const y = clamp(position?.y ?? (vertical ? freeY / 2 : narrow ? freeY - 60 : 7), freeY)
+    const minY = actions.offsetTop + actions.offsetHeight + 8
+    const x = clamp(position?.x ?? (vertical ? freeX - 12 : freeX / 2), freeX)
+    const y = clamp(Math.max(minY, position?.y ?? (vertical ? freeY / 2 : freeY - 60)), freeY)
     palette.style.left = `${x}px`
     palette.style.top = `${y}px`
     if (options.hidden) return
@@ -37,7 +96,8 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
     const left = x >= freeX / 2 ? x - w - 10 : x + palette.offsetWidth + 10
     const top = y >= freeY / 2 ? y - h - 10 : y + palette.offsetHeight + 10
     options.style.left = `${clamp(vertical ? left : x + (palette.offsetWidth - w) / 2, width - w) - x}px`
-    options.style.top = `${clamp(vertical ? y + (palette.offsetHeight - h) / 2 : top, height - h) - y}px`
+    const panelY = vertical ? y + (palette.offsetHeight - h) / 2 : top
+    options.style.top = `${clamp(Math.max(minY, panelY), height - h) - y}px`
   }
 
   function expand(open: boolean) {
@@ -49,11 +109,12 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
   function layout(next: string) {
     root.dataset.layout = next
     for (const button of choices) {
-      button.setAttribute("aria-pressed", String(button.dataset.layoutChoice === next))
+      const active = button.dataset.layoutChoice === next
+      button.ariaPressed = String(active)
+      button.autofocus = active
     }
     expand(next !== "c" || root.hasAttribute("data-sticker"))
   }
-  for (const choice of choices) choice.onclick = () => layout(choice.dataset.layoutChoice ?? "c")
   fold.onclick = () => expand(!!options.hidden)
   get("#closeTools").onclick = () => expand(false)
   get("#modelPreview").addEventListener(
@@ -126,7 +187,7 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
     place()
     tabStop()
   })
-  for (const element of [workspace, palette, options]) resize.observe(element)
+  for (const element of [workspace, actions, palette, options]) resize.observe(element)
   signal.addEventListener("abort", () => resize.disconnect())
   layout("c")
   return {

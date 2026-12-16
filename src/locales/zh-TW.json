@@ -66,6 +66,7 @@
     "saveAs": "另存新作",
     "saveApply": "儲存並套用",
     "studioLayouts": "工具配置",
+    "layoutShort": "配置",
     "layoutSide": "右側工具箱",
     "layoutBottom": "底部工具列",
     "layoutFloat": "浮動工具盤",

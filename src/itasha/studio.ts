@@ -235,7 +235,7 @@ export async function openStudio(back: () => void) {
     const editing = selected !== null
     if (root.hasAttribute("data-sticker") !== editing) {
       root.toggleAttribute("data-sticker", editing)
-      get("#libraryActions").inert = get("#leaveStudio").inert = editing
+      get("#libraryActions").inert = get("#openSave").inert = editing
       use(editing ? "openStickers" : "paintModel", editing)
     }
     get<HTMLButtonElement>("#undo").disabled = editing || !painting.canUndo

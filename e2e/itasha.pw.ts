@@ -1,8 +1,10 @@
 import { expect, type Page, test } from "@playwright/test"
 
-async function layout(page: Page, choice: "a" | "b" | "c") {
+async function layout(page: Page, choice: "a" | "b" | "c", action: "click" | "tap" = "click") {
   const button = page.locator(`[data-layout-choice=${choice}]`)
-  await button.click()
+  await page.locator("#layoutToggle")[action]()
+  await button[action]()
+  await expect(page.locator("#studioLayouts")).toBeHidden()
   await expect(page.locator("#studio")).toHaveAttribute("data-layout", choice)
   await expect(button).toHaveAttribute("aria-pressed", "true")
 }
@@ -120,10 +122,38 @@ test("the floating palette moves without painting and resets on re-entry", async
   await expect.poll(() => palette.boundingBox()).toEqual(initial)
 })
 
-test("the header opens save options without changing the draft on cancel", async ({ page }) => {
+test("the floating layout picker has unnumbered choices and dismisses without painting", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await page.selectOption("#language", "zh-TW")
+  await page.click("#itasha")
+  const picker = page.locator("#studioLayouts")
+  const toggle = page.getByRole("button", { name: "工具配置" })
+  await expect(picker).toBeHidden()
+  await toggle.press("Enter")
+  await expect(picker.getByRole("button")).toHaveText(["右側工具箱", "底部工具列", "浮動工具盤"])
+  await expect(picker.getByRole("button", { pressed: true })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeHidden()
+  await expect(toggle).toBeFocused()
+
+  await toggle.click()
+  await page.locator("#modelPreview").click({ position: await enamel(page) })
+  await expect(picker).toBeHidden()
+  await expect(page.locator("#undo")).toBeDisabled()
+  await toggle.press("Enter")
+  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#studio")).toHaveAttribute("data-layout", "b")
+  await expect(picker).toBeHidden()
+  await expect(toggle).toBeFocused()
+})
+
+test("canceling the floating save dialog keeps the draft unchanged", async ({ page }) => {
   await page.goto("/")
   await page.click("#itasha")
-  const open = page.locator(".studioHead #openSave")
+  const open = page.locator("#openSave")
   const dialog = page.locator("#saveDialog")
   const name = page.locator("#designName")
   await expect(name).toBeHidden()
@@ -305,12 +335,12 @@ test.describe("mobile studio", () => {
     await expect(page.locator("#studio")).toHaveAttribute("data-layout", "c")
     await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
     await page.locator("#modelPreview").tap({ position: await enamel(page) })
-    await page.tap("[data-layout-choice=a]")
+    await layout(page, "a", "tap")
     await page.tap("#undo")
     await expect(page.locator("#undo")).toBeDisabled()
-    await page.tap("[data-layout-choice=b]")
+    await layout(page, "b", "tap")
     await page.tap("#redo")
-    await page.tap("[data-layout-choice=c]")
+    await layout(page, "c", "tap")
     await expect(page.locator("#undo")).toBeEnabled()
   })
 
@@ -318,9 +348,9 @@ test.describe("mobile studio", () => {
     await page.goto("/")
     await page.selectOption("#language", "en")
     await page.tap("#itasha")
-    await page.tap("[data-layout-choice=a]")
+    await layout(page, "a", "tap")
     await page.fill("#hex", "#ff00ff")
-    await page.tap("[data-layout-choice=c]")
+    await layout(page, "c", "tap")
     await page.locator("#modelPreview").tap({ position: await enamel(page) })
     const pink = () => magenta(page)
     await expect.poll(pink).toBeGreaterThan(0)

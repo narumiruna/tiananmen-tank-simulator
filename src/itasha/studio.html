@@ -1,24 +1,29 @@
-<div class="studioHead">
-  <div class="studioRow">
-    <button type="button" id="leaveStudio" data-label="backToMenu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-    <h2 id="studioTitle" data-i18n="itasha">Itasha Studio</h2>
-  </div>
-  <fieldset id="studioLayouts" data-label="studioLayouts">
-    <button type="button" data-layout-choice="a" data-label="layoutSide"><b>A</b><span data-i18n="layoutSide"></span></button>
-    <button type="button" data-layout-choice="b" data-label="layoutBottom"><b>B</b><span data-i18n="layoutBottom"></span></button>
-    <button type="button" data-layout-choice="c" data-label="layoutFloat"><b>C</b><span data-i18n="layoutFloat"></span></button>
-  </fieldset>
-  <div class="studioRow" id="libraryActions">
-    <button type="button" id="newDesign" data-label="newDesign"><span aria-hidden="true">＋</span><span data-i18n="newDesign"></span></button>
-    <button type="button" id="myDesigns" data-label="myDesigns" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-i18n="myDesigns"></span></button>
-    <button type="button" id="openSave" class="primary" aria-haspopup="dialog" aria-controls="saveDialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h7V3M7 21v-8h10v8"/></svg><span data-i18n="saveDesign"></span></button>
-  </div>
-</div>
 <div class="studioWorkspace">
   <div class="studioPreview">
+    <div class="studioActions">
+      <div class="studioRow" id="libraryActions">
+        <button type="button" id="leaveStudio" data-label="backToMenu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+        <button type="button" id="newDesign" data-label="newDesign"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="newDesign"></span></button>
+        <button type="button" id="myDesigns" data-label="myDesigns" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-i18n="myDesigns"></span></button>
+      </div>
+      <button type="button" id="layoutToggle" popovertarget="studioLayouts" data-label="studioLayouts">
+        <i class="layoutIcon" aria-hidden="true"></i>
+        <span data-i18n="studioLayouts"></span><span data-i18n="layoutShort"></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <fieldset id="studioLayouts" popover aria-labelledby="layoutTitle">
+        <h3 id="layoutTitle" data-i18n="studioLayouts">Tool layout</h3>
+        <div class="studioRow">
+          <button type="button" data-layout-choice="a"><i class="layoutIcon" aria-hidden="true"></i><span data-i18n="layoutSide"></span></button>
+          <button type="button" data-layout-choice="b"><i class="layoutIcon" aria-hidden="true"></i><span data-i18n="layoutBottom"></span></button>
+          <button type="button" data-layout-choice="c"><i class="layoutIcon" aria-hidden="true"></i><span data-i18n="layoutFloat"></span></button>
+        </div>
+      </fieldset>
+      <button type="button" id="openSave" class="primary" aria-haspopup="dialog" aria-controls="saveDialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h7V3M7 21v-8h10v8"/></svg><span data-i18n="saveDesign"></span></button>
+      <span class="modelName">KESTREL 27</span>
+    </div>
     <canvas id="modelPreview" tabindex="0" data-label="drawingArea" aria-describedby="previewHint"></canvas>
-    <div class="previewHead">
-      <span>KESTREL 27</span>
+    <div class="previewMessage">
       <p id="studioNotice" role="status"></p>
       <span id="previewHint"></span>
     </div>

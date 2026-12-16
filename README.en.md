@@ -51,7 +51,8 @@ At the bottom of **Game Options**, enable **Developer mode** to adjust player st
 
 ## Itasha Studio
 
-- Paint directly on the 3D vehicle. Each session starts with **C Floating tools**. Drag the six-dot handle to move the palette. Choose **A Side panel** or **B Bottom bar** at the top to switch layouts without losing your design, color, or camera view. On portrait phones, A puts the tools below the vehicle.
+- Paint directly on the 3D vehicle. Use the buttons in the upper left to return to the menu, start a new design, or open **My designs**. Each session starts with **Floating tools**. Drag the six-dot handle to move the palette.
+- Open **Tool layout** in the upper right and select the thumbnail for **Side panel**, **Bottom bar**, or **Floating tools**. Switching layouts keeps your design, color, and camera view. On portrait phones, the side panel appears below the vehicle.
 - A blank design keeps the model’s original green tones and patina until you set a base color. Artwork wraps directly around the painted exterior, with no extra panels. The upper shell has its own wrap and moves independently of the lower body.
 - Select **Rotate** and drag, or drag with the right mouse button. Use the mouse wheel, zoom buttons, or a pinch in Rotate mode. You can also choose **Full**, **Detail**, **Side**, or **Top**. Select **Sticker** to resume positioning a sticker.
 - Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. Paint across curved edges, or tap or drag on the vehicle to position a selected sticker. Wheels, tracks, metal details, and the background are off limits.
