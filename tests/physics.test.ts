@@ -2,6 +2,7 @@ import { InstancedMesh, Matrix4, Scene, Sprite, Texture, Vector3 } from "three"
 import { expect, test, vi } from "vitest"
 import { contact, limits, maxSpeed, Simulation, startZ, trackOffset } from "../src/game"
 import { createProps } from "../src/props"
+import { rules, value } from "../src/survival/rules"
 
 const forward = { forward: 1, turn: 0, brake: false }
 const brake = { ...forward, brake: true }
@@ -87,11 +88,48 @@ function makeScene(car: Simulation) {
       (mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh && mesh.castShadow,
     )
     const dust = scene.children.filter((child) => child instanceof Sprite)
-    return { props, objects, dust }
+    const trails = scene.children.find(
+      (mesh): mesh is InstancedMesh =>
+        mesh instanceof InstancedMesh && mesh.geometry.hasAttribute("birth"),
+    )
+    if (!trails) throw new Error("Missing track prints")
+    return { props, objects, dust, trails }
   } finally {
     vi.unstubAllGlobals()
   }
 }
+
+test.each([10, 30, 60, 144])("track prints finish fading before reuse at %i FPS", (fps) => {
+  const scale = value("speed", rules.maxRank) / 100
+  const car = Object.assign(new Simulation(), {
+    x: 18,
+    z: 120,
+    heading: 0,
+    speed: maxSpeed * scale,
+  })
+  const { props, trails } = makeScene(car)
+  const birth = trails.geometry.getAttribute("birth")
+  const first = new Matrix4()
+  const current = new Matrix4()
+  let created = 0
+  for (let frame = 1; frame <= fps * 12; frame++) {
+    const time = frame / fps
+    car.step(forward, 1 / fps, props.crush, scale)
+    props.update(1 / fps, time)
+    if (!trails.count) continue
+    if (!created) {
+      created = birth.getX(0)
+      trails.getMatrixAt(0, first)
+    }
+    if (birth.getX(0) !== created) break
+    trails.getMatrixAt(0, current)
+  }
+  expect(created).toBeGreaterThan(0)
+  expect(current).toEqual(first)
+  expect(birth.getX(0) - created).toBeGreaterThanOrEqual(9)
+  props.reset()
+  expect(trails.count).toBe(0)
+})
 
 test("opposite tracks tip cones in opposite directions during a pivot", () => {
   const car = new Simulation()
