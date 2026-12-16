@@ -339,6 +339,9 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
+  #events {
+    line-height: 1.25;
+  }
   #game[data-survival] #fire {
     bottom: calc(100% + 78px);
   }

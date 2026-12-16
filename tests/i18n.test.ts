@@ -50,7 +50,8 @@ test("each locale preserves the numeric placeholders in survival rules and count
 
 test("all catalogs cover the UI and provide native language names and eight compass points", async () => {
   expect([en.name, ja.name, zhTW.name]).toEqual(["English", "日本語", "正體中文"])
-  const html = await readFile("index.html", "utf8")
+  const html =
+    (await readFile("index.html", "utf8")) + (await readFile("src/itasha/studio.html", "utf8"))
   for (const [, key] of html.matchAll(/data-(?:i18n|label)="([^"]+)"/g)) {
     expect(en.messages).toHaveProperty(key)
   }

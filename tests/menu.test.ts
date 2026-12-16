@@ -1,7 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest"
+import { activeDesign } from "../src/itasha/storage"
+import { openStudio } from "../src/itasha/studio"
 import { createSession } from "../src/session"
 import { createSurvival } from "../src/survival/mode"
 
+vi.mock("../src/itasha/studio", () => ({ openStudio: vi.fn() }))
+vi.mock("../src/itasha/storage", () => ({ activeDesign: vi.fn(async () => null) }))
 vi.mock("../src/session", () => ({ createSession: vi.fn() }))
 vi.mock("../src/survival/options", () => ({ setupOptions() {} }))
 vi.mock("../src/survival/mode", () => ({ createSurvival: vi.fn() }))
@@ -20,6 +24,7 @@ async function openMenu() {
   const free = { disabled: false, onclick: async () => {}, focus: vi.fn() }
   const start = { ...free, focus: vi.fn() }
   const options = { disabled: false }
+  const itasha = { ...free, focus: vi.fn() }
   const back = { onclick() {} }
   const error = { hidden: true }
   const stage = { focus: vi.fn() }
@@ -34,6 +39,7 @@ async function openMenu() {
     ["#menu", menu],
     ["#game", game],
     ["#free", free],
+    ["#itasha", itasha],
     ["#start", start],
     ["#options", options],
     ["#backToMenu", back],
@@ -44,7 +50,7 @@ async function openMenu() {
   vi.stubGlobal("window", {})
   vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
   await import("../src/index")
-  return { menu, game, start, options, free, back, error, stage, audio }
+  return { menu, game, start, options, free, itasha, back, error, stage, audio }
 }
 
 test("the menu restores only explicit mute and removes it when sound is enabled", async () => {
@@ -109,6 +115,21 @@ test("Free Mode loads once on demand, stops on return and starts again without a
   expect(session.start).toHaveBeenCalledTimes(2)
 })
 
+test("the studio opens on demand without a session and restores focus", async () => {
+  const { itasha, free, game, menu } = await openMenu()
+  expect(openStudio).not.toHaveBeenCalled()
+  const loading = itasha.onclick()
+  expect(free.disabled).toBe(true)
+  await free.onclick()
+  await loading
+  expect(openStudio).toHaveBeenCalledOnce()
+  expect(createSession).not.toHaveBeenCalled()
+  expect(menu.hidden && game.hidden).toBe(true)
+  vi.mocked(openStudio).mock.calls[0][0]()
+  expect(menu.hidden).toBe(false)
+  expect(itasha.focus).toHaveBeenCalledOnce()
+})
+
 test("one click starts survival; mode changes reuse the scene without concurrent loads", async () => {
   const session = { start: vi.fn(), stop: vi.fn() }
   vi.mocked(createSession).mockResolvedValue(session)
@@ -117,15 +138,17 @@ test("one click starts survival; mode changes reuse the scene without concurrent
   expect(free.disabled && options.disabled && start.disabled).toBe(true)
   await free.onclick()
   await loading
-  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival)
+  expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null)
   expect(stage.focus).toHaveBeenCalledOnce()
   back.onclick()
   expect(start.focus).toHaveBeenCalledOnce()
+  const design = { color: "#abcdef", panels: {} } as Awaited<ReturnType<typeof activeDesign>>
+  vi.mocked(activeDesign).mockResolvedValueOnce(design)
   await free.onclick()
-  expect(session.start).toHaveBeenLastCalledWith(undefined)
+  expect(session.start).toHaveBeenLastCalledWith(undefined, design)
   back.onclick()
   await start.onclick()
-  expect(session.start).toHaveBeenLastCalledWith(createSurvival)
+  expect(session.start).toHaveBeenLastCalledWith(createSurvival, null)
   expect(createSession).toHaveBeenCalledOnce()
   expect(session.stop).toHaveBeenCalledTimes(2)
 })

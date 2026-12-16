@@ -9,6 +9,8 @@ import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
 import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
+import type { Design } from "./itasha/design"
+import { createLivery } from "./itasha/livery"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
@@ -38,6 +40,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kestrel.glb`),
   ])
   const vehicle = createVehicle(model.scene, world.patina)
+  const livery = createLivery(model.scene, world.patina)
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
   const rails = createRailMeshes(world.scenery, car)
@@ -204,7 +207,9 @@ export async function createSession(sound: Engine, menu: () => void) {
     })
   }
   return {
-    start(create?: typeof createSurvival) {
+    start(create: typeof createSurvival | undefined, design: Design | null) {
+      if (design) livery.update(design)
+      else livery.clear()
       freeDriving = !create
       if (create) begin(create, true)
       else {

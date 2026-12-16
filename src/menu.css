@@ -192,8 +192,8 @@
   }
 }
 @media (orientation: portrait) and (max-height: 560px) {
-  #menu:has(#loadError:not([hidden])) {
-    gap: 8px;
+  #menu:not([hidden]) {
+    gap: 6px;
     padding-block: max(64px, calc(env(safe-area-inset-top) + 48px)) var(--bottom);
     justify-content: safe center;
 
@@ -213,8 +213,15 @@
       padding-block: 6px;
     }
     #loadError {
-      padding: 8px;
-      font-size: 0.9rem;
+      padding: 6px;
+      font-size: 0.875rem;
+      line-height: 1.25;
+    }
+    &:has(#loadError:not([hidden])) {
+      padding-block: max(56px, calc(env(safe-area-inset-top) + 44px)) 6px;
+      .modes {
+        gap: 4px;
+      }
     }
   }
 }
@@ -229,8 +236,8 @@
 }
 @media (orientation: landscape) and ((max-height: 540px) or (max-width: 680px)) {
   #menu:not([hidden]) {
-    gap: 20px;
-    padding-block: 16px;
+    gap: 12px;
+    padding-block: 12px;
     padding-left: max(4vw, env(safe-area-inset-left));
     --menu-width: clamp(218px, 40vw, 310px);
   }

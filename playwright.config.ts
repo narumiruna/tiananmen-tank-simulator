@@ -10,6 +10,8 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:5174",
     // Keep the CSS viewports intact, but shade a quarter as many pixels in software.
     deviceScaleFactor: 0.5,
+    // On macOS the headless shell rejects even a trusted pointer-lock request.
+    channel: process.platform === "darwin" ? "chromium" : undefined,
     actionTimeout: 45_000,
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
     screenshot: "only-on-failure",
