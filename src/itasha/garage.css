@@ -278,6 +278,13 @@
 .garageTools {
   justify-content: flex-end;
 }
+#garageDeleteName {
+  overflow-wrap: anywhere;
+}
+#garageDeleteDialog button[value="delete"] {
+  color: #ffaaa0;
+  border-color: #ffaaa080;
+}
 #garage #garageApply {
   background: var(--gold);
   color: #152332;

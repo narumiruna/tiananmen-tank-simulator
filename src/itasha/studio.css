@@ -52,7 +52,7 @@
 }
 #studio
   :where(dialog, #imageTools, .colors, #stickerTools)
-  button:where(:not(.primary, #closeSave, #closeGallery)) {
+  button:where(:not(.primary, #closeSave)) {
   border-color: #ffffff65;
   background: #14202b9e;
 }
@@ -227,7 +227,6 @@
 #studio .studioRow[hidden],
 #studioNotice:empty,
 :where(#studioNotice:not(:empty)) + #previewHint,
-#galleryNotice:empty,
 #studio #saveError:empty,
 #studio #stickers:empty {
   display: none;
@@ -511,8 +510,7 @@
 }
 #studio #setBody,
 #stockPaint,
-#cancelSticker,
-#closeGallery {
+#cancelSticker {
   margin-left: auto;
 }
 #studio :is(.colors, #recent, #stickers) {
@@ -554,30 +552,6 @@
 #studio #confirmDesign .studioRow {
   justify-content: end;
   flex-wrap: wrap;
-}
-#gallery {
-  width: min(680px, 94vw);
-}
-#designs article {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding-block: 10px;
-  border-top: 1px solid var(--edge);
-  overflow-wrap: anywhere;
-}
-#designs img {
-  width: 100%;
-  border-radius: 6px;
-}
-#designs strong {
-  color: var(--gold);
-  display: block;
-}
-#studio #factory {
-  width: 100%;
-  margin-top: 12px;
 }
 #studio[data-layout="a"] {
   .studioWorkspace {
@@ -917,12 +891,6 @@
     #imageTools > :first-child {
       flex-wrap: wrap;
     }
-  }
-  #studio #designs article {
-    grid-template-columns: 64px minmax(0, 1fr);
-  }
-  #studio #designs .studioRow {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 370px) {

@@ -8,6 +8,7 @@ import { createPreview } from "./preview"
 import { garageSelection } from "./selection"
 import {
   activate,
+  deleteDesign,
   type GarageView,
   gallery,
   garageView,
@@ -17,7 +18,7 @@ import {
 } from "./storage"
 import "./garage.css"
 
-type Visit = { view: GarageView; selected: string | null }
+type Visit = { view: GarageView; selected?: string | null }
 
 export function openGarage(back: () => void) {
   mount(back)
@@ -36,6 +37,8 @@ function mount(back: () => void, visit?: Visit) {
   const leave = button("#leaveGarage")
   const add = button("#garageNew")
   const edit = button("#garageEdit")
+  const remove = button("#garageDelete")
+  const confirmDelete = get<HTMLDialogElement>("#garageDeleteDialog")
   const apply = button("#garageApply")
   const spin = button("#garageSpin")
   const reset = button("#garageReset")
@@ -101,7 +104,8 @@ function mount(back: () => void, visit?: Visit) {
         : messages.garageApply
     spin.disabled = reset.disabled = !ready
     apply.disabled = applied || !ready || locked
-    edit.hidden = id === null
+    edit.hidden = remove.hidden = id === null
+    remove.disabled = locked
     edit.disabled = !ready || locked
     for (const [i, tile] of tiles.entries()) {
       tile.ariaCurrent = String(i === selection.index)
@@ -254,6 +258,29 @@ function mount(back: () => void, visit?: Visit) {
       locked = false
       if (!signal.aborted) labels()
     }
+  }
+
+  remove.onclick = () => {
+    const item = items[selection.index - 1]
+    if (locked || !item) return
+    get("#garageDeleteName").textContent = item.name
+    confirmDelete.returnValue = "cancel"
+    confirmDelete.onclose = async () => {
+      if (confirmDelete.returnValue !== "delete") return
+      locked = true
+      labels()
+      try {
+        await deleteDesign(item.id)
+      } catch {
+        locked = false
+        labels()
+        fail(messages.storageProblem, () => remove.click())
+        return
+      }
+      dispose()
+      mount(back, { view })
+    }
+    confirmDelete.showModal()
   }
 
   async function studio(item?: Summary) {

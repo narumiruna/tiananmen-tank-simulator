@@ -46,7 +46,7 @@ test("a clean garage offers stock and the three unnumbered choices without creat
   await garage.press("Enter")
   await expect(page.locator("#garageEmpty")).toBeVisible()
   await expect(
-    page.locator("#garageEdit, #garageNext, #garagePrev").filter({ visible: true }),
+    page.locator("#garageEdit, #garageDelete, #garageNext, #garagePrev").filter({ visible: true }),
   ).toHaveCount(0)
   await expect(page.locator("#garageApply")).toBeDisabled()
   await expect(page.locator("#garageNew")).toBeEnabled()
@@ -250,6 +250,54 @@ test("blocked storage is not an empty garage, and failed activation or a missing
   await expect(page.locator("#garageModel")).toBeHidden()
   await expect(page.locator("#garageApply")).toBeDisabled()
   expect(await active(page)).toBe(a.id)
+})
+
+test("deleting a preview requires confirmation and only deleting the active design restores stock", async ({
+  page,
+}) => {
+  const [a, b] = await seed(page, 2)
+  await page.click("#itasha")
+  await page.click("#garageNext")
+  await page.click("#garageApply")
+  await expect(page.locator("#garageApply")).toHaveText("In use")
+  await page.click("#garageNext")
+  const remove = page.locator("#garageDelete")
+  const dialog = page.locator("#garageDeleteDialog")
+  const confirm = dialog.locator('[value="delete"]')
+  await remove.click()
+  await expect(dialog).toHaveAccessibleName(b.name)
+  await expect(dialog.locator('[value="cancel"]')).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(remove).toBeFocused()
+  await expect(page.locator("#garageCards button")).toHaveCount(3)
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.delete
+    IDBObjectStore.prototype.delete = function (key) {
+      IDBObjectStore.prototype.delete = original
+      const request = original.call(this, key)
+      this.transaction.abort()
+      return request
+    }
+  })
+  await remove.click()
+  await confirm.click()
+  await expect(page.locator("#garageError")).toBeVisible()
+  await expect(page.locator("#garageName")).toHaveText(b.name)
+  await page.click("#retryGarage")
+  await expect(dialog).toHaveAccessibleName(b.name)
+  await confirm.click()
+  await expect(page.locator("#garageName")).toHaveText(a.name)
+  expect(await active(page)).toBe(a.id)
+  await expect(page.locator("#garageCards button")).toHaveCount(2)
+  await view(page, "wall")
+  await page.locator("#garageCards button").last().click()
+  await remove.click()
+  await expect(dialog).toHaveAccessibleName(a.name)
+  await confirm.click()
+  await expect(page.locator("#garage")).toHaveAttribute("data-view", "wall")
+  await expect(page.locator("#garageEmpty")).toBeVisible()
+  await expect(page.locator("#garageCards button")).toHaveCount(1)
+  expect(await active(page)).toBeNull()
 })
 
 test.describe("touch garage", () => {
