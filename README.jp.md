@@ -127,6 +127,6 @@ prek run zizmor --all-files
 npm run changeset -- --patch tiananmen-tank-simulator -m "プレイヤー向けに変更内容を説明します。"
 ```
 
-リリースノート冒頭の YAML メタデータを保持するため、Biome は `.changeset/` 内のファイルを整形しません。
+リリースノート冒頭の YAML メタデータを保持するため、Biome は `.changeset/*.md` をすべてのチェックと整形の対象から除外します。`.changeset/config.json` は引き続きチェックします。
 
 新機能を追加するときは `minor` を指定してください。[リリースワークフロー](.github/workflows/release.yml)がバージョン更新の PR を管理します。`PAT_TOKEN` が設定されていればそれを使い、なければ組み込みの `GITHUB_TOKEN` を使います。組み込みトークンを使う場合は、リポジトリの Actions 設定で **Allow GitHub Actions to create and approve pull requests** を有効にしてください。
