@@ -39,6 +39,7 @@ export function drawEnemy(
   panel: Part,
   spike: Part,
   light: Part,
+  fall = 0,
 ) {
   const { kind, boss } = enemy
   const [skin, uniform, glow, beat] = palette[kind]
@@ -49,12 +50,12 @@ export function drawEnemy(
   const acid = kind === "spitter"
   const width = heavy ? 1.23 : round ? 1.05 : quick ? 0.59 : 0.76
   const phase = time * beat + offset
-  const step = Math.cos(phase)
-  const swing = Math.sin(phase)
-  const hip = 0.88 + (quick ? 0.11 : 0.055) * swing * swing
+  const step = Math.cos(phase) * (1 - fall)
+  const swing = Math.sin(phase) * (1 - fall)
+  const hip = 0.88 + (quick ? 0.11 : 0.055) * swing * swing - 0.63 * fall
   const shoulder = hip + (quick ? 0.49 : 0.63)
   const head = shoulder + (heavy ? 0.26 : 0.43)
-  const lean = quick ? 0.61 : heavy ? 0.4 : 0.31
+  const lean = (quick ? 0.61 : heavy ? 0.4 : 0.31) * (1 - fall)
   const sway = (quick ? 0.05 : 0.1) * step
   const white = 0xfaf2d9
   const trousers = round || acid ? ink : coat
@@ -68,39 +69,71 @@ export function drawEnemy(
     endY: number,
     endZ: number,
     w: number,
+    spread = 0,
   ) {
     const dy = y - endY
     const dz = z - endZ
-    solid(color, x, y - dy / 2, z - dz / 2, w, Math.hypot(dy, dz) + 0.1, w, Math.atan2(dz, dy))
+    const length = Math.hypot(dy, dz, spread)
+    const pitch = Math.atan2(dz, dy)
+    const roll = spread ? Math.asin(spread / length) : 0
+    solid(color, x + spread / 2, y - dy / 2, z - dz / 2, w, length + 0.1, w, pitch, roll)
   }
   for (let side = -1; side <= 1; side += 2) {
     const stride = step * side
     const lift = Math.max(0, side * swing) * (quick ? 0.35 : 0.15)
-    const foot = stride * (quick ? 0.56 : 0.32)
+    const foot = stride * (quick ? 0.56 : 0.32) + (0.8 + side * 0.09) * fall
     const knee = foot / 2 + 0.12 + 0.65 * lift
+    // The knees buckle before the legs settle flat.
+    const kneeY = 0.48 + lift - (0.28 + side * 0.05) * fall * fall
     const leg = (heavy ? 0.25 : 0.16) * side
     const thickness = heavy ? 0.35 : 0.23
-    limb(trousers, leg, hip, 0, 0.48 + lift, knee, thickness + 0.055)
-    limb(trousers, leg, 0.48 + lift, knee, 0.14 + lift, foot, thickness)
+    limb(trousers, leg, hip, 0, kneeY, knee, thickness + 0.055)
+    limb(trousers, leg, kneeY, knee, 0.14 + lift, foot, thickness)
     solid(quick ? white : ink, leg, 0.11 + lift, foot + 0.08, thickness + 0.05, 0.23, 0.46)
     if (quick) {
-      limb(white, leg + side * 0.13, hip, 0, 0.48 + lift, knee, 0.075)
-      limb(white, leg + side * 0.104, 0.48 + lift, knee, 0.14 + lift, foot, 0.073)
+      limb(white, leg + side * 0.13, hip, 0, kneeY, knee, 0.075)
+      limb(white, leg + side * 0.104, kneeY, knee, 0.14 + lift, foot, 0.073)
     }
+  }
 
+  // Rotate the entire upper model, including boss details, about the hips.
+  if (fall) {
+    const angle = (-fall * Math.PI) / 2
+    const c = Math.cos(angle)
+    const s = Math.sin(angle)
+    const tip =
+      (part: Part): Part =>
+      (color, x, y, z, w, h, d, pitch = 0, roll) => {
+        const up = hip + (y - hip) * c - z * s
+        const forward = (y - hip) * s + z * c
+        part(color, x, up, forward, w, h, d, pitch + angle, roll)
+      }
+    solid = tip(solid)
+    panel = tip(panel)
+    spike = tip(spike)
+    light = tip(light)
+  }
+
+  for (let side = -1; side <= 1; side += 2) {
+    const stride = step * side
     const arm = width * 0.56 * side + sway * 0.5
+    const spread = side * 0.27 * fall
     const elbowY = shoulder - (kind === "walker" ? 0.16 + side * 0.1 : 0.35)
-    const elbowZ = quick ? -stride * 0.4 : 0.36 - stride * 0.1
-    const reach = quick ? 0.28 - stride * 0.56 : heavy ? 0.57 - stride * 0.32 : 0.79 - stride * 0.16
+    const elbowZ = (quick ? -stride * 0.4 : 0.36 - stride * 0.1) * (1 - fall)
+    const reach =
+      (quick ? 0.28 - stride * 0.56 : heavy ? 0.57 - stride * 0.32 : 0.79 - stride * 0.16) *
+      (1 - fall)
     const wrist = elbowY + (quick ? -stride * 0.35 : heavy ? -0.36 : stride * 0.17)
-    limb(heavy ? white : coat, arm, shoulder, lean * 0.44, elbowY, elbowZ, heavy ? 0.52 : 0.28)
-    limb(quick ? coat : skin, arm, elbowY, elbowZ, wrist, reach, heavy ? 0.5 : 0.21)
+    const sleeve = heavy ? white : coat
+    const forearm = quick ? coat : skin
+    limb(sleeve, arm, shoulder, lean * 0.44, elbowY, elbowZ, heavy ? 0.52 : 0.28, spread)
+    limb(forearm, arm + spread, elbowY, elbowZ, wrist, reach, heavy ? 0.5 : 0.21, spread)
     if (quick) {
-      limb(white, arm + side * 0.122, shoulder, lean * 0.44, elbowY, elbowZ, 0.08)
-      limb(white, arm + side * 0.092, elbowY, elbowZ, wrist, reach, 0.077)
+      limb(white, arm + side * 0.122, shoulder, lean * 0.44, elbowY, elbowZ, 0.08, spread)
+      limb(white, arm + side * 0.092 + spread, elbowY, elbowZ, wrist, reach, 0.077, spread)
     }
     const fist = heavy ? 0.61 : 0.27
-    solid(skin, arm, wrist - 0.07, reach, fist, fist * 1.12, fist, -0.36)
+    solid(skin, arm + 2 * spread, wrist - 0.07, reach, fist, fist * 1.12, fist, -0.36)
     if (boss) {
       solid(ink, arm, shoulder + 0.04, 0.13, 0.59, 0.47, 0.63)
       spike(gold, arm + side * 0.13, shoulder + 0.37, 0.11, 0.23, 0.48, 0.25, 0, -side * 0.64)

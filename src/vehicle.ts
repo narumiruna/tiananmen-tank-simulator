@@ -32,20 +32,31 @@ function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
   const parts = hull.children
     .filter((x) => x.name.startsWith(prefix))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const batches: T.InstancedMesh[] = []
+  const batches: {
+    mesh: T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>
+    clean: T.Color
+  }[] = []
+  const soil = new T.Color(0x61422a)
   parts[0].traverse((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
-    const batch = new T.InstancedMesh(mesh.geometry, mesh.material, parts.length)
+    // The hull can share the original material. Only this side's running gear picks up mud.
+    const material = mesh.material.clone()
+    const batch = new T.InstancedMesh(mesh.geometry, material, parts.length)
     batch.castShadow = batch.receiveShadow = true
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    batches.push(batch)
+    batches.push({ mesh: batch, clean: material.color.clone() })
     hull.add(batch)
   })
   hull.remove(...parts)
   const pitch = parts[0].position.distanceTo(parts[1].position)
   const pose = new T.Object3D()
   let last = Number.NaN
-  return (distance: number) => {
+  let lastMud = 0
+  return (distance: number, mud: number) => {
+    if (mud !== lastMud) {
+      for (const { mesh, clean } of batches) mesh.material.color.copy(clean).lerp(soil, mud * 0.6)
+      lastMud = mud
+    }
     if (distance === last) return
     last = distance
     const offset = T.MathUtils.euclideanModulo(distance / pitch, 1)
@@ -59,9 +70,9 @@ function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
         pose.quaternion.slerpQuaternions(part.quaternion, next.quaternion, offset)
       }
       pose.updateMatrix()
-      for (const batch of batches) batch.setMatrixAt(i, pose.matrix)
+      for (const { mesh } of batches) mesh.setMatrixAt(i, pose.matrix)
     })
-    for (const batch of batches) batch.instanceMatrix.needsUpdate = true
+    for (const { mesh } of batches) mesh.instanceMatrix.needsUpdate = true
   }
 }
 
@@ -94,7 +105,7 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.018
   model.add(shadow)
-  return (car: Simulation, pitch: number, aim: number) => {
+  return (car: Simulation, pitch: number, aim: number, mud?: readonly number[]) => {
     const ground = car.ground
     model.position.set(car.x, ground.height, car.z)
     model.rotation.set(ground.tilt, -car.heading, ground.roll, "ZXY")
@@ -102,10 +113,10 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
     turret.rotation.y = car.heading - car.azimuth
     // Preserve the original animation limits in radians over the full input range.
     barrel.rotation.x = aim * (aim > 0 ? 0.0525 : 0.08)
-    padsL(car.left)
-    padsR(car.right)
-    wheelsL(car.left)
-    wheelsR(car.right)
+    padsL(car.left, mud?.[0] ?? 0)
+    padsR(car.right, mud?.[1] ?? 0)
+    wheelsL(car.left, mud?.[0] ?? 0)
+    wheelsR(car.right, mud?.[1] ?? 0)
     return flashOrigin
   }
 }

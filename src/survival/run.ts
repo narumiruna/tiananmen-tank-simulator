@@ -1,5 +1,5 @@
 import { footprint } from "../footprint"
-import { clear, type Position, type Simulation } from "../game"
+import { clear, contactHeading, type Position, type Simulation } from "../game"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
@@ -7,7 +7,12 @@ import { batchInterval, overheadRules, type Tuning, waveTotal } from "./rules"
 import { advanceShots, type Shot } from "./shots"
 
 export type { Ability, Boss, Enemy, Kind } from "./enemies"
-export type Hit = Position & { enemy: Enemy; amount: number; time: number }
+export type Hit = Position & {
+  enemy: Enemy
+  amount: number
+  time: number
+  crushHeading?: number
+}
 export type Effect = Position & {
   kind: Ability | "spit"
   origin: Position
@@ -114,7 +119,7 @@ export class Run {
       source: sources[source],
       next: next ?? Infinity,
     }))
-    // Rebuild path caches from the restored map and discard cosmetic hit text.
+    // Rebuild path caches and discard transient hit labels and falls.
     this.paths = new Paths()
     this.hits = []
   }
@@ -232,7 +237,7 @@ export class Run {
         this.time + epsilon >= enemy.crushAt &&
         body.touches(enemy.x - car.x, enemy.z - car.z, 0.5, 0.5)
       ) {
-        this.hit(enemy, this.progress.stat("crush"))
+        this.hit(enemy, this.progress.stat("crush"), car)
         enemy.crushAt = this.time + 0.35
       }
       if (enemy.hp <= 0) {
@@ -258,10 +263,13 @@ export class Run {
     if (!this.over) this.spawnWave(car, visible)
   }
 
-  private hit(enemy: Enemy, amount: number) {
+  private hit(enemy: Enemy, amount: number, car?: Simulation) {
     if (enemy.hp <= 0) return
     enemy.hp = Math.max(0, enemy.hp - amount)
-    this.hits.push({ x: enemy.x, z: enemy.z, enemy, amount, time: this.time })
+    const hit: Hit = { x: enemy.x, z: enemy.z, enemy, amount, time: this.time }
+    // Only this hit can claim the kill, even if other hits share its time.
+    if (car && !enemy.hp) hit.crushHeading = contactHeading(car, enemy)
+    this.hits.push(hit)
   }
 
   private hurt(damage: number) {

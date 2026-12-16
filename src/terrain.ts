@@ -1,6 +1,13 @@
 const gardenOffset = 38
 export const gardens = [-gardenOffset, gardenOffset]
-export const gardenBed = { width: 7.9, length: 54.8, edge: 0.24, curb: 0.336, soil: 0.57 }
+export const gardenBed = {
+  width: 7.9,
+  length: 54.8,
+  edge: 0.24,
+  curb: 0.336,
+  soil: 0.57,
+  topsoil: 0.08,
+}
 export const gardenPaths = gardens.map((x) => x - Math.sign(x) * 5.6)
 export const gardenZ = -10
 export const riverBeds = [-1, 1].flatMap((side) =>
@@ -46,7 +53,7 @@ function elevation(steps: typeof flagSteps, depth: number, smooth: boolean) {
   return Math.min(steps.count, climbed) * steps.rise
 }
 
-function gardenDepth(x: number, z: number) {
+export function gardenDepth(x: number, z: number) {
   return Math.min(
     gardenBed.width / 2 - Math.abs(Math.abs(x) - gardenOffset),
     gardenBed.length / 2 - Math.abs(z - gardenZ),

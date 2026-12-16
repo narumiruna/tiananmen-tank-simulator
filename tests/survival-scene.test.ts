@@ -59,6 +59,50 @@ test("the crosshair returns the nearest live figure or obstruction, even before 
   expect(horde.pick(run, camera)).toBeUndefined()
 })
 
+test.each(["chase", "overhead"])("%s crush falls follow travel and game time", (mode) => {
+  const overhead = mode === "overhead"
+  const { run, camera, horde, spawn, mesh } = fixture(overhead ? "overhead" : rules)
+  const car = new Simulation()
+  const direction = overhead ? -1 : 1
+  Object.assign(car, { z: -3 * direction, speed: -4 * direction, heading: 0 })
+  const view = createOverheadView(90)
+  view.resize(16 / 9)
+  view.follow(car, 1)
+  const active = overhead ? view.camera : camera
+  preferences.numbers = "all"
+  spawn("walker")
+  run.step(0, car, () => true)
+  expect(run.kills).toBe(1)
+  function eyes(time: number) {
+    run.time = time
+    horde.update(run, active, false)
+    const lights = mesh("Eyes & markings")
+    expect(lights.count).toBe(2)
+    const matrix = new T.Matrix4()
+    lights.getMatrixAt(0, matrix)
+    return new T.Vector3().setFromMatrixPosition(matrix)
+  }
+  const start = eyes(0)
+  const labels = mesh("Health & damage").count
+  expect(labels).toBeGreaterThan(0)
+  expect(horde.pick(run, camera)).toBeUndefined()
+  const midway = eyes(0.25)
+  expect(eyes(0.25)).toEqual(midway)
+  expect(midway.y).toBeLessThan(start.y)
+  expect(midway.y).toBeGreaterThan(1)
+  const down = eyes(0.52)
+  expect(down.y).toBeLessThan(0.7)
+  expect(down.z * direction).toBeGreaterThan(2)
+  horde.update(run, active, true)
+  expect(mesh("Figures").count).toBe(0)
+  // Removing the preference must not make an old fall reappear.
+  run.time = 0.6
+  horde.update(run, active, false)
+  expect(mesh("Figures").count).toBe(0)
+  expect(mesh("Health & damage").count).toBe(labels)
+  horde.dispose()
+})
+
 test("supply markers and warning effects do not intercept the crosshair", () => {
   const { horde, camera, run, spawn, mesh } = fixture()
   const source = spawn("spitter")
@@ -302,6 +346,33 @@ test("custom crowds and supplies fit even when both exceed the normal limits", (
   const normal = createHorde(scene)
   expect(mesh("Contact shadows").instanceMatrix.count).toBe(65)
   normal.dispose()
+})
+
+test("a burst of falls is bounded and leaves the full live crowd pickable", () => {
+  const { run, camera, horde, spawn, mesh } = fixture({ ...rules, maxEnemies: 1 })
+  const dead = spawn("spitter", "plague", 5)
+  run.enemies.pop()
+  dead.hp = 0
+  spawn("runner").z = -5
+  spawn("brute", "titan").x = 4
+  const live = horde.pick(run, camera)
+  expect(live?.point.z).toBeLessThan(-3)
+  const figures = mesh("Figures")
+  const living = figures.count
+  const hit = { enemy: dead, x: 0, z: 0, amount: 80, time: 0, crushHeading: 0 }
+  run.hits.push(hit)
+  run.time = 0.2
+  horde.update(run, camera, false)
+  const extra = figures.count - living
+  expect(extra).toBeGreaterThan(0)
+  for (let i = 0; i < 50; i++) run.hits.push({ ...hit, enemy: { ...dead } })
+  horde.update(run, camera, false)
+  expect(figures.count).toBe(living + 12 * extra)
+  expect(horde.pick(run, camera)).toEqual(live)
+  run.restore(run.checkpoint())
+  horde.update(run, camera, false)
+  expect(figures.count).toBe(living)
+  horde.dispose()
 })
 
 test("a small enemy cap does not clip the last supply marker", () => {
