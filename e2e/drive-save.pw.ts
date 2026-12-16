@@ -1,0 +1,84 @@
+import { expect, type Page, test } from "@playwright/test"
+import { driveSaveKey } from "../src/drive-save"
+import { type Simulation, startHeading, startZ } from "../src/game"
+
+const key = driveSaveKey("/")
+type DriveWindow = Window & { driveCar?: Simulation }
+
+async function observeDrive(page: Page) {
+  // Observe Vite's real simulation without exposing a debug API in production.
+  await page.evaluate(async (url) => {
+    const { Simulation } = await import(url)
+    const step = Simulation.prototype.step
+    Simulation.prototype.step = function (
+      this: Simulation,
+      ...args: Parameters<Simulation["step"]>
+    ) {
+      ;(window as DriveWindow).driveCar = this
+      return step.apply(this, args)
+    }
+  }, "/src/game.ts")
+}
+
+async function freeDrive(page: Page) {
+  await page.locator("#free").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.waitForFunction(() => !!(window as DriveWindow).driveCar)
+}
+
+function pose(page: Page) {
+  return page.evaluate(() => {
+    const { x, z, heading } = (window as DriveWindow).driveCar as Simulation
+    return { x, z, heading }
+  })
+}
+
+function saved(page: Page) {
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), key)
+}
+
+test("free drive remembers position and heading across the menu and reload, and saves reset", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.goto("/")
+  await observeDrive(page)
+  await freeDrive(page)
+  const start = { x: 0, z: startZ, heading: startHeading }
+  expect(await pose(page)).toEqual(start)
+
+  await page.keyboard.down("w")
+  await page.keyboard.down("d")
+  await expect.poll(async () => (await pose(page)).x).toBeGreaterThan(1)
+  await page.keyboard.up("w")
+  await page.keyboard.up("d")
+  // Pause stops simulation ticks, so we can compare exact coordinates.
+  await page.keyboard.press("Escape")
+  const parked = await pose(page)
+  expect(parked.heading).not.toBe(startHeading)
+  await page.locator("#backToMenu").click()
+  expect(await saved(page)).toEqual(parked)
+  await freeDrive(page)
+  expect(await pose(page)).toEqual(parked)
+
+  // Ensure the reload itself flushes the pose, not a stale periodic write.
+  await page.evaluate((key) => localStorage.removeItem(key), key)
+  // Change the pose to make it dirty without waiting for the periodic tick.
+  await page.evaluate(() => {
+    const car = (window as DriveWindow).driveCar as Simulation
+    car.heading += 0.03
+  })
+  const finalPose = await pose(page)
+  await page.reload()
+  await observeDrive(page)
+  await freeDrive(page)
+  expect(await pose(page)).toEqual(finalPose)
+  await page.keyboard.press("r")
+  expect(await saved(page)).toEqual(start)
+  await page.reload()
+  await observeDrive(page)
+  await freeDrive(page)
+  expect(await pose(page)).toEqual(start)
+  expect(errors).toEqual([])
+})
