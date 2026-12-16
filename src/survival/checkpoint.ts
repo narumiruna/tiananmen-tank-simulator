@@ -84,6 +84,18 @@ function enemy(value: unknown): value is State["sources"][number] {
   )
 }
 
+function validSources(sources: unknown[], living: number) {
+  let bosses = 0
+  for (const [index, source] of sources.entries()) {
+    if (!enemy(source)) return false
+    if (index < living) {
+      if (source.hp === 0) return false
+      if (source.boss) bosses++
+    } else if (source.hp !== 0) return false
+  }
+  return bosses <= 1 && living - bosses <= rules.maxEnemies
+}
+
 function isRun(value: unknown): value is State {
   if (!record(value)) return false
   const { time, wave, cleared, kills, spawned, due, arrivalUntil, sources, effects, living } = value
@@ -95,13 +107,11 @@ function isRun(value: unknown): value is State {
     integer(spawned, 0, 18 + 6 * (wave - 1)) &&
     deadline(due) &&
     number(arrivalUntil) &&
-    integer(living, 0, rules.maxEnemies) &&
+    integer(living, 0, rules.maxEnemies + 1) &&
     Array.isArray(sources) &&
     sources.length >= living &&
-    sources.length <= rules.maxEnemies + 1024 &&
-    sources.every(
-      (source, index) => enemy(source) && (index < living ? source.hp > 0 : source.hp === 0),
-    ) &&
+    sources.length <= living + 1024 &&
+    validSources(sources, living) &&
     Array.isArray(effects) &&
     effects.length <= 1024 &&
     effects.every(

@@ -3,6 +3,7 @@ import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
 import { enemyAt } from "../src/survival/enemies"
+import { rules } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
 
 const key = gameSaveKey("/game/", "survival")
@@ -43,6 +44,36 @@ describe("survival checkpoints", () => {
     restored.step(600, car, neverVisible)
     expect(restored.time).toBe(run.time)
     expect(restored.progress.points).toBe(1)
+  })
+
+  it("resumes a boss encounter after a summon fills the last regular slot", () => {
+    const { access, store, car, run } = fixture()
+    const boss = enemyAt({ x: 20, z: 20 }, car, 1, run.time, () => 0.25, "walker", "king")
+    run.enemies = Array.from({ length: rules.maxEnemies - 1 }, () => ({ ...run.enemies[0] }))
+    run.enemies.push(boss)
+    run.step(4.2, car, neverVisible)
+    expect(run.enemies).toHaveLength(rules.maxEnemies + 1)
+    expect(run.effects[0].kind).toBe("summon")
+
+    store.write(car, run)
+    const save = createSurvivalSave(key, access).load()
+    if (!save) throw new Error("Missing checkpoint at the enemy limit")
+    const restored = new Run()
+    restored.restore(save.run)
+    expect(restored.checkpoint()).toEqual(run.checkpoint())
+    expect(restored.effects[0].source).toBe(restored.boss)
+  })
+
+  it("rejects extra regular enemies and multiple living bosses", () => {
+    const { store, car, run } = fixture()
+    run.enemies = Array.from({ length: rules.maxEnemies + 1 }, () => ({ ...run.enemies[0] }))
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
+
+    run.enemies[0].boss = "king"
+    run.enemies[1].boss = "king"
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
   })
 
   it("reconnects effect references and keeps inactive timers inactive", () => {
