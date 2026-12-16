@@ -24,7 +24,7 @@
         <div class="modes">
           <button type="button" id="start" class="primary">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3v18l14-9z"/></svg>
-            <span data-i18n="startGame">Start Game</span>
+            <span data-i18n="survivalMode">Survival Mode</span>
             <span data-i18n="loading"></span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
           </button>
@@ -67,7 +67,8 @@
               </div>
             </fieldset>
             <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
-            <h3 data-i18n="rules">Survival rules · Read only</h3>
+            <label for="ammoLimited"><input type="checkbox" id="ammoLimited"/><span data-i18n="ammoLimited">Limit ammo</span></label>
+            <h3 data-i18n="rules">Survival rules</h3>
             <dl id="rules"></dl>
           </div>
           <form method="dialog"><button type="submit" id="back" class="primary" data-i18n="backToMenu"></button></form>
@@ -134,7 +135,7 @@
               <progress id="armorBar"></progress>
               <b><span id="armorLow" data-label="armorLow" role="img" hidden>!</span> <span id="armor"></span></b>
             </div>
-            <div>
+            <div id="ammoRow" hidden>
               <label for="ammoBar" data-i18n="ammoLabel">Ammo</label>
               <progress id="ammoBar"></progress>
               <b><span id="ammoEmpty" data-label="ammoEmpty" role="img" hidden>!</span> <span id="ammo"></span></b>
@@ -171,7 +172,7 @@
             <p class="survival" id="survivalTip" data-i18n="survivalTip"></p>
             <div class="survival legend">
               <span><i class="bossIcon"></i><span data-i18n="legendBoss"></span></span>
-              <span><i class="ammoIcon"></i><span data-i18n="ammoLabel"></span></span>
+              <span id="ammoLegend" hidden><i class="ammoIcon"></i><span data-i18n="ammoLabel"></span></span>
               <span><i class="repairIcon"></i><span data-i18n="legendRepair"></span></span>
             </div>
           </div>

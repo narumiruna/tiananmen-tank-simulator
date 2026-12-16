@@ -5,6 +5,7 @@ import { rules } from "./rules"
 type Preferences = {
   numbers: "off" | "all" | "boss"
   bars: boolean
+  ammoLimited: boolean
   best: number
 }
 
@@ -36,6 +37,7 @@ const numbers = read("numbers")
 export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
+  ammoLimited: read("ammoLimited") === "true",
   best: readBest(),
 }
 
@@ -66,11 +68,12 @@ function showRules() {
     `XP ×${rules.xpMultiplier}`,
   )
   row(m.armorLabel, m[rules.armorRegen])
-  row(m.ammoLabel, rules.ammoRegen && m.autoRefill, rules.ammoBoxes && m.ammoBoxes)
+  const { ammoLimited } = preferences
+  row(m.ammoLabel, ammoLimited ? m.autoRefill : m.unlimited, ammoLimited && m.ammoBoxes)
   row(
     m.supplies,
-    rules.ammoBoxes && m.ammoBoxes,
-    rules.repairBoxes && m.repairBoxes,
+    ammoLimited && m.ammoBoxes,
+    m.repairBoxes,
     m[rules.supplyFrequency].replace("{n}", String(rules.supplyEvery)),
   )
 }
@@ -80,6 +83,12 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  const ammoLimited = get<HTMLInputElement>("#ammoLimited")
+  ammoLimited.checked = preferences.ammoLimited
+  ammoLimited.onchange = () => {
+    set("ammoLimited", ammoLimited.checked)
+    showRules()
+  }
   for (const input of dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')) {
     const value = input.value as Preferences["numbers"]
     input.checked = value === preferences.numbers

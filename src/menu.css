@@ -134,6 +134,9 @@
   background: #0d161b88;
   cursor: pointer;
 }
+#optionsDialog :where(.scrollPanel) > label + label {
+  margin-top: 0.5rem;
+}
 #optionsDialog .numberOptions label {
   flex: auto;
   justify-content: center;

@@ -17,9 +17,6 @@ export const rules = {
   maxRank: 5,
 
   armorRegen: "continuous",
-  ammoRegen: true,
-  ammoBoxes: true,
-  repairBoxes: true,
   supplyFrequency: "medium",
   supplyEvery: 15,
   maxSupplies: 4,

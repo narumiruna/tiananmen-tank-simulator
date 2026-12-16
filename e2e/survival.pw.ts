@@ -34,6 +34,12 @@ test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
 })
 
+async function setAmmoLimit(page: Page, limited: boolean) {
+  await page.locator("#options").click()
+  await page.locator("#ammoLimited").setChecked(limited)
+  await page.locator("#back").click()
+}
+
 async function start(page: Page) {
   await page.locator("#start").click()
   await expect(page.locator("#stage")).toBeFocused()
@@ -199,14 +205,93 @@ for (const mode of ["options", "free", "start"]) {
   })
 }
 
-for (const locale of locales) {
+test("ammo limits apply to the next resume without resetting the run", async ({ page }) => {
+  await start(page)
+  await checkReadouts(page, false, false)
+  await page.screenshot({ path: test.info().outputPath("unlimited.png") })
+  await page.evaluate(() => {
+    window.run.wave = 4
+    window.run.cleared = 3
+  })
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#ammoLegend")).toBeHidden()
+  await page.locator("#backToMenu").click()
+  await setAmmoLimit(page, true)
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#start").click()
+  await expect(page.locator("#wave")).toHaveText("4")
+  await expect(page.locator("#ammo")).toHaveText("10/10")
+  await checkReadouts(page, false, true)
+  await page.screenshot({ path: test.info().outputPath("limited.png") })
+  await page.evaluate(() => {
+    const p = window.run.progress
+    p.ammo = 0
+    p.supplies.push({ x: -10, z: 20, kind: "repair" }, { x: 10, z: 20, kind: "ammo" })
+  })
+  await expect(page.locator("#ammoEmpty")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#ammoLegend")).toBeVisible()
+  await page.locator("#backToMenu").click()
+
+  await setAmmoLimit(page, false)
+  await page.locator("#start").click()
+  await expect(page.locator("#wave")).toHaveText("4")
+  await checkReadouts(page, false, false)
+  expect(await page.evaluate(() => window.run.progress.supplies.map((box) => box.kind))).toEqual([
+    "repair",
+  ])
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#ammoLegend")).toBeHidden()
+  await page.locator("#backToMenu").click()
+  await setAmmoLimit(page, true)
+  await page.locator("#start").click()
+  await expect(page.locator("#wave")).toHaveText("4")
+  await expect(page.locator("#ammo")).toBeVisible()
+  await expect(page.locator("#ammo")).toHaveText("0/10")
+})
+
+test("invalid or unwritable ammo preferences do not block the in-memory switch", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tiananmen-tank-simulator.survival.ammoLimited", "1")
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Blocked", "SecurityError")
+    }
+  })
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#options").click()
+  const limit = page.locator("#ammoLimited")
+  await expect(limit).not.toBeChecked()
+  await limit.check()
+  await page.locator("#back").click()
+  await start(page)
+  await expect(page.locator("#ammo")).toBeVisible()
+})
+
+for (const [i, locale] of locales.entries()) {
   test(`${locale}: options, score, replay and free mode share one scene`, async ({ page }) => {
     await page.locator("#language").selectOption(locale)
+    await expect(page.locator("#start")).toHaveAccessibleName(
+      ["Survival Mode", "サバイバルモード", "生存模式"][i],
+    )
     await page.locator("#sound").click()
     await page.locator("#options").click()
     await expect(page.locator("#numbersOff")).toBeChecked()
     await expect(page.locator("#bars")).not.toBeChecked()
-    await expect(page.locator("#rules dd")).toHaveCount(8)
+    const limit = page.locator("#ammoLimited")
+    const rules = page.locator("#rules")
+    const boxes = ["Ammo boxes", "弾薬箱", "彈藥箱"][i]
+    await expect(limit).toHaveAccessibleName(["Limit ammo", "弾薬制限", "彈藥限制"][i])
+    await expect(limit).not.toBeChecked()
+    await expect(rules.locator("dd")).toHaveCount(8)
+    await expect(rules.getByText(["Unlimited", "無制限", "無限"][i], { exact: true })).toBeVisible()
+    await expect(rules).not.toContainText(boxes)
+    await limit.press("Space")
+    await expect(limit).toBeChecked()
+    await expect(rules.locator("dd").filter({ hasText: boxes })).toHaveCount(2)
     await page.locator("#numbersBoss").check()
     await page.locator("#bars").check()
     await page.locator("#back").click()
@@ -225,7 +310,7 @@ for (const locale of locales) {
     await expect(page.locator("#stage")).toBeFocused()
     await expect(page.locator("#points")).toHaveText("1")
     await expect(page.locator("#kills")).toHaveText("1")
-    await checkReadouts(page, false)
+    await checkReadouts(page, false, true)
     await levelUp(page)
     await expect(page.locator("#available")).toHaveText("2")
     const frozen = await page.evaluate(() => window.run.time)
@@ -322,6 +407,7 @@ for (const locale of locales) {
     await page.locator("#options").click()
     await expect(page.locator("#numbersBoss")).toBeChecked()
     await expect(page.locator("#bars")).toBeChecked()
+    await expect(limit).toBeChecked()
     await page.locator("#back").click()
     await start(page)
     await expect(page.locator("#language")).toHaveValue(locale)
@@ -390,6 +476,7 @@ test("free mode shows the left-click hint only while the pointer is locked", asy
 })
 
 test("only a left click after pointer lock fires", async ({ page }) => {
+  await setAmmoLimit(page, true)
   await start(page)
   const stage = page.locator("#stage")
   const ammo = page.locator("#ammo")
@@ -433,6 +520,7 @@ test("Tab stays in the upgrade dialog while the next cards are disabled", async 
 })
 
 test("upgrade restores pointer lock or waits for an explicit unlocked resume", async ({ page }) => {
+  await setAmmoLimit(page, true)
   await start(page)
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
   await page.locator("#stage").click()
@@ -626,6 +714,7 @@ test("nearby zombies remain visible around the player arrow", async ({ page }) =
 })
 
 test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
+  await setAmmoLimit(page, true)
   await start(page)
   await page.evaluate(async (url) => {
     const { enemyAt } = await import(url)
@@ -680,7 +769,7 @@ test("map range, wave 5 mutual defeat and best score after reload", async ({ pag
   ).toBe("5")
 })
 
-async function checkReadouts(page: Page, compact: boolean) {
+async function checkReadouts(page: Page, compact: boolean, limited: boolean) {
   const layout = await page.evaluate(() => {
     const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect()
     const resources = rect("resources")
@@ -690,14 +779,18 @@ async function checkReadouts(page: Page, compact: boolean) {
     if (!resources || !growth || !armor || !ammo) throw new Error("Missing status bar")
     return {
       inline: armor.top === ammo.top,
+      armorWidth: rect("armorBar")?.width ?? 0,
       width: resources.width,
       height: Math.max(growth.bottom, resources.bottom) - resources.top,
     }
   })
-  expect(layout.inline).toBe(compact)
+  if (limited) expect(layout.inline).toBe(compact)
+  else if (compact) expect(layout.armorWidth).toBeGreaterThan(layout.width * 0.85)
+  await expect(page.locator("#ammoRow")).toBeVisible({ visible: limited })
+  await expect(page.locator("#ammoBar")).toBeVisible({ visible: limited })
   expect(layout.width).toBeLessThanOrEqual(compact ? 250 : 310)
   expect(layout.height).toBeLessThanOrEqual(compact ? 38 : 72)
-  for (const id of ["armorBar", "ammoBar", "experience", "points", "level"]) {
+  for (const id of ["armorBar", "experience", "points", "level"]) {
     await expect(page.locator(`#${id}`)).toBeVisible()
   }
 }
@@ -825,10 +918,18 @@ test.describe("touch", () => {
     await expect(error).toBeHidden()
   })
 
-  test("all locales: boss, warnings, pause, gestures and upgrades in both orientations", async ({
-    page,
-  }) => {
-    test.slow()
+  for (const limited of [false, true]) {
+    const mode = limited ? "limited" : "unlimited"
+    test(`all locales: ${mode} ammo, boss, warnings, pause, gestures and upgrades in both orientations`, async ({
+      page,
+    }) => {
+      test.slow()
+      if (limited) await setAmmoLimit(page, true)
+      await checkTouchSurvival(page, limited)
+    })
+  }
+
+  async function checkTouchSurvival(page: Page, limited: boolean) {
     await start(page)
     const cdp = await page.context().newCDPSession(page)
     const swipe = async (fingers: number) => {
@@ -864,17 +965,23 @@ test.describe("touch", () => {
           ["The Behemoth", "ベヒーモス", "巨獸"][i],
         )
         await expect(page.locator("#armorLow")).toBeVisible()
-        await expect(page.locator("#ammoEmpty")).toBeVisible()
+        await expect(page.locator("#ammoEmpty")).toBeVisible({ visible: limited })
         await expect(page.locator("#kills")).toBeHidden()
         await expect(page.locator("#time")).toBeHidden()
         await checkHud(page)
-        await checkReadouts(page, true)
+        await checkReadouts(page, true, limited)
+        if (locale === "zh-TW") {
+          await page.screenshot({
+            path: test.info().outputPath(landscape ? "landscape.png" : "portrait.png"),
+          })
+        }
         await swipe(1)
         await expect(page.locator("#stage")).toHaveAttribute("data-aiming", "")
         await swipe(2)
         await expect(page.locator("#stage")).not.toHaveAttribute("data-aiming")
         await page.locator("#pause").tap()
         await expect(page.locator("#pauseTitle")).toBeFocused()
+        await expect(page.locator("#ammoLegend")).toBeVisible({ visible: limited })
         await expect(page.locator("#pauseKills")).toHaveText("42")
         await expect(page.locator("#pauseTime")).toHaveText(/\d+:\d{2}/)
         await page.locator("#resume").tap()
@@ -887,13 +994,14 @@ test.describe("touch", () => {
         await expect(page.locator("#upgradeDialog")).toBeHidden()
       }
     }
-  })
+  }
 })
 
 test("resumes a saved wave and pending upgrade after reload, then clears the completed run", async ({
   page,
 }) => {
   const key = gameSaveKey("/", "survival")
+  await setAmmoLimit(page, true)
   await start(page)
   await page.evaluate(() => {
     const run = window.run

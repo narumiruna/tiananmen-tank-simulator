@@ -18,14 +18,16 @@ function storage() {
 
 function controls() {
   const bars = { checked: false, onchange() {} }
+  const ammoLimited = { checked: false, onchange() {} }
   const numbers = ["off", "all", "boss"].map((value) => ({ value, checked: false, onchange() {} }))
   const elements = new Map<string, object>([
     ["#bars", bars],
+    ["#ammoLimited", ammoLimited],
     ["#options", {}],
     ["#optionsDialog", { querySelectorAll: () => numbers }],
   ])
   vi.stubGlobal("document", { querySelector: (selector: string) => elements.get(selector) })
-  return { bars, numbers }
+  return { bars, numbers, ammoLimited }
 }
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
@@ -52,10 +54,10 @@ test("display preferences are independent and the best clear count never decreas
   const { bars, numbers } = controls()
   const { setupOptions, preferences, recordBest } = await import("../src/survival/options")
   setupOptions()
-  expect(preferences).toEqual({ numbers: "off", bars: false, best: 0 })
+  expect(preferences).toEqual({ numbers: "off", bars: false, ammoLimited: false, best: 0 })
   expect(numbers[0].checked).toBe(true)
   numbers[1].onchange()
-  expect(preferences).toEqual({ numbers: "all", bars: false, best: 0 })
+  expect(preferences).toEqual({ numbers: "all", bars: false, ammoLimited: false, best: 0 })
   bars.checked = true
   bars.onchange()
   recordBest(8)
@@ -63,11 +65,13 @@ test("display preferences are independent and the best clear count never decreas
   recordBest(4)
   expect(data.get(`${prefix}best`)).toBe("8")
 
+  data.set(`${prefix}ammoLimited`, "true")
   vi.resetModules()
   const restored = await import("../src/survival/options")
   const next = controls()
   restored.setupOptions()
-  expect(restored.preferences).toEqual({ numbers: "boss", bars: true, best: 8 })
+  expect(restored.preferences).toEqual({ numbers: "boss", bars: true, ammoLimited: true, best: 8 })
+  expect(next.ammoLimited.checked).toBe(true)
   expect(next.numbers.map((input) => input.checked)).toEqual([false, false, true])
   expect(next.bars.checked).toBe(true)
 })
@@ -110,9 +114,10 @@ test("unrecognized local values revert to survival defaults", async () => {
   const data = storage()
   data.set(`${prefix}numbers`, "invalid")
   data.set(`${prefix}bars`, "yes")
+  data.set(`${prefix}ammoLimited`, "yes")
   data.set(`${prefix}best`, "5.5")
   const { preferences } = await import("../src/survival/options")
-  expect(preferences).toEqual({ numbers: "off", bars: false, best: 0 })
+  expect(preferences).toEqual({ numbers: "off", bars: false, ammoLimited: false, best: 0 })
 })
 
 test("blocked storage keeps the current page's preferences and high score usable", async () => {
@@ -126,5 +131,5 @@ test("blocked storage keeps the current page's preferences and high score usable
   numbers[2].onchange()
   recordBest(5)
   recordBest(2)
-  expect(preferences).toEqual({ numbers: "boss", bars: false, best: 5 })
+  expect(preferences).toEqual({ numbers: "boss", bars: false, ammoLimited: false, best: 5 })
 })

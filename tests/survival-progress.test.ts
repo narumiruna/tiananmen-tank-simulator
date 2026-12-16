@@ -5,8 +5,60 @@ import { rules, type Stat, threshold, value } from "../src/survival/rules"
 const origin = { x: 0, z: 0 }
 const spawn = () => ({ x: 12, z: -5 })
 
-test("all nine upgrades start at rank zero and reach their listed values at rank five", () => {
+function limitedProgress(random = () => 0) {
+  return new Progress(random, true)
+}
+
+test("unlimited ammo keeps cooldowns and upgrade pauses even at zero", () => {
   const progress = new Progress(() => 0)
+  expect(progress.fire()).toBe(true)
+  expect(progress.ammo).toBe(10)
+  progress.ammo = 0
+  progress.update(0.5, origin, spawn)
+  expect(progress.fire()).toBe(false)
+  progress.update(0.5, origin, spawn)
+  progress.earn(80)
+  expect(progress.fire()).toBe(false)
+  progress.choose(null)
+  for (let i = 0; i < 12; i++) {
+    expect(progress.fire()).toBe(true)
+    progress.update(1, origin, spawn)
+  }
+  expect(progress.ammo).toBe(0)
+})
+
+test("unlimited runs spawn only repairs on the same schedule and with the same cap", () => {
+  const progress = new Progress(() => 0.999)
+  progress.update(14, origin, spawn)
+  expect(progress.supplies).toEqual([])
+  progress.update(1, origin, spawn)
+  expect(progress.supplies).toEqual([{ ...spawn(), kind: "repair" }])
+  progress.update(60, origin, spawn)
+  expect(progress.supplies.map((box) => box.kind)).toEqual(["repair", "repair", "repair", "repair"])
+})
+
+test("unlimited runs stop offering upgrades after all seven useful stats are capped", () => {
+  const progress = new Progress(() => 0.4)
+  for (let level = 1; level <= 35; level++) {
+    progress.earn(threshold(level))
+    expect(progress.choices.length).toBeGreaterThan(0)
+    expect(progress.choices).not.toContain("capacity")
+    expect(progress.choices).not.toContain("refill")
+    progress.choose(progress.choices[0])
+  }
+  progress.earn(threshold(36))
+  expect(progress).toMatchObject({ choices: [], points: 1, ranks: { capacity: 0, refill: 0 } })
+  expect(progress.fire()).toBe(true)
+
+  const resumed = new Progress(() => 0)
+  resumed.restore({ ...progress.checkpoint(), choices: ["capacity", "refill"] })
+  expect(resumed).toMatchObject({ choices: [], points: 1 })
+  resumed.update(1, origin, spawn)
+  expect(resumed.fire()).toBe(true)
+})
+
+test("all nine upgrades start at rank zero and reach their listed values at rank five", () => {
+  const progress = limitedProgress()
   const expected: Record<Stat, number[]> = {
     damage: [100, 120, 200],
     rate: [1, 1.16, 1.8],
@@ -48,7 +100,7 @@ test("saving defers all points until another level; each selection spends one an
 })
 
 test("draws use only distinct uncapped stats and stop after 45 upgrades, not 45 levels", () => {
-  const progress = new Progress(() => 0.75)
+  const progress = limitedProgress(() => 0.75)
   let xp = 0
   for (let level = 1; level <= 46; level++) xp += threshold(level)
   progress.earn(xp)
@@ -79,7 +131,7 @@ test("a fatal update settles XP without drawing, recovering or consuming a repai
 })
 
 test.each([30, 60, 144])("cooldown, refill and spawn boundaries fall on time at %i FPS", (fps) => {
-  const progress = new Progress(() => 0)
+  const progress = limitedProgress()
   function frames(count: number) {
     for (let i = 0; i < count; i++) progress.update(1 / fps, origin, spawn)
   }
@@ -102,7 +154,7 @@ test.each([30, 60, 144])("cooldown, refill and spawn boundaries fall on time at 
 })
 
 test("upgrades affect cooldowns, continuous recovery and resource limits", () => {
-  const progress = new Progress(() => 0)
+  const progress = limitedProgress()
   Object.assign(progress.ranks, { rate: 5, regen: 5, armor: 5, capacity: 5, refill: 5 })
   const interval = 1 / 1.8
   expect(progress.fire()).toBe(true)
@@ -118,7 +170,7 @@ test("upgrades affect cooldowns, continuous recovery and resource limits", () =>
 })
 
 test("upgrade pauses preserve partial recovery, cooldown and supply time", () => {
-  const progress = new Progress(() => 0)
+  const progress = limitedProgress()
   progress.update(14, origin, spawn)
   progress.armor = 50
   progress.fire()
@@ -137,7 +189,7 @@ test("upgrade pauses preserve partial recovery, cooldown and supply time", () =>
 
 test("a full field stops supply time rather than accumulating overdue boxes", () => {
   const random = vi.fn(() => 0.5).mockReturnValueOnce(0.499999)
-  const progress = new Progress(random)
+  const progress = limitedProgress(random)
   const place = vi.fn(spawn)
   progress.update(100, origin, place)
   expect(progress.supplies.map((box) => box.kind)).toEqual(["repair", "ammo", "ammo", "ammo"])
@@ -161,7 +213,7 @@ test("an unavailable spawn position defers just one box", () => {
 })
 
 test("contact leaves full resources alone and caps each pickup without banking ammo", () => {
-  const progress = new Progress(() => 0)
+  const progress = limitedProgress()
   progress.supplies.push({ ...origin, kind: "ammo" }, { ...origin, kind: "repair" })
   progress.update(0, origin, spawn)
   expect(progress.supplies).toHaveLength(2)
@@ -196,7 +248,7 @@ test.each([
   [3.00001, 0],
   [3.2, 0],
 ])("a pass at distance %f grants %i without extending the pickup radius", (x, amount) => {
-  const p = new Progress(() => 0)
+  const p = limitedProgress()
   p.ammo = 0
   p.supplies.push({ ...origin, kind: "ammo" })
   p.update(0, { x, z: -0.6 }, spawn)
@@ -212,7 +264,7 @@ test.each([
   const c = Math.cos(angle)
   const s = Math.sin(angle)
   const point = (t: number) => ({ x: distance * c + t * s, z: distance * s - t * c })
-  const p = new Progress(() => 0)
+  const p = limitedProgress()
   p.ammo = 0
   p.supplies.push({ ...origin, kind: "ammo" })
   p.update(0, point(-0.4), spawn)
@@ -221,7 +273,7 @@ test.each([
 })
 
 test("a crossing cannot collect a new box, a full resource or a box beyond the segment", () => {
-  const p = new Progress(() => 0)
+  const p = limitedProgress()
   p.armor = 20
   const from = { x: 2.98, z: -0.6 }
   const to = { x: 2.98, z: 0.6 }
@@ -248,7 +300,7 @@ test("leaving a repair that was already in reach does not spend it retroactively
 })
 
 test("retry starts with fresh ranks, resources, timers, choices and supplies", () => {
-  const previous = new Progress(() => 0)
+  const previous = limitedProgress()
   previous.armor = 5
   previous.update(26, origin, spawn)
   previous.ammo = 1
@@ -256,7 +308,7 @@ test("retry starts with fresh ranks, resources, timers, choices and supplies", (
   previous.fire()
   previous.earn(200)
   previous.choose("damage")
-  const retry = new Progress(() => 0)
+  const retry = limitedProgress()
   expect(retry).toMatchObject({
     level: 1,
     xp: 0,

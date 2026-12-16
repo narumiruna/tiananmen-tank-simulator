@@ -15,17 +15,19 @@ npm run dev
 
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
-**Main menu:** Select **Start Game** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
+**Main menu:** Select **Survival Mode** to resume an unfinished Survival run, or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Itasha Studio** to customize the Kestrel 27. Open **Game Options** to read the survival rules, set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
 ## Endless Survival
 
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
-- Armor and ammo recover over time. Drive over a repair kit with a green cross to restore 25 armor, or a yellow-striped ammo box to collect 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
+- Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
+- **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. Enable **Limit ammo** in **Game Options** to spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
+- The current setting applies when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume, select **Resume** and aim by dragging or using the arrow keys.
-- The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and display options locally. If storage is blocked, they last only for the current page.
-- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. Choose **Start Game** after reloading or returning to the menu to resume without counting time away. Finishing the run clears its checkpoint but keeps your best score.
+- The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and game options locally. If storage is blocked, they last only for the current page.
+- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. Choose **Survival Mode** after reloading or returning to the menu to resume without counting time away. Finishing the run clears its checkpoint but keeps your best score.
 
 ## Itasha Studio
 
@@ -75,7 +77,7 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 
 ## Models and scene
 
-- The [main menu background](public/menu.webp) is a still image from the game. Itasha Studio loads the vehicle preview without loading the square. The shared 3D scene loads the first time you select **Start Game** or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The [main menu background](public/menu.webp) is a still image from the game. Itasha Studio loads the vehicle preview without loading the square. The shared 3D scene loads the first time you select **Survival Mode** or **Free Mode**. Updates and rendering stop when you return to the main menu.
 - The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
 - [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
