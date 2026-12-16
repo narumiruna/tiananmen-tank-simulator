@@ -113,5 +113,6 @@ export function setupOptions() {
   get("#options").onclick = () => {
     showRules()
     dialog.showModal()
+    get<HTMLInputElement>('input[name="numbers"]:checked', dialog).focus()
   }
 }

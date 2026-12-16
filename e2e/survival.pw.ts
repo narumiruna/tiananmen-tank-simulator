@@ -504,6 +504,7 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#free")).toBeFocused()
     await page.locator("#options").click()
     await expect(page.locator("#numbersBoss")).toBeChecked()
+    await expect(page.locator("#numbersBoss")).toBeFocused()
     await expect(page.locator("#bars")).toBeChecked()
     await expect(limit).toBeChecked()
     await page.locator("#back").click()
