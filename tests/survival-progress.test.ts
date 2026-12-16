@@ -16,7 +16,7 @@ test("all nine upgrades start at rank zero and reach their listed values at rank
     armor: [100, 120, 200],
     regen: [1, 1.2, 2],
     speed: [100, 105, 125],
-    crush: [60, 72, 120],
+    crush: [80, 96, 160],
   }
   for (const key of Object.keys(expected) as Stat[]) {
     expect([progress.stat(key), value(key, 1), value(key, rules.maxRank)]).toEqual(expected[key])
