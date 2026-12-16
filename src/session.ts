@@ -6,7 +6,7 @@ import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
-import { clearNotice, compassLabels, showNotice } from "./i18n"
+import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
@@ -140,7 +140,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     impact = undefined
     hud(car, angle, compassLabels, survival?.run)
     damage.update(time, reduced.matches)
-    props.update(dt, time)
+    props.update(dt, time, reduced.matches)
     world.update(car, camera, reduced.matches ? 0 : time)
     if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
@@ -157,9 +157,12 @@ export async function createSession(sound: Engine, menu: () => void) {
     dirty = false
     renderer.render(scene, camera)
   }
-  canvas.addEventListener("webglcontextlost", () => showNotice("contextLost"))
+  document.addEventListener("visibilitychange", () => {
+    // A hidden tab may never get a paused frame to clear the timestamp.
+    last = 0
+  })
   canvas.addEventListener("webglcontextrestored", () => {
-    clearNotice("contextLost")
+    last = 0
     dirty = true
   })
   function clearRun() {

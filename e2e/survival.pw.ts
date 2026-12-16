@@ -254,6 +254,35 @@ test("only a left click after pointer lock fires", async ({ page }) => {
   await expect(ammo).toHaveText("9/10")
 })
 
+test("Tab stays in the upgrade dialog while the next cards are disabled", async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => window.run.progress.earn(80 + 110 + 140))
+  const title = page.locator("#upgradeTitle")
+  const first = page.locator("#choices button").first()
+  await expect(title).toBeFocused()
+  const frozen = await page.evaluate(() => window.run.time)
+  await page.keyboard.press("1")
+  await page.keyboard.press("Tab")
+  await expect(title).toBeFocused()
+  await expect(page.locator("#available")).toHaveText("2")
+  await expect(first).toBeEnabled()
+  await page.keyboard.press("Tab")
+  await expect(first).toBeFocused()
+
+  await page.keyboard.down("Enter")
+  await page.keyboard.press("Shift+Tab")
+  await expect(title).toBeFocused()
+  await expect(page.locator("#available")).toHaveText("1")
+  await page.keyboard.up("Enter")
+  await expect(first).toBeEnabled()
+  expect(await page.evaluate(() => window.run.time)).toBe(frozen)
+  await page.keyboard.press("ArrowRight")
+  await expect(first).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#points")).toHaveText("0")
+})
+
 test("upgrade restores pointer lock or waits for an explicit unlocked resume", async ({ page }) => {
   await start(page)
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
@@ -305,6 +334,67 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   await page.locator("#savePoints").click()
   await expect(page.locator("#pauseDialog")).toBeHidden()
   await expect(page.locator("#stage")).toBeFocused()
+})
+
+test("returning from a hidden tab skips elapsed time even without a hidden frame", async ({
+  page,
+}) => {
+  await start(page)
+  await page.keyboard.down("w")
+  await expect(page.locator("#speed")).not.toHaveText("0")
+  const frames = await page.evaluate(async () => {
+    const { run, car } = window
+    const state = () => ({ time: run.time, z: car.z, speed: car.speed })
+    await new Promise(requestAnimationFrame)
+    const before = state()
+    // Headless Chromium keeps tabs visible. Dispatch both events between frames.
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+    Reflect.deleteProperty(document, "hidden")
+    document.dispatchEvent(new Event("visibilitychange"))
+    await new Promise(requestAnimationFrame)
+    const first = state()
+    await new Promise(requestAnimationFrame)
+    return { before, first, second: state() }
+  })
+  await page.keyboard.up("w")
+  expect(frames.first).toEqual(frames.before)
+  expect(frames.second.time).toBeGreaterThan(frames.first.time)
+  expect(frames.second.speed).toBeLessThan(frames.first.speed)
+})
+
+test("WebGL loss freezes the run and drops driving input until recovery", async ({ page }) => {
+  await start(page)
+  const stage = page.locator("#stage")
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  const loss = await page.evaluateHandle(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#stage")
+    const ext = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context")
+    if (!canvas || !ext) throw new Error("WEBGL_lose_context is unavailable")
+    const lost = new Promise<void>((resolve) => {
+      canvas.addEventListener("webglcontextlost", () => resolve(), { once: true })
+    })
+    ext.loseContext()
+    await lost
+    return { ext, time: window.run.time, z: window.car.z }
+  })
+  await expect(page.locator("#notice")).toHaveAttribute("data-i18n", "contextLost")
+  await page.keyboard.down("w")
+  const before = await loss.evaluate(async ({ time, z }) => {
+    for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame)
+    return { time, z }
+  })
+  expect(await page.evaluate(() => ({ time: window.run.time, z: window.car.z }))).toEqual(before)
+  await expect(stage).not.toHaveAttribute("data-locked")
+  await loss.evaluate(({ ext }) => ext.restoreContext())
+  await expect(page.locator("#notice")).toBeEmpty()
+  await page.waitForFunction((t) => window.run.time > t, before.time)
+  expect(await page.evaluate(() => window.car.z)).toBe(before.z)
+  await page.keyboard.up("w")
+  await page.keyboard.down("w")
+  await expect(page.locator("#speed")).not.toHaveText("0")
+  await page.keyboard.up("w")
 })
 
 test("armor reads full only when a repair kit would be left in place", async ({ page }) => {
@@ -476,6 +566,56 @@ async function checkHud(page: Page) {
 
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("lifting one finger after orbit does not start a new one-finger gesture", async ({
+    page,
+  }) => {
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const first = { x: 130, y: 200, id: 1 }
+    const second = { x: 200, y: 200, id: 2 }
+    const angle = await page.evaluate(() => window.car.azimuth)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] })
+    first.x += 30
+    second.x += 30
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first, second] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [second] })
+    first.x++
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    expect(await page.locator("#stage").getAttribute("data-aiming")).toBeNull()
+    expect(await page.evaluate(() => window.car.azimuth)).toBe(angle)
+
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first] })
+    first.x += 30
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect(page.locator("#stage")).toHaveAttribute("data-aiming", "")
+  })
+
+  test("a failed load leaves the error and retry controls in view on short screens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 480 })
+    await page.route("**/models/kestrel.glb", (route) => route.abort(), { times: 1 })
+    await page.locator("#language").selectOption("ja")
+    await page.locator("#free").tap()
+    const error = page.locator("#loadError")
+    await expect(error).toBeVisible()
+    await expect(page.locator("#free")).toBeFocused()
+    for (const locale of locales) {
+      await page.locator("#language").selectOption(locale)
+      for (const height of [480, 360]) {
+        await page.setViewportSize({ width: 320, height })
+        for (const selector of ["#loadError", "#start", "#free", "#options"]) {
+          await expect(page.locator(selector)).toBeInViewport({ ratio: 1 })
+        }
+      }
+    }
+    await page.locator("#free").tap()
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(error).toBeHidden()
+  })
 
   test("all locales: boss, warnings, pause, gestures and upgrades in both orientations", async ({
     page,

@@ -38,7 +38,7 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 **Building damage:** Impacts chip away pieces of a building. Holes and cracks remain after the dust clears. Repeated hits in the same spot enlarge the damaged area. The scene keeps the 32 most recent damage marks. Press `R` to restore the scene and cancel pending impact effects and sounds.
 
-An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled.
+An X on the reticle indicates a hit. Surface damage does not collapse buildings or change where you can drive. Crates, traffic cones, and fictional practice sheds can break or fall. Pedestrians cannot be hurt. With reduced motion enabled in your system settings, damage marks remain, flashes are smaller, and the ring stays the same size. Camera shake and flying particles are disabled. Boards and traffic cones appear in their final positions without tumbling.
 
 In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without resetting. Press `Tab` again to reach the language selector. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
 
@@ -54,6 +54,8 @@ In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without re
 | Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                       |
 | Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |
 | Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**             |
+
+Lifting one finger during a two-finger orbit keeps the camera still. Lift both fingers before starting a new one-finger drag.
 
 Press `Esc` to dismiss the regular pause menu or choose **Reset scene** in Free Mode. Focus returns to the game, so you can brake immediately with the space bar.
 

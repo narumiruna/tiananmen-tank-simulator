@@ -25,7 +25,9 @@ export function controls(
   let suspended = false
   let restoreLock = false
   let restoring = false
-  const paused = () => game.hidden || pause.open || suspended || document.hidden
+  let contextLost = false
+  const inactive = () => game.hidden || pause.open || suspended || document.hidden
+  const paused = () => inactive() || contextLost
   const screen = get<HTMLButtonElement>("#screen")
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
@@ -42,6 +44,7 @@ export function controls(
   const view = { ...initialView }
   const locked = () => document.pointerLockElement === canvas
   let orbitPointer: number | undefined
+  let orbitGesture = false
   let previousX: number | undefined
   let pendingShot = false
   let noticeTimer = 0
@@ -150,7 +153,8 @@ export function controls(
     pause.close()
   }
   function showPause() {
-    if (paused()) return
+    // Keep the menu reachable even if the graphics device never recovers.
+    if (inactive()) return
     clear()
     sound.stop()
     // Native dialog dismissal restores focus here, not to the Pause button.
@@ -182,7 +186,9 @@ export function controls(
   }
   window.addEventListener("keydown", unlock, true)
   window.addEventListener("pointerup", unlock, true)
-  camera.onclick = switchView
+  camera.onclick = () => {
+    if (!paused()) switchView()
+  }
   screen.hidden = !document.fullscreenEnabled
   screen.onclick = async () => {
     if (document.fullscreenElement) await document.exitFullscreen()
@@ -192,7 +198,8 @@ export function controls(
     screen.setAttribute("aria-pressed", String(!!document.fullscreenElement)),
   )
   window.addEventListener("keydown", (e) => {
-    if (paused() || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+    if (inactive() || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+    if (contextLost && e.code !== "Escape") return
     if (e.target instanceof HTMLSelectElement) return
     if (
       e.code === "Space" &&
@@ -231,6 +238,18 @@ export function controls(
     }
   })
   window.addEventListener("keyup", (e) => keys.delete(e.code))
+  canvas.addEventListener("webglcontextlost", () => {
+    contextLost = true
+    restoreLock = false
+    if (restoring) restoring = suspended = false
+    clear()
+    sound.stop()
+    showNotice("contextLost")
+  })
+  canvas.addEventListener("webglcontextrestored", () => {
+    contextLost = false
+    clearNotice("contextLost")
+  })
   window.addEventListener("blur", clear)
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -273,7 +292,9 @@ export function controls(
     } else {
       if (locked()) return
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (touches.size > 1) setAim(false)
+      // Only a fresh touch can start a solo drag after a two-finger orbit.
+      orbitGesture = touches.size > 1
+      if (orbitGesture) setAim(false)
     }
     canvas.setPointerCapture(e.pointerId)
   }
@@ -291,7 +312,7 @@ export function controls(
     if (finger) {
       const dx = e.clientX - finger.x
       if (touches.size > 1) orbit(dx * 0.5, (e.clientY - finger.y) * 0.5)
-      else aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
+      else if (!orbitGesture) aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
       finger.x = e.clientX
       finger.y = e.clientY
     } else if (e.pointerId === orbitPointer) orbit(e.movementX, e.movementY)

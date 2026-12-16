@@ -191,6 +191,33 @@
     font-size: clamp(28px, 8.8vw, 44px);
   }
 }
+@media (orientation: portrait) and (max-height: 560px) {
+  #menu:has(#loadError:not([hidden])) {
+    gap: 8px;
+    padding-block: max(64px, calc(env(safe-area-inset-top) + 48px)) var(--bottom);
+    justify-content: safe center;
+
+    .emblem,
+    .branding p {
+      display: none;
+    }
+    #menuTitle {
+      margin: 0;
+      font-size: clamp(1.25rem, 6vh, 8vw);
+    }
+    .modes {
+      gap: 8px;
+    }
+    .modes button {
+      min-height: 44px;
+      padding-block: 6px;
+    }
+    #loadError {
+      padding: 8px;
+      font-size: 0.9rem;
+    }
+  }
+}
 @media (orientation: landscape) and (max-height: 640px) {
   #loadError {
     position: absolute;
