@@ -45,6 +45,17 @@ function backToMenu() {
   opener.focus()
 }
 
+function confirmReplacement() {
+  const dialog = get<HTMLDialogElement>("#replaceDialog")
+  dialog.returnValue = "cancel"
+  return new Promise<boolean>((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "replace"), {
+      once: true,
+    })
+    dialog.showModal()
+  })
+}
+
 async function play(button: HTMLButtonElement) {
   if (button.disabled || menu.hidden) return
   for (const item of buttons) item.disabled = true
@@ -61,13 +72,15 @@ async function play(button: HTMLButtonElement) {
       return
     }
     sound.unlock()
-    const survival = button === start ? await import("./survival/mode") : undefined
+    const survival =
+      button === start ? (await import("./survival/mode")).prepareSurvival() : undefined
+    if (survival?.needsConfirmation && !(await confirmReplacement())) return
     if (!session) {
       const { createSession } = await import("./session")
       session = await createSession(sound, backToMenu)
     }
     const { activeDesign } = await import("./itasha/storage")
-    session.start(survival?.createSurvival, await activeDesign())
+    session.start(survival?.create, await activeDesign())
     opener = button
     menu.hidden = true
     game.hidden = false

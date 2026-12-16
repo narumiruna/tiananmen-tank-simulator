@@ -3,10 +3,9 @@ import { pickSurface, type Surface } from "../surfaces"
 import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
 import { drawEnemy, type Part, size } from "./figures"
 import { preferences } from "./options"
-import { rules } from "./rules"
+import { rules, value } from "./rules"
 import type { Effect, Enemy, Run } from "./run"
 
-const crowd = rules.maxEnemies + 1
 const amber = 0xffd06e
 const mint = 0x52f3b3
 const dark = 0x14212d
@@ -100,7 +99,10 @@ function bridgeLayers(root: T.Group, fill: boolean) {
   }
 }
 
-export function createHorde(scene: T.Scene) {
+export function createHorde(scene: T.Scene, tuning = rules) {
+  const crowd = tuning.maxEnemies + 1
+  const { maxSupplies } = tuning
+  const shots = Math.ceil(value("rate", tuning.maxRank, tuning))
   const root = new T.Group()
   root.name = "Horde"
   scene.add(root)
@@ -173,13 +175,13 @@ export function createHorde(scene: T.Scene) {
     "Contact shadows",
     contactShadow(),
     new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
-    crowd + rules.maxSupplies,
+    crowd + maxSupplies,
   )
   const rim = batch(
     "Boundaries",
     new T.RingGeometry(0.94, 1, 48).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial(),
-    crowd * 4,
+    crowd * 4 + maxSupplies + 1,
   )
   const pool = batch(
     "Hazards",
@@ -199,20 +201,15 @@ export function createHorde(scene: T.Scene) {
     "Indicators",
     new T.BoxGeometry(),
     new T.MeshBasicMaterial(),
-    rules.maxSupplies * 12 + 10,
+    maxSupplies * 12 + 10,
   )
-  const box = batch(
-    "Supplies",
-    new T.BoxGeometry(),
-    new T.MeshLambertMaterial(),
-    rules.maxSupplies * 24,
-  )
+  const box = batch("Supplies", new T.BoxGeometry(), new T.MeshLambertMaterial(), maxSupplies * 24)
   const quad = batch(
     "Health & damage",
     new T.PlaneGeometry(),
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
-    // One bar plus up to two impacts and three contacts per second, three digits each.
-    crowd * (2 + 5 * (1 + 3 * 7)),
+    // One bar, impacts and up to three contacts per second, three digits each.
+    crowd * (2 + (shots + 3) * (1 + 3 * 7)),
   )
 
   const frustum = new T.Frustum()

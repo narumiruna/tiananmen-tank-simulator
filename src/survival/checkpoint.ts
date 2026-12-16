@@ -1,6 +1,15 @@
 import { type DrivePose, validPose } from "../drive-save"
 import { isAbility, isBoss, isKind } from "./enemies"
-import { rules, statKeys, threshold, value } from "./rules"
+import {
+  parseTuning,
+  rules,
+  sameTuning,
+  statKeys,
+  type Tuning,
+  threshold,
+  value,
+  waveTotal,
+} from "./rules"
 import type { Run } from "./run"
 
 type State = ReturnType<Run["checkpoint"]>
@@ -27,19 +36,19 @@ function deadline(value: unknown) {
   return value === null || number(value)
 }
 
-function progress(value_: unknown): value_ is State["progress"] {
+function progress(value_: unknown, tuning: Tuning): value_ is State["progress"] {
   if (!record(value_) || !record(value_.ranks) || !integer(value_.level, 1)) return false
   const { ranks, level, choices, supplies } = value_
   if (
     Object.keys(ranks).length !== statKeys.length ||
-    !statKeys.every((key) => integer(ranks[key], 0, rules.maxRank))
+    !statKeys.every((key) => integer(ranks[key], 0, tuning.maxRank))
   )
     return false
   if (
-    !number(value_.armor, Number.MIN_VALUE, value("armor", ranks.armor as number)) ||
-    !integer(value_.ammo, 0, value("capacity", ranks.capacity as number)) ||
-    !number(value_.xp, 0, threshold(level)) ||
-    !integer(value_.points, 0, level - 1) ||
+    !number(value_.armor, Number.MIN_VALUE, value("armor", ranks.armor as number, tuning)) ||
+    !integer(value_.ammo, 0, value("capacity", ranks.capacity as number, tuning)) ||
+    !number(value_.xp, 0, threshold(level, tuning)) ||
+    !integer(value_.points, 0, (level - 1) * tuning.pointsPerLevel) ||
     !number(value_.cooldown) ||
     !number(value_.partialAmmo, 0, 1) ||
     !number(value_.supplyTime)
@@ -47,12 +56,12 @@ function progress(value_: unknown): value_ is State["progress"] {
     return false
   return (
     Array.isArray(choices) &&
-    choices.length <= rules.choices &&
+    choices.length <= tuning.choices &&
     (!choices.length || value_.points > 0) &&
     new Set(choices).size === choices.length &&
-    choices.every((key) => statKeys.includes(key) && (ranks[key] as number) < rules.maxRank) &&
+    choices.every((key) => statKeys.includes(key) && (ranks[key] as number) < tuning.maxRank) &&
     Array.isArray(supplies) &&
-    supplies.length <= rules.maxSupplies &&
+    supplies.length <= tuning.maxSupplies &&
     supplies.every(
       (box) => record(box) && point(box) && (box.kind === "repair" || box.kind === "ammo"),
     )
@@ -84,7 +93,7 @@ function enemy(value: unknown): value is State["sources"][number] {
   )
 }
 
-function validSources(sources: unknown[], living: number) {
+function validSources(sources: unknown[], living: number, maxEnemies: number) {
   let bosses = 0
   for (const [index, source] of sources.entries()) {
     if (!enemy(source)) return false
@@ -93,10 +102,10 @@ function validSources(sources: unknown[], living: number) {
       if (source.boss) bosses++
     } else if (source.hp !== 0) return false
   }
-  return bosses <= 1 && living - bosses <= rules.maxEnemies
+  return bosses <= 1 && living - bosses <= maxEnemies
 }
 
-function isRun(value: unknown): value is State {
+function isRun(value: unknown, tuning: Tuning): value is State {
   if (!record(value)) return false
   const { time, wave, cleared, kills, spawned, due, arrivalUntil, sources, effects, living } = value
   return (
@@ -104,14 +113,14 @@ function isRun(value: unknown): value is State {
     integer(wave, 1, 1_000_000) &&
     integer(cleared, wave - 1, wave) &&
     integer(kills) &&
-    integer(spawned, 0, 18 + 6 * (wave - 1)) &&
+    integer(spawned, 0, waveTotal(wave, tuning)) &&
     deadline(due) &&
     number(arrivalUntil) &&
-    integer(living, 0, rules.maxEnemies + 1) &&
+    integer(living, 0, tuning.maxEnemies + 1) &&
     Array.isArray(sources) &&
     sources.length >= living &&
     sources.length <= living + 1024 &&
-    validSources(sources, living) &&
+    validSources(sources, living, tuning.maxEnemies) &&
     Array.isArray(effects) &&
     effects.length <= 1024 &&
     effects.every(
@@ -127,19 +136,36 @@ function isRun(value: unknown): value is State {
         number(effect.end, effect.active) &&
         deadline(effect.next),
     ) &&
-    progress(value.progress)
+    progress(value.progress, tuning)
   )
 }
 
-export function createSurvivalSave(key: string, storage: StorageAccess) {
+export function createSurvivalSave(
+  key: string,
+  storage: StorageAccess,
+  developerSettings?: Tuning,
+) {
   let previous: string | null = null
+  let replacing = false
   return {
+    get needsConfirmation() {
+      return replacing
+    },
     load(): Checkpoint | undefined {
+      previous = null
+      replacing = false
       try {
         const raw = storage().getItem(key)
         if (raw === null || raw.length > 1_000_000) return
         const value: unknown = JSON.parse(raw)
-        if (!record(value) || !validPose(value.pose) || !isRun(value.run)) return
+        if (!record(value) || !validPose(value.pose)) return
+        const tuning = developerSettings ? parseTuning(value.tuning) : rules
+        if (!tuning || (!developerSettings && "tuning" in value) || !isRun(value.run, tuning))
+          return
+        if (developerSettings && !sameTuning(tuning, developerSettings)) {
+          replacing = true
+          return
+        }
         previous = raw
         const { x, z, heading } = value.pose
         return { pose: { x, z, heading }, run: value.run }
@@ -148,16 +174,23 @@ export function createSurvivalSave(key: string, storage: StorageAccess) {
       }
     },
     write({ x, z, heading }: DrivePose, run: Run) {
-      const raw = JSON.stringify({ pose: { x, z, heading }, run: run.checkpoint() })
+      const raw = JSON.stringify({
+        pose: { x, z, heading },
+        run: run.checkpoint(),
+        tuning: developerSettings,
+      })
       if (raw === previous) return
       try {
         storage().setItem(key, raw)
         previous = raw
+        replacing = false
       } catch {
         // Leave the last good checkpoint in place if browser storage is full.
       }
     },
     clear() {
+      // A failed first write must not cost the player their previous test run.
+      if (replacing) return
       try {
         storage().removeItem(key)
         previous = null

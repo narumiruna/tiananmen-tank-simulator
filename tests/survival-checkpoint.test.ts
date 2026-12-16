@@ -194,6 +194,99 @@ describe("survival checkpoints", () => {
     expect(records.get(preview)).toBe("preview run")
   })
 
+  it("checks a developer save against its own settings before comparing with the next run", () => {
+    const { records, car, access, store: normal, run: ordinary } = fixture()
+    normal.write(car, ordinary)
+    const original = records.get(key)
+    expect(JSON.parse(original ?? "")).not.toHaveProperty("tuning")
+    const slot = gameSaveKey("/game/", "developer")
+    const tuning = {
+      ...rules,
+      waveBase: 24,
+      batch: 20,
+      armor: 250,
+      capacity: 15,
+      pointsPerLevel: 2,
+      choices: 9,
+    }
+    const run = new Run(() => 0.25, true, tuning)
+    run.step(1, car, neverVisible)
+    run.progress.earn(190)
+    const store = createSurvivalSave(slot, access, tuning)
+    store.write(car, run)
+    const state = store.load()
+    expect(state?.run).toMatchObject({
+      spawned: 20,
+      progress: { level: 3, points: 4, armor: 250, ammo: 15 },
+    })
+    expect(state?.run.progress.choices).toHaveLength(9)
+    const raw = records.get(slot) ?? ""
+    const reordered = Object.fromEntries(Object.entries(tuning).reverse()) as typeof rules
+    const same = createSurvivalSave(slot, access, reordered)
+    const resumed = new Run(() => 0.25, false, reordered)
+    const saved = same.load()
+    if (!saved) throw new Error("Missing developer save")
+    resumed.restore(saved.run)
+    expect(same.needsConfirmation).toBe(false)
+    expect(resumed.progress.choices).toHaveLength(7)
+    expect(resumed.progress.points).toBe(4)
+    const changed = createSurvivalSave(slot, access, rules)
+    expect(changed.load()).toBeUndefined()
+    expect(changed.needsConfirmation).toBe(true)
+    expect(records.get(slot)).toBe(raw)
+    expect(records.get(key)).toBe(original)
+
+    const malformed = JSON.parse(raw)
+    for (const invalid of [
+      { ...malformed, tuning: { ...tuning, batch: 0 } },
+      { ...malformed, tuning: undefined },
+      { ...malformed, run: { ...malformed.run, spawned: 25 } },
+      {
+        ...malformed,
+        run: { ...malformed.run, progress: { ...malformed.run.progress, points: 5 } },
+      },
+    ]) {
+      records.set(slot, JSON.stringify(invalid))
+      expect(store.load()).toBeUndefined()
+    }
+    records.set(key, raw)
+    expect(normal.load()).toBeUndefined()
+  })
+
+  it("keeps the previous test checkpoint until the new settings are written successfully", () => {
+    const { records, car, access } = fixture()
+    const slot = gameSaveKey("/", "developer")
+    const first = createSurvivalSave(slot, access, rules)
+    first.write(car, new Run(Math.random, false, rules))
+    const old = records.get(slot)
+    const next = { ...rules, batch: 2 }
+    let full = true
+    const store = createSurvivalSave(
+      slot,
+      () => ({
+        ...access(),
+        setItem(key: string, raw: string) {
+          if (full) throw new Error("Storage full")
+          records.set(key, raw)
+        },
+      }),
+      next,
+    )
+    expect(store.load()).toBeUndefined()
+    expect(store.needsConfirmation).toBe(true)
+    const replacement = new Run(Math.random, false, next)
+    store.write(car, replacement)
+    store.clear()
+    expect(records.get(slot)).toBe(old)
+    full = false
+    store.write(car, replacement)
+    expect(store.needsConfirmation).toBe(false)
+    expect(records.get(slot)).not.toBe(old)
+    expect(store.load()?.run).toEqual(replacement.checkpoint())
+    store.clear()
+    expect(records.has(slot)).toBe(false)
+  })
+
   it("still permits play when storage is not available", () => {
     const { car, run } = fixture()
     const store = createSurvivalSave(key, () => {

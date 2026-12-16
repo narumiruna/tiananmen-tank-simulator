@@ -15,13 +15,13 @@ import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
-import type { createSurvival } from "./survival/mode"
+import type { CreateSurvival } from "./survival/mode"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
 export async function createSession(sound: Engine, menu: () => void) {
   const game = get("#game")
-  let survival: ReturnType<typeof createSurvival> | undefined
+  let survival: ReturnType<CreateSurvival> | undefined
   let impact: Position | undefined
   const canvas = get<HTMLCanvasElement>("#stage")
   const scene = new T.Scene()
@@ -191,27 +191,27 @@ export async function createSession(sound: Engine, menu: () => void) {
     game.removeAttribute("data-survival")
     world.pedestrians.visible = true
   }
-  function begin(create: typeof createSurvival, resume: boolean) {
+  function begin(create: CreateSurvival) {
     game.toggleAttribute("data-survival", true)
     world.pedestrians.visible = false
-    survival = create(scene, camera, car, resume, {
+    survival = create(scene, camera, car, {
       suspend: input.suspend,
       resume: input.resume,
       menu,
       retry() {
         clearRun()
-        begin(create, false)
+        begin(create)
         savedAt = performance.now()
         canvas.focus()
       },
     })
   }
   return {
-    start(create: typeof createSurvival | undefined, design: Design | null) {
+    start(create: CreateSurvival | undefined, design: Design | null) {
       if (design) livery.update(design)
       else livery.clear()
       freeDriving = !create
-      if (create) begin(create, true)
+      if (create) begin(create)
       else {
         const pose = driveSave.load()
         if (pose) Object.assign(car, pose)

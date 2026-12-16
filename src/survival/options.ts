@@ -1,6 +1,9 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
-import { rules } from "./rules"
+import { openDeveloper, readDeveloper, saveDeveloper } from "./developer"
+import { isAmmoField, rules, statKeys, type Tuning } from "./rules"
+
+export let developerSettings: Tuning | undefined
 
 type Preferences = {
   numbers: "off" | "all" | "boss"
@@ -56,25 +59,45 @@ function showRules() {
     description.textContent = parts.filter(Boolean).join(" · ")
     list.append(term, description)
   }
-  row(m.mode, m[rules.goal], m[rules.difficulty])
-  row(m.clearWave, m[rules.clear])
-  row(m.bosses, rules.minorBosses && m.minor, m.major.replace("{n}", String(rules.majorEvery)))
-  row(m.survivors, rules.keepEnemies && m.carryOver)
+  const tuning = developerSettings ?? rules
+  const { ammoLimited } = preferences
+  const choices = Math.min(
+    tuning.choices,
+    statKeys.filter((stat) => ammoLimited || !isAmmoField(stat)).length,
+  )
+  const repairChance = ammoLimited ? tuning.repairChance : 100
+  const interval = tuning.supplyEvery === rules.supplyEvery ? m.medium : m.supplyInterval
+  row(m.mode, m.endless, developerSettings ? m.developerMode : m.normal)
+  row(m.clearWave, m.boss)
+  row(
+    m.bosses,
+    tuning.majorEvery > 1 && m.minor,
+    tuning.majorEvery === 1 ? m.majorOnly : m.major.replace("{n}", String(tuning.majorEvery)),
+  )
+  row(m.survivors, m.carryOver)
   row(
     m.upgrades,
-    m[rules.growth].replace("{n}", String(rules.choices)),
-    rules.savePoints && m.canSave,
-    rules.pauseOnLevel && m.pauses,
-    `XP ×${rules.xpMultiplier}`,
+    choices === 1 ? m.singleUpgrade : m.random.replace("{n}", String(choices)),
+    m.canSave,
+    m.pauses,
+    `XP ×${tuning.xpMultiplier}`,
   )
-  row(m.armorLabel, m[rules.armorRegen])
-  const { ammoLimited } = preferences
-  row(m.ammoLabel, ammoLimited ? m.autoRefill : m.unlimited, ammoLimited && m.ammoBoxes)
+  row(
+    m.armorLabel,
+    tuning.regen > 0 && m.continuous,
+    developerSettings !== undefined && `${m.regen}: ${tuning.regen}`,
+  )
+  row(
+    m.ammoLabel,
+    ammoLimited ? tuning.refill > 0 && m.autoRefill : m.unlimited,
+    ammoLimited && developerSettings !== undefined && `${m.refill}: ${tuning.refill}`,
+    repairChance < 100 && m.ammoBoxes,
+  )
   row(
     m.supplies,
-    ammoLimited && m.ammoBoxes,
-    m.repairBoxes,
-    m[rules.supplyFrequency].replace("{n}", String(rules.supplyEvery)),
+    repairChance < 100 && `${m.ammoBoxes} +${tuning.ammoBox} (${100 - repairChance}%)`,
+    repairChance > 0 && `${m.repairBoxes} +${tuning.repair} (${repairChance}%)`,
+    interval.replace("{n}", String(tuning.supplyEvery)),
   )
 }
 
@@ -83,10 +106,13 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  let saved = readDeveloper()
+  let syncDeveloper: (() => void) | undefined
   const ammoLimited = get<HTMLInputElement>("#ammoLimited")
   ammoLimited.checked = preferences.ammoLimited
   ammoLimited.onchange = () => {
     set("ammoLimited", ammoLimited.checked)
+    syncDeveloper?.()
     showRules()
   }
   for (const input of dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')) {
@@ -96,6 +122,20 @@ export function setupOptions() {
   }
   get("#options").onclick = () => {
     showRules()
+    syncDeveloper = openDeveloper(
+      saved,
+      developerSettings !== undefined,
+      ammoLimited,
+      (settings) => {
+        developerSettings = settings
+        get("#developerActive").hidden = !settings
+        if (settings) {
+          saved = settings
+          saveDeveloper(settings)
+        }
+      },
+    )
     dialog.showModal()
+    get(".scrollPanel", dialog).scrollTop = 0
   }
 }

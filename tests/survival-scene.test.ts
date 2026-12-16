@@ -13,12 +13,12 @@ afterEach(() => {
   Object.assign(preferences, defaults)
 })
 
-function fixture() {
+function fixture(tuning = rules) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 16 / 9, 0.15, 470)
   camera.position.set(0, 1.1, 10)
-  const horde = createHorde(scene)
-  const run = new Run(() => 0)
+  const horde = createHorde(scene, tuning)
+  const run = new Run(() => 0, true, tuning)
   function spawn(kind: Kind, boss: Boss | null = null, wave = 1) {
     const enemy = enemyAt({ x: 0, z: 0 }, camera.position, wave, 0, () => 0, kind, boss)
     run.enemies.push(enemy)
@@ -254,6 +254,39 @@ test("animation follows game time, respects reduced motion and releases its scen
   horde.dispose()
   expect(scene.children).toHaveLength(0)
   expect(disposed).toBe(3)
+})
+
+test("custom crowds and supplies fit even when both exceed the normal limits", () => {
+  const tuning = { ...rules, maxEnemies: 100, maxSupplies: 12 }
+  const { run, camera, horde, spawn, scene, mesh } = fixture(tuning)
+  camera.position.z = 35
+  for (let i = 0; i < tuning.maxEnemies; i++) spawn("walker")
+  spawn("walker", "king")
+  for (let i = 0; i < tuning.maxSupplies; i++)
+    run.progress.supplies.push({ x: i, z: 0, kind: "ammo" })
+  horde.update(run, camera, false)
+  expect(mesh("Contact shadows").count).toBe(113)
+  const last = new T.Matrix4()
+  const boxes = mesh("Supplies")
+  expect(boxes.count).toBe(12 * tuning.maxSupplies)
+  boxes.getMatrixAt(boxes.count - 12, last)
+  expect(last.elements[12]).toBeCloseTo(11)
+  horde.dispose()
+  expect(scene.children).toHaveLength(0)
+  const normal = createHorde(scene)
+  expect(mesh("Contact shadows").instanceMatrix.count).toBe(65)
+  normal.dispose()
+})
+
+test("a small enemy cap does not clip the last supply marker", () => {
+  const tuning = { ...rules, maxEnemies: 1, maxSupplies: 12 }
+  const { run, camera, horde, spawn, mesh } = fixture(tuning)
+  spawn("walker", "king")
+  for (let i = 0; i < tuning.maxSupplies; i++)
+    run.progress.supplies.push({ x: i, z: 0, kind: "repair" })
+  horde.update(run, camera, false)
+  expect(mesh("Boundaries").count).toBe(13)
+  horde.dispose()
 })
 
 const bosses: [Kind, Boss, Boss][] = [

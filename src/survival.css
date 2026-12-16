@@ -137,7 +137,8 @@
 }
 #growth {
   grid-area: 5 / 2;
-  grid-template-columns: minmax(3.4em, auto) 1fr auto auto;
+  grid-template-columns: minmax(3.4em, auto) minmax(1.5em, 1fr) auto auto;
+  overflow-wrap: anywhere;
   padding-block: 1px 5px;
   border-top: none;
   border-radius: 0 0 8px 8px;
@@ -175,7 +176,7 @@ progress::-moz-progress-bar {
   --fill: var(--repair);
 }
 #ammoBar {
-  mask-image: linear-gradient(to left, transparent 2px, #000 2px);
+  mask-image: linear-gradient(to left, transparent min(2px, 28%), #000 min(2px, 28%));
   mask-size: calc(100% / var(--max)) 100%;
 }
 #experience {
@@ -231,7 +232,7 @@ progress::-moz-progress-bar {
     font-size: 0.75rem;
     gap: 4px;
     width: min(144px, 100%);
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(1.5em, 1fr) auto;
   }
   #resources {
     display: grid;
@@ -456,6 +457,15 @@ progress::-moz-progress-bar {
   background: linear-gradient(#293c47, #17232c);
   border-color: #ffd278ab;
 }
+@media (min-width: 641px), (orientation: landscape) {
+  #choices:has(:nth-child(4)) {
+    flex-wrap: wrap;
+  }
+  #choices:has(:nth-child(4)) button {
+    flex-basis: 29%;
+    padding-block: 12px;
+  }
+}
 #choices button:where(:hover, :focus-visible):enabled {
   border-color: var(--gold);
   background: #3c4c50;
@@ -518,6 +528,7 @@ progress::-moz-progress-bar {
     flex-direction: column;
   }
   #choices button {
+    flex: auto;
     max-width: none;
     grid-template-columns: auto 1fr auto;
     gap: 6px;
@@ -534,6 +545,7 @@ progress::-moz-progress-bar {
   }
   #choices strong {
     grid-column: 3;
+    white-space: normal;
   }
   .rank {
     font-size: 0.8rem;
