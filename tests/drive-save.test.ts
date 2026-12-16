@@ -46,6 +46,16 @@ describe("free drive save", () => {
     expect(createDriveSave(key, () => storage(raw)).load()).toBeUndefined()
   })
 
+  it.each([
+    { x: 38, z: -10, heading: 0 },
+    { x: 46, z: 47, heading: 0 },
+    { x: 2, z: flagZ, heading: 0 },
+    { x: 0, z: 77, heading: Math.PI },
+    { x: -90, z: 33, heading: -Math.PI / 2 },
+  ])("resumes a drive at a newly accessible position ($x, $z)", (pose) => {
+    expect(createDriveSave(key, () => storage(JSON.stringify(pose))).load()).toEqual(pose)
+  })
+
   it("keeps working if accessing storage throws", () => {
     const drive = createDriveSave(key, () => {
       throw new DOMException("Blocked", "SecurityError")

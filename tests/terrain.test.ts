@@ -1,9 +1,12 @@
 import * as T from "three"
 import { expect, test, vi } from "vitest"
 import { positionCamera } from "../src/camera"
-import { clear, flagZ, limits, maxSpeed, monumentZ, Simulation } from "../src/game"
+import { createFlowerMesh } from "../src/flower-mesh"
+import { flowers } from "../src/flowers"
+import { clear, flagZ, lamps, limits, maxSpeed, monumentZ, Simulation } from "../src/game"
+import { createLampMeshes } from "../src/lamp-mesh"
 import { createRailMeshes } from "../src/rail-mesh"
-import { bridgeSouth, bridges, deckHeight } from "../src/terrain"
+import { bridgeSouth, bridges, deckHeight, groundAt } from "../src/terrain"
 
 function start(x: number, z: number, heading = 0) {
   return Object.assign(new Simulation(), { x, z, heading })
@@ -34,7 +37,7 @@ test.each(bridges)("drive up and down the bridge at x=$x, then back onto the ave
   expect(camera.position.z).toBeGreaterThan(-98)
   drive(car, 6, -1)
   expect(car.z).toBeGreaterThan(-70)
-  expect(car.ground).toEqual({ height: 0, tilt: 0 })
+  expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
   expect([...car.brokenRails.keys()]).toEqual(broken)
 })
 
@@ -94,30 +97,67 @@ test("the wide center bridge still has room for a full pivot", () => {
   expect(car.heading).toBeGreaterThan(2 * Math.PI)
 })
 
-test.each([-1, 1])("side %i: only the nearby garden panels fall, not the flower bed", (side) => {
+test.each([-1, 1])("side %i: drive over a bed, flattening only the flowers in the path", (side) => {
   const car = start(side * 21, -10, (side * Math.PI) / 2)
-  drive(car, 3)
-  expect(Math.abs(car.x) + 3.05).toBeCloseTo(34.05, 5)
-  expect(car.speed).toBe(0)
+  drive(car, 2.7)
+  expect(car.ground.height).toBeCloseTo(0.57)
+  expect(car.speed).toBe(maxSpeed)
   const broken = [...car.brokenRails.keys()]
   expect(broken).toHaveLength(2)
   expect(broken.every((r) => r.kind === "garden" && Math.sign(r.x) === side)).toBe(true)
-  const { heading, left, right } = car
-  drive(car, 0.6, 0, side)
-  expect([car.heading, car.left, car.right]).toEqual([heading, left, right])
-  expect(car.turnRate).toBe(0)
-  drive(car, 3, -1)
-  expect(Math.abs(car.x)).toBeLessThan(30)
+  drive(car, 1)
+  expect(car.x * side).toBeGreaterThan(46)
+  expect(car.ground.height).toBe(0)
+  const crushed = new Set(car.crushedFlowers)
+  expect(crushed.size).toBeGreaterThan(10)
+  for (const index of crushed) {
+    const flower = flowers[index]
+    expect(Math.sign(flower.x)).toBe(side)
+    expect(Math.abs(flower.z + 10)).toBeLessThanOrEqual(1.75 + flower.radius)
+  }
+  drive(car, 8, -1)
+  expect(car.x * side).toBeLessThan(30)
+  expect(car.crushedFlowers).toEqual(crushed)
   expect([...car.brokenRails.keys()]).toEqual(broken)
   car.reset()
   expect(car.brokenRails.size).toBe(0)
+  expect(car.crushedFlowers.size).toBe(0)
 })
 
-test.each([-1, 1])("the end of the flower bed stops travel in direction %i", (forward) => {
+test.each([-1, 1])("drive onto the end of a flower bed in direction %i", (forward) => {
   const car = start(38, -10 + forward * 36)
   drive(car, 3, forward)
-  expect((car.z + 10) * forward - 3.05).toBeCloseTo(27.4, 5)
-  expect(car.speed).toBe(0)
+  expect(car.ground.height).toBeCloseTo(0.57)
+  expect(car.speed * forward).toBeGreaterThan(0)
+  expect(car.crushedFlowers.size).toBeGreaterThan(0)
+})
+
+test("a hit flattens only nearby flowers and reset restores the mesh", () => {
+  const car = new Simulation()
+  const scenery = new T.Group()
+  const plants = createFlowerMesh(scenery, car)
+  const mesh = scenery.children[0] as T.InstancedMesh
+  const matrix = new T.Matrix4()
+  function height(index: number) {
+    mesh.getMatrixAt(index, matrix)
+    return matrix.elements[13]
+  }
+  for (const z of [-10, -90]) {
+    const target = flowers.find((p) => Math.abs(p.z - z) < 1)
+    if (!target) throw new Error("No flowers in the test bed")
+    const before = height(target.index)
+    car.flattenFlowers(target)
+    plants.update()
+    expect(height(target.index)).toBeLessThan(before)
+    expect(car.crushedFlowers.size).toBeGreaterThan(1)
+    for (const index of car.crushedFlowers) {
+      const p = flowers[index]
+      expect(Math.hypot(p.x - target.x, p.z - target.z)).toBeLessThan(1.8)
+    }
+    car.reset()
+    plants.reset()
+    expect(height(target.index)).toBe(before)
+  }
 })
 
 const rates = [10, 30, 60, 144]
@@ -168,12 +208,8 @@ test("orbiting past the monument blends the lift without jumping at its edges", 
   )
 })
 
-function lampGap(car: Simulation) {
-  const base = new T.Vector3(46 - car.x, 0, 47 - car.z)
-  base.applyAxisAngle(new T.Vector3(0, 1, 0), car.heading)
-  const body = new T.Box3(new T.Vector3(-1.75, 0, -3.05), new T.Vector3(1.75, 0, 3.05))
-  return body.distanceToPoint(base) - 0.52
-}
+const lamp = lamps.findIndex(({ x, z }) => x === 46 && z === 47)
+const nextLamp = lamps.findIndex(({ x, z }) => x === 46 && z === 20)
 
 test.each(rates)("lamp bases leave parallel lanes open at %i FPS", (fps) => {
   for (const side of [-1, 1]) {
@@ -181,110 +217,179 @@ test.each(rates)("lamp bases leave parallel lanes open at %i FPS", (fps) => {
     for (let i = 0; i < 3 * fps; i++) drive(car, 1 / fps)
     expect(car.z).toBeLessThan(40)
     expect(car.speed).toBe(maxSpeed)
+    expect(car.brokenLamps.size).toBe(0)
   }
 })
 
-test.each(rates)("a lamp stops a pivot at the body corner at %i FPS", (fps) => {
+test.each(rates)("a pivot knocks over only the lamp at the body corner at %i FPS", (fps) => {
   for (const turn of [-1, 1]) {
     const car = start(49.8, 47)
     for (let i = 0; i < 2 * fps; i++) drive(car, 1 / fps, 0, turn)
-    expect(car.heading * turn).toBeGreaterThan(0)
-    expect(car.turnRate).toBe(0)
-    expect(lampGap(car)).toBeGreaterThanOrEqual(0)
-    expect(lampGap(car)).toBeLessThan(0.000006)
-    const stopped = car.heading
-    drive(car, 0.5, 0, turn)
-    expect(car.heading).toBe(stopped)
-    drive(car, 0.2, 0, -turn)
-    expect(lampGap(car)).toBeGreaterThan(0.01)
+    expect(car.heading * turn).toBeGreaterThan(Math.PI / 2)
+    expect(car.turnRate * turn).toBeGreaterThan(0)
+    expect([...car.brokenLamps.keys()]).toEqual([lamp])
   }
 })
 
-test.each(rates)("straight and oblique approaches stop at the round lamp base at %i FPS", (fps) => {
-  for (const forward of [-1, 1]) {
-    for (const offset of [2.01, 0]) {
-      const heading = offset ? (forward * Math.PI) / 4 : 0
-      const c = Math.cos(heading)
-      const s = Math.sin(heading)
-      const car = start(
-        46 + forward * (offset * c - 10 * s),
-        47 + forward * (offset * s + 10 * c),
-        heading,
-      )
-      for (let i = 0; i < 3 * fps; i++) drive(car, 1 / fps, forward)
-      expect(car.speed).toBe(0)
-      expect(lampGap(car)).toBeGreaterThanOrEqual(0)
-      expect(lampGap(car)).toBeLessThan(0.000002)
-      const stopped = [car.x, car.z]
-      drive(car, 0.5, forward)
-      expect([car.x, car.z]).toEqual(stopped)
-      drive(car, 0.5, -forward)
-      expect(lampGap(car)).toBeGreaterThan(0.1)
-      car.reset()
-      expect(car).toEqual(new Simulation())
+test.each(rates)(
+  "straight and oblique approaches topple lamps without stopping at %i FPS",
+  (fps) => {
+    for (const forward of [-1, 1]) {
+      for (const offset of [2.01, 0]) {
+        const heading = offset ? (forward * Math.PI) / 4 : 0
+        const c = Math.cos(heading)
+        const s = Math.sin(heading)
+        const car = start(
+          46 + forward * (offset * c - 10 * s),
+          47 + forward * (offset * s + 10 * c),
+          heading,
+        )
+        for (let i = 0; i < 3 * fps; i++) drive(car, 1 / fps, forward)
+        expect(car.speed).toBe(forward === 1 ? maxSpeed : -6)
+        expect([...car.brokenLamps.keys()]).toEqual([lamp])
+        const angle = car.brokenLamps.get(lamp) as number
+        expect(forward * (s * Math.sin(angle) - c * Math.cos(angle))).toBeGreaterThan(0)
+        expect(car.breakLamp(lamp)).toBe(false)
+        expect(car.brokenLamps.get(lamp)).toBe(angle)
+        car.reset()
+        expect(car.brokenLamps.size).toBe(0)
+      }
     }
-  }
+  },
+)
+
+test("restoring a pose only breaks a lamp if the body overlaps its round base", () => {
+  const car = start(48.15, 50.45)
+  car.collideWithScenery()
+  expect(car.brokenLamps.size).toBe(0)
+  car.x = 48.1
+  car.z = 50.4
+  expect(clear(car.x, car.z, car.heading)).toBe(true)
+  car.collideWithScenery()
+  expect([...car.brokenLamps.keys()]).toEqual([lamp])
 })
 
-test("a diagonal near miss clears the round lamp base, not its bounding square", () => {
-  expect(clear(48.15, 50.45, 0)).toBe(true)
-  expect(clear(48.1, 50.4, 0)).toBe(false)
-})
+test.each([false, true])(
+  "a lamp hit clears its standing mesh and resets (reduced: %s)",
+  (reduced) => {
+    const car = start(46, 57)
+    const scenery = new T.Group()
+    const lights = createLampMeshes(scenery, car)
+    const ray = new T.Raycaster(new T.Vector3(46, 4, 57), new T.Vector3(0, 0, -1))
+    const first = () => ray.intersectObject(scenery)[0].instanceId
+    expect(first()).toBe(lamp)
+    expect(car.breakLamp(lamp)).toBe(true)
+    lights.update(0, reduced)
+    expect(first()).toBe(reduced ? nextLamp : lamp)
+    lights.update(1, reduced)
+    expect(first()).toBe(nextLamp)
+    expect(lights.update(1, reduced)).toBe(false)
+    const down = new T.Raycaster(new T.Vector3(46, 4, 42), new T.Vector3(0, -1, 0))
+    expect(down.intersectObject(scenery)[0].instanceId).toBe(lamp)
+    car.reset()
+    lights.reset()
+    expect(first()).toBe(lamp)
+  },
+)
 
-for (const [z, half] of [
-  [flagZ, 4.5],
-  [monumentZ, 10],
+for (const [z, half, core] of [
+  [flagZ, 4.5, 0.136],
+  [monumentZ, 10, 4.62],
 ]) {
-  test.each([10, 30, 60, 144])(`steps at z=${z} stop the whole body at %i FPS`, (fps) => {
-    for (const [x, heading] of [
-      [0, 0],
-      [-6, Math.PI / 6],
-    ]) {
-      const car = start(x, z + 18, heading)
-      const reach = 3.05 * Math.cos(heading) + 1.75 * Math.sin(heading)
-      for (let i = 0; i < 4 * fps; i++) drive(car, 1 / fps)
-      const gap = car.z - z - half - reach
-      expect(gap).toBeGreaterThanOrEqual(0)
-      expect(gap).toBeLessThan(0.000002)
-      expect(car.speed).toBe(0)
-      const stopped = car.z
-      drive(car, 0.5)
-      expect(car.z).toBe(stopped)
-      drive(car, 0.5, -1)
-      expect(car.z).toBeGreaterThan(stopped)
-      car.reset()
-      expect(car).toEqual(new Simulation())
-    }
-  })
+  test.each(rates)(
+    `climb the steps at z=${z}, stop at the center obstacle and reverse at %i FPS`,
+    (fps) => {
+      for (const heading of [0, Math.PI / 6]) {
+        const car = start(-18 * Math.sin(heading), z + 18 * Math.cos(heading), heading)
+        let climbed = false
+        for (let i = 0; i < 4 * fps; i++) {
+          drive(car, 1 / fps)
+          if (car.speed && car.ground.height > 0 && car.ground.tilt > 0) climbed = true
+        }
+        expect(climbed).toBe(true)
+        expect(car.z - z).toBeLessThan(half + 3.05)
+        if (!heading) expect(car.z - z).toBeCloseTo(core + 3.05, 5)
+        if (z === monumentZ) {
+          const fallen = [...car.brokenRails.keys()]
+          expect(fallen.length).toBeGreaterThan(0)
+          expect(fallen.every((r) => r.kind === "monument" && r.z > monumentZ)).toBe(true)
+        }
+        expect(car.speed).toBe(0)
+        expect(car.ground.height).toBeGreaterThan(0)
+        const stopped = car.z
+        drive(car, 0.5)
+        expect(car.z).toBe(stopped)
+        drive(car, 3, -1)
+        expect(car.z).toBeGreaterThan(stopped)
+        expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+      }
+    },
+  )
 
-  test(`a pivot stops at the steps at z=${z} and can turn away`, () => {
+  test(`a pivot at the outer edge of the steps at z=${z} rolls onto the slope`, () => {
     const car = start(half + 1.8, z)
-    drive(car, 0.5, 0, 1)
-    expect(car.heading).toBeGreaterThan(0)
-    expect(car.turnRate).toBe(0)
-    const reach = 1.75 * Math.cos(car.heading) + 3.05 * Math.sin(car.heading)
-    expect(car.x - reach).toBeGreaterThanOrEqual(half)
-    expect(car.x - reach).toBeCloseTo(half, 5)
-    const stopped = car.heading
-    drive(car, 0.05, 0, -1)
-    expect(car.heading).toBeLessThan(stopped)
+    expect(car.ground.height).toBe(0)
+    drive(car, 0.8, 0, 1)
+    expect(car.turnRate).toBeGreaterThan(0)
+    expect(car.ground.height).toBeGreaterThan(0)
+    expect(car.ground.roll).toBeLessThan(0)
   })
 
-  test(`a clear lane and a diagonal near miss stay open beside the steps at z=${z}`, () => {
+  test(`a clear lane stays level beside the steps at z=${z}`, () => {
     const car = start(half + 1.8, z + 18)
-    drive(car, 4)
+    for (let i = 0; i < 40; i++) {
+      drive(car, 0.1)
+      expect(car.ground.height).toBe(0)
+    }
     expect(car.z).toBeLessThan(z - half)
     expect(car.speed).toBe(maxSpeed)
-    expect(clear(half + 2, z + half + 2, Math.PI / 4)).toBe(true)
-    expect(clear(half + 1, z + half + 1, Math.PI / 4)).toBe(false)
   })
 }
+
+test("drive across the flag platform beside the pole and descend on the opposite side", () => {
+  const car = start(2, flagZ + 10)
+  drive(car, 2.1)
+  expect(car.ground.height).toBeCloseTo(1.2)
+  drive(car, 1)
+  expect(car.z).toBeLessThan(flagZ - 8)
+  expect(car.ground.height).toBe(0)
+  expect(car.speed).toBe(maxSpeed)
+})
+
+test.each([-1, 1])(
+  "climb hall %i to its landing and back down without crossing the colonnade",
+  (side) => {
+    const car = start(78 * side, 33, (side * Math.PI) / 2)
+    drive(car, 2)
+    expect(car.ground.roll * side).toBeGreaterThan(0)
+    expect(car.ground.tilt).toBeCloseTo(0)
+    drive(car, 1)
+    expect(car.x * side + 3.05).toBeCloseTo(94.5, 5)
+    expect(car.speed).toBe(0)
+    expect(car.ground.height).toBeCloseTo(2.97)
+    const camera = new T.PerspectiveCamera(47, 16 / 9)
+    positionCamera(camera, car, -car.heading, { high: false, height: 0, zoom: 1 })
+    expect(camera.position.x * side).toBeLessThanOrEqual(94.5)
+    drive(car, 3, -1)
+    expect(car.ground.height).toBe(0)
+    expect(clear(side * 90, 80, 0)).toBe(false)
+    expect(clear(side * 90, -14, 0)).toBe(false)
+  },
+)
+
+test("track prints use individual treads, not the vehicle's smoothed incline", () => {
+  expect(groundAt(0, flagZ + 4.4, 0.105).height).toBeCloseTo(0.3)
+  expect(groundAt(0, monumentZ + 9.2, 0.105).height).toBeCloseTo(0.76)
+  expect(groundAt(-86.5, 33, 0.105).height).toBeCloseTo(0.99)
+})
 
 test("an angled body can pass a garden corner when only its bounding box overlaps", () => {
   const car = start(30, -38, Math.PI / 4)
   drive(car, 1.3)
   expect(car.x).toBeGreaterThan(32)
   expect(car.speed).toBeGreaterThan(0)
+  expect(car.ground.height).toBe(0)
+  expect(car.crushedFlowers.size).toBe(0)
 })
 
 test.each([1, -1])(

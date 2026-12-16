@@ -5,17 +5,20 @@ import { positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
 import { createDriveSave, driveSaveKey } from "./drive-save"
+import { createFlowerMesh } from "./flower-mesh"
 import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
 import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
 import type { Design } from "./itasha/design"
 import { createLivery } from "./itasha/livery"
+import { createLampMeshes } from "./lamp-mesh"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
 import type { createSurvival } from "./survival/mode"
+import { inFlowerBed } from "./terrain"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
 
@@ -44,6 +47,8 @@ export async function createSession(sound: Engine, menu: () => void) {
   scene.add(model.scene)
   const props = createProps(scene, car, world.wood)
   const rails = createRailMeshes(world.scenery, car)
+  const lights = createLampMeshes(world.scenery, car)
+  const flowers = createFlowerMesh(world.scenery, car)
   const damage = createBuildingDamage(scene, world.buildings, damageTexture())
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -64,7 +69,14 @@ export async function createSession(sound: Engine, menu: () => void) {
     impact = hit.point
     damage.hit(hit, time, reduced.matches)
     sound.impact(hit.kind)
-    if (car.breakProp(hit.index)) {
+    if (
+      hit.object.userData.flowers ||
+      (hit.kind === "masonry" && inFlowerBed(hit.point.x, hit.point.z))
+    ) {
+      car.flattenFlowers(hit.point)
+    } else if (hit.object === lights.mesh && hit.instanceId !== undefined) {
+      car.breakLamp(hit.instanceId)
+    } else if (car.breakProp(hit.index)) {
       props.crush(hit.index, false)
       settleUntil = time + 1.15
     }
@@ -74,6 +86,8 @@ export async function createSession(sound: Engine, menu: () => void) {
   const input = controls(canvas, car, sound, () => {
     props.reset()
     rails.reset()
+    lights.reset()
+    flowers.reset()
     pulse.reset()
     impact = undefined
     damage.reset()
@@ -121,10 +135,11 @@ export async function createSession(sound: Engine, menu: () => void) {
     const before = car.speed
     const heading = car.heading
     const broken = car.brokenRails.size
+    const lamps = car.brokenLamps.size
     const progress = survival?.run.progress
     car.step(input.drive(dt), dt, crush, progress ? progress.stat("speed") / 100 : 1)
     time += dt
-    if (car.brokenRails.size > broken) {
+    if (car.brokenRails.size > broken || car.brokenLamps.size > lamps) {
       sound.impact("masonry")
       settleUntil = Math.max(settleUntil, time + 0.3)
     }
@@ -142,6 +157,8 @@ export async function createSession(sound: Engine, menu: () => void) {
       pulse.start(time, origin, hit)
     }
     const kick = pulse.update(time, reduced.matches)
+    const lampsMoving = lights.update(dt, reduced.matches)
+    flowers.update()
     if (kick) {
       camera.translateZ(kick * 0.65)
       camera.rotateX(kick * 0.016)
@@ -162,6 +179,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
+      lampsMoving ||
       !!before ||
       !!car.speed ||
       heading !== car.heading ||
@@ -216,6 +234,10 @@ export async function createSession(sound: Engine, menu: () => void) {
         const pose = driveSave.load()
         if (pose) Object.assign(car, pose)
       }
+      // A saved pose may be on top of a lamp or railing from a previous session.
+      car.collideWithScenery()
+      lights.update(0, true)
+      rails.update(0, true)
       savedAt = performance.now()
       resize()
       window.addEventListener("resize", resize)
