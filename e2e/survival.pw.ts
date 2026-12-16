@@ -1574,6 +1574,27 @@ test.describe("touch", () => {
   }
 })
 
+test("leaving old results keeps the run another tab saved after game over", async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await expect(page.locator("#resultsDialog")).toBeVisible()
+  const other = await page.context().newPage()
+  await other.goto("/")
+  await observeRun(other)
+  await start(other)
+  await other.click("#pause")
+  await other.click("#backToMenu")
+  const saved = await stored(other, survivalSave)
+  expect(saved).not.toBeNull()
+  await other.close()
+
+  await page.click("#resultsMenu")
+  await expect(page.locator("#start")).toBeVisible()
+  expect(await stored(page, survivalSave)).toBe(saved)
+})
+
 test("resumes a saved wave and pending upgrade after reload, then clears the completed run", async ({
   page,
 }) => {
