@@ -19,9 +19,9 @@ const modeLabels = Array.from(
 const start = get<HTMLButtonElement>("#start")
 const overhead = get<HTMLButtonElement>("#overhead")
 const free = get<HTMLButtonElement>("#free")
-const studio = get<HTMLButtonElement>("#itasha")
+const garage = get<HTMLButtonElement>("#itasha")
 const options = get<HTMLButtonElement>("#options")
-const buttons = [start, overhead, free, studio, options]
+const buttons = [start, overhead, free, garage, options]
 const audio = get<HTMLButtonElement>("#sound")
 const error = get("#loadError")
 const sound = new Engine()
@@ -70,11 +70,11 @@ async function play(button: HTMLButtonElement) {
   button.ariaBusy = "true"
   error.hidden = true
   try {
-    if (button === studio) {
-      const { openStudio } = await import("./itasha/studio")
-      await openStudio(() => {
+    if (button === garage) {
+      const { openGarage } = await import("./itasha/garage")
+      openGarage(() => {
         menu.hidden = false
-        studio.focus()
+        garage.focus()
       })
       menu.hidden = true
       return
@@ -101,7 +101,7 @@ async function play(button: HTMLButtonElement) {
     game.hidden = false
     get("#stage").focus()
   } catch (cause) {
-    if (button !== studio) session?.stop()
+    if (button !== garage) session?.stop()
     console.error(cause)
     error.hidden = false
   } finally {
@@ -121,5 +121,5 @@ for (const button of buttons) {
 start.onclick = () => play(start)
 overhead.onclick = () => play(overhead)
 free.onclick = () => play(free)
-studio.onclick = () => play(studio)
+garage.onclick = () => play(garage)
 get("#backToMenu").onclick = backToMenu

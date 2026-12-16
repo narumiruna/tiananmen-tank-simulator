@@ -1,12 +1,12 @@
 import { afterEach, expect, test, vi } from "vitest"
+import { openGarage } from "../src/itasha/garage"
 import { activeDesign } from "../src/itasha/storage"
-import { openStudio } from "../src/itasha/studio"
 import { createSession } from "../src/session"
 import { prepareSurvival } from "../src/survival/mode"
 
 const createSurvival = vi.hoisted(() => vi.fn())
 
-vi.mock("../src/itasha/studio", () => ({ openStudio: vi.fn() }))
+vi.mock("../src/itasha/garage", () => ({ openGarage: vi.fn() }))
 vi.mock("../src/itasha/storage", () => ({ activeDesign: vi.fn(async () => null) }))
 vi.mock("../src/session", () => ({ createSession: vi.fn() }))
 vi.mock("../src/survival/options", () => ({ setupOptions() {} }))
@@ -138,17 +138,17 @@ test("Free Mode loads once on demand, stops on return and starts again without a
   expect(session.start).toHaveBeenCalledTimes(2)
 })
 
-test("the studio opens on demand without a session and restores focus", async () => {
+test("the garage opens on demand without a session and restores focus", async () => {
   const { itasha, free, game, menu } = await openMenu()
-  expect(openStudio).not.toHaveBeenCalled()
+  expect(openGarage).not.toHaveBeenCalled()
   const loading = itasha.onclick()
   expect(free.disabled).toBe(true)
   await free.onclick()
   await loading
-  expect(openStudio).toHaveBeenCalledOnce()
+  expect(openGarage).toHaveBeenCalledOnce()
   expect(createSession).not.toHaveBeenCalled()
   expect(menu.hidden && game.hidden).toBe(true)
-  vi.mocked(openStudio).mock.calls[0][0]()
+  vi.mocked(openGarage).mock.calls[0][0]()
   expect(menu.hidden).toBe(false)
   expect(itasha.focus).toHaveBeenCalledOnce()
 })

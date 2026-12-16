@@ -1,65 +1,8 @@
 import { get } from "../dom"
+import { setupPicker } from "./picker"
 
 function clamp(value: number, max: number) {
   return Math.max(0, Math.min(value, max))
-}
-
-function setupLayoutPicker(signal: AbortSignal, select: (layout: string) => void) {
-  const toggle = get<HTMLButtonElement>("#layoutToggle")
-  const panel = get("#studioLayouts")
-  const choices = Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-layout-choice]"))
-  const native = Object.hasOwn(HTMLElement.prototype, "popover")
-
-  function show(open: boolean) {
-    toggle.ariaExpanded = String(open)
-    if (!native) panel.hidden = !open
-  }
-  function close() {
-    if (native) panel.hidePopover()
-    else show(false)
-  }
-  if (native) {
-    panel.onbeforetoggle = (event) => show(event.newState === "open")
-  } else {
-    show(false)
-    toggle.onclick = () => show(!!panel.hidden)
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape" && !panel.hidden) {
-          close()
-          toggle.focus()
-        }
-      },
-      { signal },
-    )
-  }
-  // Dismissing the picker on the vehicle must not paint or move a sticker.
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (toggle.ariaExpanded !== "true" || !(event.target instanceof Element)) return
-      if (panel.contains(event.target) || toggle.contains(event.target)) return
-      if (event.target.id === "modelPreview") event.stopPropagation()
-      close()
-    },
-    { signal, capture: true },
-  )
-  panel.onkeydown = (event) => {
-    const i = choices.indexOf(event.target as HTMLButtonElement)
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key]
-    if (i < 0 || !step) return
-    event.preventDefault()
-    choices[(i + step + choices.length) % choices.length].focus()
-  }
-  for (const button of choices) {
-    button.onclick = () => {
-      select(button.dataset.layoutChoice ?? "c")
-      close()
-      toggle.focus()
-    }
-  }
-  return choices
 }
 
 // All three layouts move the same controls. Neither the design nor the camera belongs here.
@@ -71,7 +14,11 @@ export function setupPalette(root: HTMLElement, signal: AbortSignal) {
   const options = get("#toolOptions")
   const fold = get("#foldTools")
   const actions = get(".studioActions")
-  const choices = setupLayoutPicker(signal, layout)
+  const panel = get("#studioLayouts")
+  const choices = panel.querySelectorAll<HTMLButtonElement>("[data-layout-choice]")
+  setupPicker(signal, get("#layoutToggle"), panel, choices, get("#modelPreview"), (button) =>
+    layout(button.dataset.layoutChoice ?? "c"),
+  )
   let position: { x: number; y: number } | undefined
   let drag: { id: number; dx: number; dy: number } | undefined
 

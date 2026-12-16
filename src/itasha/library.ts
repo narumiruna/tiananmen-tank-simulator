@@ -3,7 +3,15 @@ import { messages } from "../i18n"
 import { createDesign, type Design } from "./design"
 import { activate, deleteDesign, gallery, loadDesign, saveDesign } from "./storage"
 
-export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, leave: () => void) {
+export type StudioDesign = { id: string; name: string; design: Design }
+
+export function setupLibrary(
+  root: HTMLElement,
+  edit: (design: Design) => void,
+  leave: (id: string | null) => void,
+  poster: (design: Design) => Promise<Blob | null>,
+  initial?: StudioDesign,
+) {
   const openSave = get<HTMLButtonElement>("#openSave")
   const saveDialog = get<HTMLDialogElement>("#saveDialog")
   const saveError = get("#saveError")
@@ -15,7 +23,9 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   const error = get("#galleryNotice")
   const copy = get<HTMLButtonElement>("#saveAs")
   let id: string | null = null
-  let design = createDesign()
+  // Keep the last edited ID across blank drafts. The garage resolves deleted IDs on return.
+  let lastId: string | null = null
+  let design: Design
   let dirty = false
   let savedTitle = ""
   const urls: string[] = []
@@ -36,6 +46,7 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   function load(next: Design, key: string | null, title: string) {
     design = next
     id = key
+    if (key !== null) lastId = key
     savedTitle = title
     copy.disabled = !id
     dirty = false
@@ -83,7 +94,9 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   async function save(submitter?: HTMLElement | null) {
     const apply = submitter?.id === "saveApply"
     const title = (saveDialog.open ? name.value.trim() : savedTitle) || messages.untitled
-    id = await saveDesign(submitter === copy ? null : id, title, design, apply)
+    const image = await poster(design).catch(() => null)
+    id = await saveDesign(submitter === copy ? null : id, title, design, apply, image)
+    lastId = id
     savedTitle = title
     copy.disabled = false
     dirty = false
@@ -174,7 +187,8 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
     run(async () => {
       if (await mayLeave()) {
         window.clearTimeout(noticeTimer)
-        leave()
+        release()
+        leave(lastId)
       }
     })
   get("#newDesign").onclick = () =>
@@ -193,6 +207,7 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
     if (root.inert) event.preventDefault()
   }
   dialog.onclose = release
-  load(design, null, "")
+  if (initial) load(initial.design, initial.id, initial.name)
+  else load(createDesign(), null, "")
   return { changed, unsaved: () => dirty || (saveDialog.open && name.value !== savedTitle) }
 }

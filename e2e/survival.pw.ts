@@ -143,6 +143,7 @@ test("the playable model changes paint across modes, retry, reload and factory r
   }
   async function apply(value: string) {
     await page.click("#itasha")
+    await page.click("#garageNew")
     await page.click("#paintModel")
     await page.fill("#hex", value)
     await page.click("#setBody")
@@ -150,6 +151,10 @@ test("the playable model changes paint across modes, retry, reload and factory r
     await page.click("#saveApply")
     await expect(page.locator("#studioNotice")).not.toBeEmpty()
     await page.click("#leaveStudio")
+    // Leaving a different preview on screen must not replace the saved selection.
+    await page.click("#garagePrev")
+    await expect(page.locator("#garageApply")).toBeEnabled()
+    await page.click("#leaveGarage")
   }
   await apply("#ff00ff")
   await page.click("#free")
@@ -176,9 +181,11 @@ test("the playable model changes paint across modes, retry, reload and factory r
   await expect.poll(color).toEqual({ pink: false, green: true })
   await exit()
   await page.click("#itasha")
+  await page.click("#garageNew")
   await page.click("#myDesigns")
   await page.click("#factory")
   await page.click("#leaveStudio")
+  await page.click("#leaveGarage")
   await page.click("#free")
   await expect.poll(color).toEqual({ pink: false, green: false })
 })

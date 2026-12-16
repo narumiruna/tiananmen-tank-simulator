@@ -10,17 +10,22 @@ import {
 } from "./design"
 import { imageDimensions, stickerCount, stickerEdge, stickerPixels } from "./images"
 
-type Summary = { id: string; name: string; thumbnail: Blob }
+export type GarageView = "ring" | "strip" | "wall"
+export type Summary = { id: string; name: string; thumbnail: Blob; poster?: Blob }
 type LayerSticker<T> = Omit<Sticker, "image"> & { image: T }
 type Layers<T> = {
   color: Design["color"]
   panels: Record<Face, { paint: T; stickers: LayerSticker<T>[] }>
 }
 
-function openDatabase() {
+function databaseName() {
+  const path = location.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, "")
+  return `tiananmen-tank-simulator.itasha.v1:${path || "/"}`
+}
+
+function openDatabase(name: string) {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const path = location.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, "")
-    const request = indexedDB.open(`tiananmen-tank-simulator.itasha.v1:${path || "/"}`, 1)
+    const request = indexedDB.open(name, 1)
     request.onupgradeneeded = () => {
       for (const store of ["designs", "summaries", "settings"]) {
         request.result.createObjectStore(store)
@@ -40,8 +45,9 @@ async function transaction<T>(
   stores: string[],
   mode: IDBTransactionMode,
   queue: (tx: IDBTransaction) => T,
+  name = databaseName(),
 ) {
-  const db = await openDatabase()
+  const db = await openDatabase(name)
   try {
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(stores, mode)
@@ -57,6 +63,47 @@ async function transaction<T>(
   } finally {
     db.close()
   }
+}
+
+function isGarageView(value: unknown): value is GarageView {
+  return value === "ring" || value === "strip" || value === "wall"
+}
+
+// Preserve selection order even if opening a connection is slow. Never queue design saves here.
+let viewWrite = Promise.resolve()
+
+export async function garageView(): Promise<GarageView> {
+  try {
+    const name = databaseName()
+    await viewWrite
+    const request = await transaction(
+      ["settings"],
+      "readonly",
+      (tx) => tx.objectStore("settings").get("garageView"),
+      name,
+    )
+    return isGarageView(request.result) ? request.result : "ring"
+  } catch {
+    return "ring"
+  }
+}
+
+export async function saveGarageView(view: GarageView): Promise<void> {
+  if (!isGarageView(view)) return
+  const name = databaseName()
+  viewWrite = viewWrite.then(async () => {
+    try {
+      await transaction(
+        ["settings"],
+        "readwrite",
+        (tx) => tx.objectStore("settings").put(view, "garageView"),
+        name,
+      )
+    } catch {
+      // Preferences are optional. A failed write must not block the next choice.
+    }
+  })
+  return viewWrite
 }
 
 function png(canvas: HTMLCanvasElement) {
@@ -127,16 +174,46 @@ async function mapLayers<From, To>(
   return { color, panels }
 }
 
-export async function saveDesign(id: string | null, name: string, design: Design, apply: boolean) {
+function summary(id: string, name: string, thumbnail: Blob, poster?: Blob | null): Summary {
+  return poster instanceof Blob ? { id, name, thumbnail, poster } : { id, name, thumbnail }
+}
+
+export async function saveDesign(
+  id: string | null,
+  name: string,
+  design: Design,
+  apply: boolean,
+  poster?: Blob | null,
+) {
+  const database = databaseName()
   const key = id ?? crypto.getRandomValues(new Uint32Array(4)).join("-")
   const [data, preview] = await Promise.all([mapLayers(design, png), thumbnail(design)])
-  await transaction(["designs", "summaries", "settings"], "readwrite", (tx) => {
-    const designs = tx.objectStore("designs")
-    if (id === null) designs.add(data, key)
-    else designs.put(data, key)
-    tx.objectStore("summaries").put({ id: key, name, thumbnail: preview }, key)
-    if (apply) tx.objectStore("settings").put(key, "active")
-  })
+  let triedPoster = false
+  function commit(image?: Blob | null) {
+    return transaction(
+      ["designs", "summaries", "settings"],
+      "readwrite",
+      (tx) => {
+        const designs = tx.objectStore("designs")
+        if (id === null) designs.add(data, key)
+        else designs.put(data, key)
+        const summaries = tx.objectStore("summaries")
+        triedPoster = image instanceof Blob
+        summaries.put(summary(key, name, preview, image), key)
+        if (apply) tx.objectStore("settings").put(key, "active")
+      },
+      database,
+    )
+  }
+  try {
+    await commit(poster)
+  } catch (error) {
+    if (!triedPoster || !(error instanceof DOMException) || error.name !== "QuotaExceededError") {
+      throw error
+    }
+    // Quota can fail at commit. Retry the same atomic save once without the optional image.
+    await commit()
+  }
   return key
 }
 
@@ -149,12 +226,16 @@ export async function gallery() {
       selected: tx.objectStore("settings").get("active"),
     }),
   )
-  const items: Summary[] = summaries.result.filter(
-    (item) =>
+  const items: Summary[] = []
+  for (const item of summaries.result) {
+    if (
       typeof item?.id === "string" &&
       typeof item.name === "string" &&
-      item.thumbnail instanceof Blob,
-  )
+      item.thumbnail instanceof Blob
+    ) {
+      items.push(summary(item.id, item.name, item.thumbnail, item.poster))
+    }
+  }
   const active = items.find(({ id }) => id === selected.result)?.id ?? null
   return { items, active }
 }
