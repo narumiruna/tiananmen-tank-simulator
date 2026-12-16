@@ -28,6 +28,8 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 ## Free Mode and shared controls
 
+**Autosave**: Free Drive remembers the vehicle position and heading for this browser and game URL. Reenter Free Drive after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Scene changes and active Survival runs are not saved. The main site and preview URLs keep separate saves.
+
 **First drive:** Hold `W` to drive straight ahead. The right track crushes a crate, then the left track knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive straight through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press `S` to back down the bridge. Along the avenue, flower beds, and bridges, only the railing sections you hit fall over. If the vehicle touches a bridge edge or flower bed while turning, it stops. Even with the railings down, you cannot drive into the river, flower beds, or gate tower. Press `R` to restore the railings.

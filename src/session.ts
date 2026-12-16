@@ -4,6 +4,7 @@ import { createBuildingDamage } from "./building-damage"
 import { positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
 import { get } from "./dom"
+import { createDriveSave, driveSaveKey } from "./drive-save"
 import { type Position, Simulation } from "./game"
 import { instruments } from "./hud"
 import { compassLabels } from "./i18n"
@@ -24,6 +25,13 @@ export async function createSession(sound: Engine, menu: () => void) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 1, 0.15, 470)
   const car = new Simulation()
+  const driveSave = createDriveSave(driveSaveKey(location.pathname), () => localStorage)
+  let freeDriving = false
+  let savedAt = 0
+
+  function saveDrive() {
+    if (freeDriving) driveSave.write(car)
+  }
   const [world, model] = await Promise.all([
     createWorld(scene),
     new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kestrel.glb`),
@@ -68,6 +76,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     sound.stop()
     world.resetWalkers()
     time = last = pitch = settleUntil = 0
+    saveDrive()
     dirty = true
   })
   const view = input.view
@@ -110,6 +119,10 @@ export async function createSession(sound: Engine, menu: () => void) {
     const broken = car.brokenRails.size
     const progress = survival?.run.progress
     car.step(input.drive(dt), dt, crush, progress ? progress.stat("speed") / 100 : 1)
+    if (freeDriving && now - savedAt >= 1000) {
+      saveDrive()
+      savedAt = now
+    }
     time += dt
     if (car.brokenRails.size > broken) {
       sound.impact("masonry")
@@ -160,7 +173,9 @@ export async function createSession(sound: Engine, menu: () => void) {
   document.addEventListener("visibilitychange", () => {
     // A hidden tab may never get a paused frame to clear the timestamp.
     last = 0
+    if (document.hidden) saveDrive()
   })
+  window.addEventListener("pagehide", saveDrive)
   canvas.addEventListener("webglcontextrestored", () => {
     last = 0
     dirty = true
@@ -188,12 +203,20 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   return {
     start(create?: typeof createSurvival) {
+      freeDriving = !create
       if (create) begin(create)
+      else {
+        const pose = driveSave.load()
+        if (pose) Object.assign(car, pose)
+        savedAt = performance.now()
+      }
       resize()
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
     },
     stop() {
+      saveDrive()
+      freeDriving = false
       renderer.setAnimationLoop(null)
       window.removeEventListener("resize", resize)
       clearRun()
