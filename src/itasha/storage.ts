@@ -13,7 +13,7 @@ import { imageDimensions, stickerCount, stickerEdge, stickerPixels } from "./ima
 type Summary = { id: string; name: string; thumbnail: Blob }
 type LayerSticker<T> = Omit<Sticker, "image"> & { image: T }
 type Layers<T> = {
-  color: string
+  color: Design["color"]
   panels: Record<Face, { paint: T; stickers: LayerSticker<T>[] }>
 }
 
@@ -66,12 +66,16 @@ function png(canvas: HTMLCanvasElement) {
 }
 
 async function thumbnail(design: Design) {
-  const height = faces.reduce((sum, face) => sum + dimensions[face][1] / 4, 0)
-  const canvas = blankCanvas(dimensions.left[0] / 4, height)
+  const width = dimensions.left[0] / 4
+  const height = (face: Face) => (dimensions[face][1] * width) / dimensions[face][0]
+  const canvas = blankCanvas(
+    width,
+    faces.reduce((sum, face) => sum + height(face), 0),
+  )
   const ctx = context2D(canvas)
   let y = 0
   for (const face of faces) {
-    const panel = blankCanvas(canvas.width, dimensions[face][1] / 4)
+    const panel = blankCanvas(width, height(face))
     compose(design, face, panel)
     ctx.drawImage(panel, 0, y)
     y += panel.height
@@ -83,9 +87,12 @@ async function thumbnail(design: Design) {
 async function mapLayers<From, To>(
   design: Layers<From>,
   convert: (image: From, face?: Face) => Promise<To>,
+  blankUpper?: () => To,
 ): Promise<Layers<To>> {
   const { color } = design
-  if (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color)) throw new Error("Invalid color")
+  if (color !== null && (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color))) {
+    throw new Error("Invalid color")
+  }
   const panels = {} as Layers<To>["panels"]
   let count = 0
   async function convertSticker({ image, x, y, scale, angle }: LayerSticker<From>) {
@@ -102,6 +109,11 @@ async function mapLayers<From, To>(
   await Promise.all(
     faces.map(async (face) => {
       const panel = design.panels[face]
+      // Existing records predate the separate upper shell.
+      if (face === "upper" && panel === undefined && blankUpper) {
+        panels.upper = { paint: blankUpper(), stickers: [] }
+        return
+      }
       if (!Array.isArray(panel.stickers)) throw new Error("Invalid stickers")
       count += panel.stickers.length
       if (count > stickerCount) throw new Error("Too many stickers")
@@ -178,7 +190,7 @@ export async function deleteDesign(id: string) {
 
 async function decode(data: Layers<Blob>): Promise<Design> {
   let pixels = 0
-  return mapLayers(data, async (blob, face) => {
+  async function decodeImage(blob: Blob, face?: Face) {
     if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image")
     const header = new DataView(await blob.slice(0, 24).arrayBuffer())
     const [width, height] = imageDimensions(header, blob.type)
@@ -200,7 +212,8 @@ async function decode(data: Layers<Blob>): Promise<Design> {
     } finally {
       bitmap.close()
     }
-  })
+  }
+  return mapLayers(data, decodeImage, () => blankCanvas(...dimensions.upper))
 }
 
 export async function loadDesign(id: string): Promise<Design> {

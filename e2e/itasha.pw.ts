@@ -1,14 +1,68 @@
 import { expect, type Page, test } from "@playwright/test"
 
-async function pixel(page: Page, x = 512, y = 96) {
-  return page.locator("#artboard").evaluate(
-    (canvas: HTMLCanvasElement, [x, y]) => {
-      const ctx = canvas.getContext("2d")
-      if (!ctx) throw new Error("Missing artboard")
-      return Array.from(ctx.getImageData(x, y, 1, 1).data)
+async function layout(page: Page, choice: "a" | "b" | "c") {
+  const button = page.locator(`[data-layout-choice=${choice}]`)
+  await button.click()
+  await expect(page.locator("#studio")).toHaveAttribute("data-layout", choice)
+  await expect(button).toHaveAttribute("aria-pressed", "true")
+}
+
+async function previewBox(page: Page) {
+  const box = await page.locator("#modelPreview").boundingBox()
+  if (!box) throw new Error("No preview")
+  return { ...box, scale: Math.min(box.width / 9.5, box.height / 5.55) }
+}
+
+// Two exposed spots on the curved enamel in the default orthographic view.
+async function enamel(page: Page, x = 0.2, y = -0.4) {
+  const box = await previewBox(page)
+  return { x: box.width / 2 + x * box.scale, y: box.height / 2 + y * box.scale }
+}
+
+async function magenta(page: Page) {
+  // Sample only the model, not color swatches on top of the canvas.
+  const box = await previewBox(page)
+  const image = await page.screenshot({
+    clip: {
+      x: box.x + box.width / 2 - box.scale,
+      y: box.y + box.height / 2 - box.scale,
+      width: 2 * box.scale,
+      height: 2 * box.scale,
     },
-    [x, y],
-  )
+  })
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(
+      new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
+    )
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
+    if (!ctx) throw new Error("No canvas")
+    ctx.drawImage(bitmap, 0, 0)
+    const bytes = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data
+    bitmap.close()
+    let n = 0
+    for (let i = 0; i < bytes.length; i += 4)
+      if (Math.min(bytes[i], bytes[i + 2]) > bytes[i + 1] + 65) n++
+    return n
+  }, image.toString("base64"))
+}
+
+async function uploadSticker(page: Page, color: string) {
+  const png = await page.evaluate((color) => {
+    const c = document.createElement("canvas")
+    c.width = c.height = 96
+    const ctx = c.getContext("2d")
+    if (!ctx) throw new Error("No canvas")
+    ctx.fillStyle = color
+    ctx.fillRect(4, 4, 88, 88)
+    return c.toDataURL().split(",")[1]
+  }, color)
+  await page.setInputFiles("#imageFile", {
+    name: "sticker.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  })
+  await expect(page.locator("#finishSticker")).toBeVisible()
+  return png
 }
 
 test.afterEach(async ({ page }) => {
@@ -40,6 +94,99 @@ test("the studio retries a failed model load, returns focus and never starts the
   expect(requests.some((url) => url.includes("/textures/sky.webp"))).toBe(false)
 })
 
+test("the floating palette moves without painting and resets on re-entry", async ({ page }) => {
+  await page.goto("/")
+  await page.click("#itasha")
+  const studio = page.locator("#studio")
+  const palette = page.locator("#palette")
+  await expect(studio).toHaveAttribute("data-layout", "c")
+  await expect(page.locator("[data-layout-choice=c]")).toHaveAttribute("aria-pressed", "true")
+  await expect(studio.locator("canvas")).toHaveCount(1)
+  await expect(page.locator("#toolOptions")).toBeHidden()
+  await expect(page.locator("#currentInk span")).toBeVisible()
+  await expect(palette).toBeInViewport()
+  const initial = await palette.boundingBox()
+  await page.locator("#grip").dragTo(page.locator("#modelPreview"), {
+    targetPosition: { x: 120, y: 100 },
+  })
+  expect(await palette.boundingBox()).not.toEqual(initial)
+  await expect(page.locator("#undo")).toBeDisabled()
+  await layout(page, "b")
+  await page.click("#rotateModel")
+  await page.click("#leaveStudio")
+  await page.click("#itasha")
+  await expect(studio).toHaveAttribute("data-layout", "c")
+  await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => palette.boundingBox()).toEqual(initial)
+})
+
+test("the header opens save options without changing the draft on cancel", async ({ page }) => {
+  await page.goto("/")
+  await page.click("#itasha")
+  const open = page.locator(".studioHead #openSave")
+  const dialog = page.locator("#saveDialog")
+  const name = page.locator("#designName")
+  await expect(name).toBeHidden()
+  await expect(page.locator("#saveAs")).toBeHidden()
+  await open.click()
+  await expect(name).toBeFocused()
+  await expect(page.locator("#saveAs")).toBeDisabled()
+  await name.fill("Original")
+  await name.press("Enter")
+  await expect(dialog).toBeHidden()
+  await expect(open).toBeFocused()
+  await open.click()
+  await expect(page.locator("#saveAs")).toBeEnabled()
+  await name.fill("Cancelled")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await open.click()
+  await expect(name).toHaveValue("Original")
+  await page.click("#closeSave")
+  await page.click("#leaveStudio")
+  await expect(page.locator("#itasha")).toBeFocused()
+})
+
+test("layout changes preserve the brush, zoom, paint and history", async ({ page }) => {
+  await page.setViewportSize({ width: 1350, height: 822 })
+  await page.goto("/")
+  await page.click("#itasha")
+  const preview = page.locator("#modelPreview")
+  const pink = () => magenta(page)
+  await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
+  await page.click("#paintModel")
+  await page.fill("#hex", "#ff00ff")
+  await preview.click({ position: { x: 10, y: 100 } })
+  await expect(page.locator("#undo")).toBeDisabled()
+  expect(await pink()).toBe(0)
+  const position = await enamel(page)
+  await preview.click({ position })
+  await expect.poll(pink).toBeGreaterThan(8)
+  const normal = await pink()
+  await page.click("#zoomIn")
+  await page.click("#zoomIn")
+  await layout(page, "a")
+  await expect(page.locator("#hex")).toHaveValue(/^#ff00ff$/i)
+  await page.click("#undo")
+  await expect.poll(pink).toBe(0)
+  await layout(page, "b")
+  await page.click("#redo")
+  await expect.poll(pink).toBeGreaterThan(0)
+  await layout(page, "c")
+  await expect.poll(pink).toBeGreaterThan(normal * 1.4)
+  const zoomed = await pink()
+  await page.click("#zoomOut")
+  await expect.poll(pink).toBeLessThan(zoomed)
+  await page.click("[data-view=detail]")
+  await expect(page.locator("[data-view=detail]")).toHaveAttribute("aria-pressed", "true")
+  await page.click("#resetPreview")
+  await page.click("#eraser")
+  await preview.click({ position })
+  await expect.poll(pink).toBeLessThan(normal / 2)
+  await page.click("#undo")
+  await expect.poll(pink).toBeGreaterThan(8)
+})
+
 test("paint, paste and edit independent stickers, save copies and discard only unsaved changes", async ({
   page,
 }) => {
@@ -50,40 +197,31 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   await page.goto("/")
   await page.selectOption("#language", "en")
   await page.click("#itasha")
-  await page.fill("#hex", "#ff0000")
-  await page.click("#artboard")
-  expect(await pixel(page)).toEqual([255, 0, 0, 255])
-  await page.click("#undo")
-  expect(await pixel(page)).toEqual([82, 120, 130, 255])
-  await page.click("#redo")
-  await page.click('[data-face="right"]')
-  expect(await pixel(page)).toEqual([82, 120, 130, 255])
-  await page.click('[data-face="left"]')
-  const png = await page.evaluate(() => {
-    const c = document.createElement("canvas")
-    c.width = c.height = 64
-    const ctx = c.getContext("2d") as CanvasRenderingContext2D
-    ctx.fillStyle = "#00ff00"
-    ctx.fillRect(4, 4, 56, 56)
-    return c.toDataURL().split(",")[1]
-  })
-  const input = page.locator("#imageFile")
-  await input.setInputFiles({
+  await layout(page, "a")
+  const preview = page.locator("#modelPreview")
+  const stickers = page.locator("#stickers button")
+  const pink = () => magenta(page)
+  const position = await enamel(page)
+  const other = await enamel(page, -0.39, -0.2)
+  await page.fill("#hex", "#ff00ff")
+  await preview.click({ position })
+  await expect.poll(pink).toBeGreaterThan(0)
+  await page.setInputFiles("#imageFile", {
     name: "broken.png",
     mimeType: "image/png",
     buffer: Buffer.from("invalid"),
   })
   await expect(page.locator("#studioNotice")).toContainText("valid PNG")
-  expect(await pixel(page)).toEqual([255, 0, 0, 255])
-  await input.setInputFiles({
-    name: "sticker.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(png, "base64"),
-  })
-  await expect(page.locator("#finishSticker")).toBeVisible()
-  expect(await pixel(page)).toEqual([0, 255, 0, 255])
+  expect(await pink()).toBeGreaterThan(0)
+  const png = await uploadSticker(page, "#00ff00")
+  await preview.click({ position })
+  await expect.poll(pink).toBe(0)
   await page.locator("#scaleSticker").press("ArrowRight")
   await page.locator("#rotateSticker").press("ArrowLeft")
+  await layout(page, "b")
+  await layout(page, "c")
+  await layout(page, "a")
+  await expect(page.locator("#scaleSticker")).toHaveValue("101")
   await page.click("#finishSticker")
   await page.evaluate((data) => {
     const transfer = new DataTransfer()
@@ -93,14 +231,19 @@ test("paint, paste and edit independent stickers, save copies and discard only u
     document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer }))
   }, png)
   await expect(page.locator("#finishSticker")).toBeVisible()
-  await page.locator("#artboard").click({ position: { x: 5, y: 5 } })
+  await preview.click({ position: other })
   await page.click("#finishSticker")
-  await expect(page.locator("#stickers button")).toHaveCount(2)
+  await expect(stickers).toHaveCount(2)
+  await page.click("#openSave")
   await page.fill("#designName", "A")
   await page.click("#saveApply")
   await expect(page.locator("#studioNotice")).toContainText("Applied")
+  await page.click("#clearPaint")
+  await expect(stickers).toHaveCount(0)
+  await expect.poll(pink).toBe(0)
+  await page.click("#openSave")
+  await expect(page.locator("#designName")).toHaveValue("A")
   await page.fill("#designName", "B")
-  await page.click("#clearPanel")
   await page.click("#saveAs")
   await expect(page.locator("#studioNotice")).toContainText("saved")
   await page.reload()
@@ -112,14 +255,19 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   await page.click('[value="cancel"]')
   await expect(page.locator("#designs article")).toHaveCount(2)
   await original.getByText("Edit").click()
-  await page.locator("#stickers button").first().click()
+  await layout(page, "a")
+  await expect(stickers).toHaveCount(2)
+  await stickers.first().click()
   await expect(page.locator("#rotateSticker")).toHaveValue("-1")
   await expect(page.locator("#scaleSticker")).toHaveValue("101")
-  await page.locator("#artboard").click({ position: { x: 6, y: 6 } })
-  expect(await pixel(page)).toEqual([255, 0, 0, 255])
+  await preview.click({ position: other })
+  await expect.poll(pink).toBeGreaterThan(0)
   await page.click("#cancelSticker")
-  expect(await pixel(page)).toEqual([0, 255, 0, 255])
-  await page.click("#clearPanel")
+  await expect.poll(pink).toBe(0)
+  await stickers.first().click()
+  await page.click("#deleteSticker")
+  await expect(stickers).toHaveCount(1)
+  await expect.poll(pink).toBeGreaterThan(0)
   await page.click("#leaveStudio")
   await page.click('[value="cancel"]')
   await page.click("#leaveStudio")
@@ -128,36 +276,96 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   expect(uploads).toEqual([])
 })
 
+test("a sticker placed on bare enamel survives reload without a base coat", async ({ page }) => {
+  await page.goto("/")
+  await page.click("#itasha")
+  await page.click("#openStickers")
+  await uploadSticker(page, "#ff00ff")
+  await page.locator("#modelPreview").click({ position: await enamel(page) })
+  await page.click("#finishSticker")
+  await expect.poll(() => magenta(page)).toBeGreaterThan(100)
+  await page.click("#openSave")
+  await page.click("#saveApply")
+  await expect(page.locator("#studioNotice")).not.toBeEmpty()
+  await page.reload()
+  await page.click("#itasha")
+  await page.click("#myDesigns")
+  await page.locator("#designs article button").first().click()
+  await expect.poll(() => magenta(page)).toBeGreaterThan(100)
+  await page.click("#openStickers")
+  await expect(page.locator("#stickers button")).toHaveCount(1)
+})
+
 test.describe("mobile studio", () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
-  test("touch painting survives preview gestures and rotation; denied saves keep the draft", async ({
-    page,
-  }) => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 })
+
+  test("the first tap paints and history follows touch layout changes", async ({ page }) => {
     await page.goto("/")
-    await page.locator("#itasha").tap()
-    await page.locator("#artboard").tap()
-    expect(await pixel(page)).toEqual([255, 210, 120, 255])
-    await page.locator("#previewView").tap()
+    await page.tap("#itasha")
+    await expect(page.locator("#studio")).toHaveAttribute("data-layout", "c")
+    await expect(page.locator("#paintModel")).toHaveAttribute("aria-pressed", "true")
+    await page.locator("#modelPreview").tap({ position: await enamel(page) })
+    await page.tap("[data-layout-choice=a]")
+    await page.tap("#undo")
+    await expect(page.locator("#undo")).toBeDisabled()
+    await page.tap("[data-layout-choice=b]")
+    await page.tap("#redo")
+    await page.tap("[data-layout-choice=c]")
+    await expect(page.locator("#undo")).toBeEnabled()
+  })
+
+  test("touch orbit adds no paint and denied saves keep the draft", async ({ page }) => {
+    await page.goto("/")
+    await page.selectOption("#language", "en")
+    await page.tap("#itasha")
+    await page.tap("[data-layout-choice=a]")
+    await page.fill("#hex", "#ff00ff")
+    await page.tap("[data-layout-choice=c]")
+    await page.locator("#modelPreview").tap({ position: await enamel(page) })
+    const pink = () => magenta(page)
+    await expect.poll(pink).toBeGreaterThan(0)
+    await page.tap("#rotateModel")
     await page.setViewportSize({ width: 844, height: 390 })
-    await page.locator("#modelPreview").scrollIntoViewIfNeeded()
-    const before = await page.locator("#artboard").evaluate((c: HTMLCanvasElement) => c.toDataURL())
+    await expect(page.locator("#rotateModel")).toHaveAttribute("aria-pressed", "true")
+    const preview = page.locator("#modelPreview")
+    const beforeOrbit = await preview.screenshot()
+    const box = await previewBox(page)
+    const point = await enamel(page)
     const cdp = await page.context().newCDPSession(page)
-    for (const [type, x] of [
-      ["touchStart", 380],
-      ["touchMove", 460],
-      ["touchEnd", 0],
+    for (const [type, dx] of [
+      ["touchStart", 0],
+      ["touchMove", 80],
     ] as const) {
-      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y: 210 }] : [] })
+      await cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [{ x: box.x + point.x + dx, y: box.y + point.y }],
+      })
     }
-    await page.locator("#drawView").tap()
-    expect(
-      await page.locator("#artboard").evaluate((c: HTMLCanvasElement) => c.toDataURL()),
-    ).toEqual(before)
-    await page.evaluate(() => Object.defineProperty(window, "indexedDB", { value: undefined }))
-    await page.locator("#saveApply").tap()
-    await expect(page.locator("#studioNotice")).not.toBeEmpty()
-    expect(await pixel(page)).toEqual([255, 210, 120, 255])
-    await page.locator("#newDesign").tap()
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await expect.poll(async () => (await preview.screenshot()).equals(beforeOrbit)).toBe(false)
+    await page.tap("#resetPreview")
+    await page.tap("#undo")
+    await expect(page.locator("#undo")).toBeDisabled()
+    await expect.poll(pink).toBe(0)
+    await page.tap("#redo")
+    const database = await page.evaluateHandle(() => window.indexedDB)
+    await page.evaluate(() => {
+      Object.defineProperty(window, "indexedDB", { value: undefined, configurable: true })
+    })
+    await page.tap("#openSave")
+    await page.fill("#designName", "Draft")
+    await page.tap("#saveApply")
+    await expect(page.locator("#saveError")).toContainText("storage")
+    await expect(page.locator("#designName")).toHaveValue("Draft")
+    await page.evaluate((value) => {
+      Object.defineProperty(window, "indexedDB", { value })
+    }, database)
+    await page.tap("#saveDesign")
+    await expect(page.locator("#saveDialog")).toBeHidden()
+    await expect(page.locator("#studioNotice")).toContainText("saved")
+    await expect.poll(pink).toBeGreaterThan(0)
+    await page.tap("#undo")
+    await page.tap("#newDesign")
     await expect(page.locator("#confirmDesign")).toBeVisible()
   })
 })

@@ -131,8 +131,10 @@ test("the playable model changes paint across modes, retry, reload and factory r
   }
   async function apply(value: string) {
     await page.click("#itasha")
+    await page.click("#paintModel")
     await page.fill("#hex", value)
     await page.click("#setBody")
+    await page.click("#openSave")
     await page.click("#saveApply")
     await expect(page.locator("#studioNotice")).not.toBeEmpty()
     await page.click("#leaveStudio")

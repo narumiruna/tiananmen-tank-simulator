@@ -4,6 +4,9 @@ import { createDesign, type Design } from "./design"
 import { activate, deleteDesign, gallery, loadDesign, saveDesign } from "./storage"
 
 export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, leave: () => void) {
+  const openSave = get<HTMLButtonElement>("#openSave")
+  const saveDialog = get<HTMLDialogElement>("#saveDialog")
+  const saveError = get("#saveError")
   const name = get<HTMLInputElement>("#designName")
   const notice = get("#studioNotice")
   const dialog = get<HTMLDialogElement>("#gallery")
@@ -16,6 +19,15 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   let dirty = false
   let savedTitle = ""
   const urls: string[] = []
+  let noticeTimer: number | undefined
+
+  function notify(message: string) {
+    notice.textContent = message
+    window.clearTimeout(noticeTimer)
+    noticeTimer = window.setTimeout(() => {
+      if (notice.textContent === message) notice.textContent = ""
+    }, 3500)
+  }
 
   function changed() {
     dirty = true
@@ -24,7 +36,7 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   function load(next: Design, key: string | null, title: string) {
     design = next
     id = key
-    savedTitle = name.value = title
+    savedTitle = title
     copy.disabled = !id
     dirty = false
     notice.textContent = ""
@@ -52,28 +64,30 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
 
   async function run(operation: () => Promise<void>) {
     if (root.inert || confirm.open || root.hasAttribute("data-sticker")) return
-    const target = dialog.open ? dialog : root
+    const target = saveDialog.open ? saveDialog : dialog.open ? dialog : root
     const focus = document.activeElement
-    const status = dialog.open ? error : notice
+    const status = saveDialog.open ? saveError : dialog.open ? error : notice
     status.textContent = ""
     root.inert = target.inert = true
     try {
       await operation()
     } catch {
-      if (dialog.open) error.textContent = messages.storageProblem
-      else notice.textContent = messages.storageProblem
+      status.textContent = messages.storageProblem
     } finally {
       root.inert = target.inert = false
-      if (document.activeElement === document.body && focus instanceof HTMLElement) focus.focus()
+      if (target === saveDialog && !saveDialog.open) openSave.focus()
+      else if (document.activeElement === document.body && focus instanceof HTMLElement)
+        focus.focus()
     }
   }
-  async function save(apply = false, asCopy = false) {
-    const title = name.value.trim() || messages.untitled
-    id = await saveDesign(asCopy ? null : id, title, design, apply)
-    savedTitle = name.value = title
+  async function save(submitter?: HTMLElement | null) {
+    const apply = submitter?.id === "saveApply"
+    const title = (saveDialog.open ? name.value.trim() : savedTitle) || messages.untitled
+    id = await saveDesign(submitter === copy ? null : id, title, design, apply)
+    savedTitle = title
     copy.disabled = false
     dirty = false
-    notice.textContent = apply ? messages.appliedDesign : messages.savedDesign
+    notify(apply ? messages.appliedDesign : messages.savedDesign)
   }
   async function mayLeave() {
     if (!dirty) return true
@@ -95,7 +109,7 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
   async function apply(key: string | null) {
     await activate(key)
     dialog.close()
-    notice.textContent = key ? messages.appliedDesign : messages.factory
+    notify(key ? messages.appliedDesign : messages.factory)
   }
   async function refresh() {
     const { items, active } = await gallery()
@@ -141,14 +155,27 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
     }
   }
 
-  name.placeholder = messages.designName
-  name.oninput = changed
-  copy.onclick = () => run(() => save(false, true))
-  get("#saveDesign").onclick = () => run(() => save())
-  get("#saveApply").onclick = () => run(() => save(true))
+  name.placeholder = messages.untitled
+  openSave.onclick = () => {
+    saveError.textContent = notice.textContent = ""
+    name.value = savedTitle
+    saveDialog.showModal()
+    name.select()
+  }
+  get("#closeSave").onclick = () => saveDialog.close()
+  get<HTMLFormElement>("#saveForm").onsubmit = (event) => {
+    event.preventDefault()
+    void run(async () => {
+      await save(event.submitter)
+      saveDialog.close()
+    })
+  }
   get("#leaveStudio").onclick = () =>
     run(async () => {
-      if (await mayLeave()) leave()
+      if (await mayLeave()) {
+        window.clearTimeout(noticeTimer)
+        leave()
+      }
     })
   get("#newDesign").onclick = () =>
     run(async () => {
@@ -162,10 +189,10 @@ export function setupLibrary(root: HTMLElement, edit: (design: Design) => void, 
     })
   get("#closeGallery").onclick = () => dialog.close()
   get("#factory").onclick = () => run(() => apply(null))
-  dialog.oncancel = (event) => {
+  saveDialog.oncancel = dialog.oncancel = (event) => {
     if (root.inert) event.preventDefault()
   }
   dialog.onclose = release
   load(design, null, "")
-  return { changed, unsaved: () => dirty }
+  return { changed, unsaved: () => dirty || (saveDialog.open && name.value !== savedTitle) }
 }

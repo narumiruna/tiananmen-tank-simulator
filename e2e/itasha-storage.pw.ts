@@ -87,7 +87,7 @@ test("same-name copies keep independent layers, ordered stickers and thumbnails 
     names: ["same", "same"],
     active: ids.a,
     color: "#ff0000",
-    paint: [255, 255, 255],
+    paint: [255, 255, 255, 255],
     stickers: [
       [17, 23, 1.5, -30, 255, 0],
       [17, 23, 1.5, 45, 255, 0],
@@ -191,6 +191,44 @@ test("quota errors and late transaction aborts roll back layers, summary and sel
     unchanged: true,
     draft: "#999999",
   })
+})
+
+test("legacy designs keep their three editable layers and get a blank upper shell", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (urls) => {
+    const { saveDesign, activeDesign }: Storage = await import(urls.storage)
+    const { createDesign }: Design = await import(urls.design)
+    const design = createDesign()
+    design.color = "#527882"
+    design.panels.left.paint.getContext("2d")?.fillRect(4, 5, 1, 1)
+    const id = await saveDesign(null, "legacy", design, true)
+    const request = indexedDB.open("tiananmen-tank-simulator.itasha.v1:/")
+    await new Promise<void>((resolve, reject) => {
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction("designs", "readwrite")
+        const store = tx.objectStore("designs")
+        const record = store.get(id)
+        record.onsuccess = () => {
+          const data = record.result
+          delete data.panels.upper
+          store.put(data, id)
+        }
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onabort = () => reject(tx.error)
+      }
+    })
+    const loaded = await activeDesign()
+    if (!loaded) throw new Error("No active design")
+    const alpha = (c: HTMLCanvasElement) => c.getContext("2d")?.getImageData(4, 5, 1, 1).data[3]
+    return [loaded.color, alpha(loaded.panels.left.paint), alpha(loaded.panels.upper.paint)]
+  }, urls)
+  expect(result).toEqual(["#527882", 255, 0])
 })
 
 test("a missing or malformed selected design never blocks play", async ({ page }) => {

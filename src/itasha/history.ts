@@ -1,9 +1,9 @@
 import type { Design, Face, Panel } from "./design"
 
-type Entry = { face: Face; panel: Panel } | { face: "all"; color: string }
+export type Snapshot = { face: Face; panels: Design["panels"] }
+type Entry = Snapshot | { face: "all"; color: Design["color"] }
 
-// Each edit replaces a panel or the base color. Count shared, immutable canvases
-// once, even when every entry transforms the same set of stickers.
+// A gesture can span multiple regions. Snapshots share unchanged canvases.
 function retainedBytes(entries: Entry[], design: Design) {
   const images = new Set<HTMLCanvasElement>()
   function include(panel: Panel) {
@@ -11,7 +11,9 @@ function retainedBytes(entries: Entry[], design: Design) {
     for (const sticker of panel.stickers) images.add(sticker.image)
   }
   for (const panel of Object.values(design.panels)) include(panel)
-  for (const entry of entries) if (entry.face !== "all") include(entry.panel)
+  for (const entry of entries) {
+    if (entry.face !== "all") for (const panel of Object.values(entry.panels)) include(panel)
+  }
   let bytes = 0
   for (const image of images) bytes += image.width * image.height * 4
   return bytes
@@ -30,8 +32,8 @@ export function createHistory(design: Design) {
       to.push({ face, color: design.color })
       design.color = entry.color
     } else {
-      to.push({ face, panel: design.panels[face] })
-      design.panels[face] = entry.panel
+      to.push({ face, panels: { ...design.panels } })
+      Object.assign(design.panels, entry.panels)
     }
     return face
   }
