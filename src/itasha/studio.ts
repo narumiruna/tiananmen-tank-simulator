@@ -1,3 +1,5 @@
+import { observe } from "../dev/bridge"
+import { editDesign } from "../dev/studio"
 import { context2D, get } from "../dom"
 import { messages, translate } from "../i18n"
 import { blankCanvas, type Design, type Face, faces } from "./design"
@@ -304,6 +306,15 @@ async function setupStudio(
     { signal },
   )
   root.hidden = false
+  if (import.meta.hot && preview.debug) {
+    observe({
+      mode: "itasha",
+      ...preview.debug,
+      state: () => ({ unsaved: library.unsaved(), editingSticker: painting.selected }),
+      edit: (tool, args) => editDesign(tool, args, root, preview, design, painting),
+    })
+    signal.addEventListener("abort", () => observe())
+  }
   const exit = get("#leaveStudio")
   exit.onkeydown = (event) => {
     if (event.key === "Enter" && event.repeat) event.preventDefault()

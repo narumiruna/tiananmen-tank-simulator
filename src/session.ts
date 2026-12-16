@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { createBuildingDamage } from "./building-damage"
 import { createOverheadView, positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
+import { observe } from "./dev/bridge"
 import { get } from "./dom"
 import { createDriveSave, driveSaveKey } from "./drive-save"
 import { createFlowerMesh } from "./flower-mesh"
@@ -283,8 +284,28 @@ export async function createSession(sound: Engine, menu: () => void) {
       resize()
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
+      if (import.meta.hot) {
+        observe({
+          mode: freeDriving ? "free" : overhead ? "overhead" : "survival",
+          renderer,
+          render: () => renderer.render(scene, overhead?.camera ?? camera),
+          state: () => {
+            const run = survival?.run
+            return {
+              paused: input.paused(),
+              position: { x: car.x, z: car.z },
+              speed: car.speed,
+              wave: run?.wave,
+              level: run?.progress.level,
+              enemies: run?.enemies.length,
+              elapsedSeconds: run?.time,
+            }
+          },
+        })
+      }
     },
     stop() {
+      if (import.meta.hot) observe()
       saveProgress()
       freeDriving = false
       renderer.setAnimationLoop(null)

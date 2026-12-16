@@ -170,6 +170,14 @@ function setupPreview(
     frame = lastSpin = 0
   }
 
+  function draw() {
+    if (pending && current) {
+      livery.update(current, pending)
+      pending = undefined
+    }
+    renderer.render(scene, camera)
+  }
+
   function render() {
     if (frame || !sized || document.hidden || signal.aborted) return
     frame = requestAnimationFrame((time) => {
@@ -180,11 +188,7 @@ function setupPreview(
         lastSpin = time
         placeCamera()
       }
-      if (pending && current) {
-        livery.update(current, pending)
-        pending = undefined
-      }
-      renderer.render(scene, camera)
+      draw()
     })
   }
 
@@ -384,6 +388,7 @@ function setupPreview(
   window.addEventListener("blur", blur, { signal })
 
   return {
+    ...(import.meta.hot && { debug: { renderer, render: draw } }),
     orient,
     center,
     poster(design: Design) {
