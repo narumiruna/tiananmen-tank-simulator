@@ -46,6 +46,18 @@ describe("survival checkpoints", () => {
     expect(restored.progress.points).toBe(1)
   })
 
+  it("loads a checkpoint saved on the frame a supply appears at 10 FPS", () => {
+    const { access, store, car } = fixture()
+    const run = new Run(() => 0.25)
+    for (let i = 0; i < rules.supplyEvery * 10; i++) run.step(0.1, car, neverVisible)
+    expect(run.progress.supplies).toHaveLength(1)
+
+    store.write(car, run)
+    const save = createSurvivalSave(key, access).load()
+    expect(save?.run.progress.supplyTime).toBe(0)
+    expect(save?.run.progress.supplies).toEqual(run.progress.supplies)
+  })
+
   it("resumes a boss encounter after a summon fills the last regular slot", () => {
     const { access, store, car, run } = fixture()
     const boss = enemyAt({ x: 20, z: 20 }, car, 1, run.time, () => 0.25, "walker", "king")

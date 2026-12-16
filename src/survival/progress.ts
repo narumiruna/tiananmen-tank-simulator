@@ -185,7 +185,7 @@ export class Progress {
       }
       const kind = kinds[Math.floor(this.random() * kinds.length)]
       this.supplies.push({ x: pos.x, z: pos.z, kind })
-      this.supplyTime -= rules.supplyEvery
+      this.supplyTime = Math.max(0, this.supplyTime - rules.supplyEvery)
       if (this.supplies.length === rules.maxSupplies) this.supplyTime = 0
     }
   }
