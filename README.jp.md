@@ -109,7 +109,8 @@ Vite が表示した URL をブラウザで開きます。本番用ビルドを�
 - 城楼中央の[毛沢東の肖像](public/textures/gate-portrait.png)には、提供された写真を拡大や色調補正をせずに使用しています。
 - [架空のゾンビ](src/survival/figures.ts)の服装は、1949 年から現在までの中国の日常生活を参考にしています。中山服風の作業着、レトロなジャージ、工場のオーバーオール、反射ベスト、現代の配達員の保温バッグなどが登場します。ボスは対応する衣装に加え、変異した外見が特徴です。
 - フリーモードの[歩行者](src/pedestrians.ts)は、橋の出入り口を避け、橋の両側の川沿いや花壇の外側の歩道を歩きます。一時停止中は立ち止まり、初期化すると出発地点に戻ります。端末で動きを減らす設定を有効にしている場合は移動しません。
-- [無限サバイバルの要件と受け入れテスト](docs/prd/survival-mode.md) · [フリーモードと痛車モードの要件と受け入れテスト](docs/prd/tank-simulator.md) · [シーンと演出の参考資料](docs/visual-references.md)（いずれも繁体字中国語）
+- 要件と受け入れテスト（繁体字中国語）：[サバイバルモード](docs/prd/survival-mode.md) · [俯瞰サバイバル](docs/prd/overhead-survival.md) · [フリーモード](docs/prd/free-mode.md) · [痛車モード](docs/prd/itasha-mode.md)
+- [シーンと演出の参考資料](docs/visual-references.md)（繁体字中国語）
 
 ## 開発
 

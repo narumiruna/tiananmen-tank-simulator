@@ -37,7 +37,7 @@ flowchart TD
 
 - [ ] 確認 Node.js 26、GitHub CLI 登入及推送、開 PR、執行 Actions 的權限。執行 `git status --short --branch`、`git fetch origin` 和 `gh pr list --author @me`，對照本機紀錄。若有未完成的輪次，先續做，不要重開或混入其他工作。
 - [ ] 新一疊從 `main` 開始。之後將上一輪 PR 的來源分支設為 `base`，確認 PR 仍開啟，且 `origin/$base` 的 SHA 正是已通過 CI 的版本。用乾淨的工作目錄切到該版本，首次執行或依賴變動後執行 `npm ci`。
-- [ ] 讀取 [AGENTS.md](AGENTS.md)、[README](README.md) 和本輪相關的[自由模式](docs/prd/tank-simulator.md)或[無限生存](docs/prd/survival-mode.md)需求。下表是分支關係範例，不是固定待辦清單。
+- [ ] 讀取 [AGENTS.md](AGENTS.md)、[README](README.md) 和本輪涉及的模式需求：[生存模式](docs/prd/survival-mode.md)、[俯視生存](docs/prd/overhead-survival.md)、[自由模式](docs/prd/free-mode.md)或[痛車模式](docs/prd/itasha-mode.md)。下表是分支關係範例，不是固定待辦清單。
 
 | 輪次 | 本輪來源分支（head）         | PR 目標分支（base）          |
 | ---- | ---------------------------- | ---------------------------- |
