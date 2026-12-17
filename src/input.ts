@@ -64,7 +64,9 @@ export function controls(
   let right: { id: number; x: number; y: number; dragged: boolean } | undefined
   let orbitGesture = false
   let previousX: number | undefined
+  const firePointers = new Set<number>()
   let pendingShot = false
+  let stickDriving = false
   let noticeTimer = 0
   function setAim(active: boolean) {
     if (view.aiming === active) return
@@ -75,6 +77,7 @@ export function controls(
     } else {
       view.orbit = car.azimuth - car.heading
       pendingShot = false
+      firePointers.clear()
     }
     right = undefined
     view.aiming = active
@@ -101,7 +104,17 @@ export function controls(
   const fireButton = get<HTMLButtonElement>("#fire")
   // Secondary touches don't generate clicks while the other thumb is driving.
   fireButton.onpointerdown = (e) => {
-    if (e.button === 0) fire()
+    if (e.button !== 0 || paused() || view.overhead) return
+    fireButton.setPointerCapture(e.pointerId)
+    firePointers.add(e.pointerId)
+    fire()
+  }
+  fireButton.onpointerup = (e) => {
+    // A quick tap can end before the next frame consumes the first shot.
+    firePointers.delete(e.pointerId)
+  }
+  fireButton.onpointercancel = fireButton.onlostpointercapture = (e) => {
+    if (firePointers.delete(e.pointerId) && !firePointers.size) pendingShot = false
   }
   fireButton.onclick = (e) => {
     if (e.detail === 0) fire()
@@ -145,6 +158,7 @@ export function controls(
   })
   function clearDrive() {
     keys.clear()
+    firePointers.clear()
     driveStick.clear()
     aimStick.clear()
   }
@@ -179,6 +193,7 @@ export function controls(
     restoring = suspended = restoreLock = false
     denied.hidden = true
     clear()
+    stickDriving = false
     Object.assign(view, initialView)
     car.reset()
     resetScene()
@@ -202,7 +217,17 @@ export function controls(
     view.initial = false
     view.zoom = 1
   }
-  get("#pause").addEventListener("click", showPause)
+  const pauseButton = get<HTMLButtonElement>("#pause")
+  pauseButton.addEventListener("click", showPause)
+  pauseButton.addEventListener("pointerup", (e) => {
+    // Let a single tap finish its native click before opening the dialog.
+    if (
+      e.pointerType === "touch" &&
+      !e.isPrimary &&
+      pauseButton.contains(document.elementFromPoint(e.clientX, e.clientY))
+    )
+      showPause()
+  })
   pause.addEventListener("keydown", (event) => {
     // Don't let the same press that opened the dialog dismiss it.
     if (event.key === "Escape" && event.repeat) event.preventDefault()
@@ -418,7 +443,7 @@ export function controls(
     suspend,
     resume,
     takeShot() {
-      const shot = pendingShot
+      const shot = pendingShot || firePointers.size > 0
       pendingShot = false
       return shot
     },
@@ -426,12 +451,16 @@ export function controls(
       aimKeys(dt)
       const { x, y } = aimStick.value
       if (!view.overhead && (x || y)) aim(stickRate(x) * 625 * dt, stickRate(y) * 390 * dt)
-      const forward = Number(keys.has("KeyW")) - Number(keys.has("KeyS")) - driveStick.value.y
+      const throttle = Number(keys.has("KeyW")) - Number(keys.has("KeyS"))
+      // Keep braking to a stop after the stick centers, without changing keyboard coasting.
+      if (driveStick.value.y) stickDriving = true
+      else if (throttle || !car.speed) stickDriving = false
+      const forward = throttle - driveStick.value.y
       const turn = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + driveStick.value.x
       return {
         forward: MathUtils.clamp(forward, -1, 1),
         turn: MathUtils.clamp(turn, -1, 1),
-        brake: keys.has("Space"),
+        brake: keys.has("Space") || (stickDriving && !forward && !view.overhead),
       }
     },
   }

@@ -504,6 +504,18 @@ button.primary:is(:hover, :focus-visible):enabled {
   .touchHelp {
     display: block;
   }
+  #pauseDialog dl > :not(.touchHelp, .sharedHelp),
+  .bookHelp {
+    display: none;
+  }
+  #pause {
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: none;
+  }
+  nav {
+    align-items: center;
+  }
   .touch {
     display: flex;
     justify-content: space-between;
