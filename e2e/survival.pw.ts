@@ -230,6 +230,46 @@ for (const mode of ["options", "free", "start", "overhead"]) {
   })
 }
 
+test("only the overhead stage uses the open-center aiming cursor", async ({ page }) => {
+  const stage = page.locator("#stage")
+  const cursor = new URL("/textures/crosshair.svg", page.url()).href
+  await page.click("#overhead")
+  await expect(stage).toBeFocused()
+  await expect(stage).toHaveCSS("cursor", `url("${cursor}") 15 15, crosshair`)
+
+  // Browser screenshots omit the native cursor. Check the image at its CSS hotspot.
+  const shape = await page.evaluate(async (src) => {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d")
+    if (!ctx) throw new Error("No canvas")
+    ctx.drawImage(image, 0, 0)
+    const center = ctx.getImageData(12, 12, 7, 7)
+    const pixel = (x: number, y: number) => Array.from(ctx.getImageData(x, y, 1, 1).data)
+    return {
+      size: [image.width, image.height],
+      clear: center.data.every((v) => v === 0),
+      arms: [pixel(5, 15), pixel(25, 15), pixel(15, 5), pixel(15, 25)],
+      outline: pixel(5, 12),
+    }
+  }, cursor)
+  expect(shape.size).toEqual([31, 31])
+  expect(shape.clear).toBe(true)
+  for (const arm of shape.arms) expect(arm).toEqual([255, 255, 255, 255])
+  expect(shape.outline).toEqual([0, 0, 0, 255])
+
+  for (const mode of ["#start", "#free"]) {
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#backToMenu")).toHaveCSS("cursor", "pointer")
+    await page.click("#backToMenu")
+    await expect(page.locator(mode)).toHaveCSS("cursor", "pointer")
+    await page.click(mode)
+    await expect(stage).toBeFocused()
+    await expect(stage).toHaveCSS("cursor", "auto")
+  }
+})
+
 test("overhead keeps its own run, free cursor and unlimited fire across camera changes", async ({
   page,
 }) => {
