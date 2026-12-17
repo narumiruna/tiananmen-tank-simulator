@@ -178,6 +178,10 @@ export function controls(
     view.zoom = 1
   }
   get("#pause").addEventListener("click", showPause)
+  pause.addEventListener("keydown", (event) => {
+    // Don't let the same press that opened the dialog dismiss it.
+    if (event.key === "Escape" && event.repeat) event.preventDefault()
+  })
   pause.oncancel = (event) => {
     if (!denied.hidden) event.preventDefault()
   }

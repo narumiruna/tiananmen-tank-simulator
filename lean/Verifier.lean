@@ -8,6 +8,7 @@ import Verifier.ImpactFeedback
 import Verifier.Lamp
 import Verifier.Minimap
 import Verifier.MonumentCamera
+import Verifier.PauseEscape
 import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit

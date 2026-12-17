@@ -902,6 +902,23 @@ for (const [i, locale] of locales.entries()) {
   })
 }
 
+test("holding Escape keeps survival paused until a fresh press", async ({ page }) => {
+  await start(page)
+  await page.keyboard.down("Escape")
+  await expect(page.locator("#pauseTitle")).toBeFocused()
+  const time = await page.evaluate(() => window.run.time)
+  await page.keyboard.down("Escape")
+  await page.keyboard.down("Escape")
+  await page.keyboard.up("Escape")
+  await expect(page.locator("#pauseDialog")).toBeVisible()
+  await expect(page.locator("#pauseTitle")).toBeFocused()
+  expect(await page.evaluate(() => window.run.time)).toBe(time)
+
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#stage")).toBeFocused()
+  await page.waitForFunction((before) => window.run.time > before, time)
+})
+
 for (const [mode, action] of [
   ["start", "Escape"],
   ["free", "Escape"],
