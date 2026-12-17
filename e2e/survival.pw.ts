@@ -1730,10 +1730,9 @@ test.describe("touch", () => {
   test("chase holds near ties and turns gradually when targets switch sides", async ({ page }) => {
     await start(page)
     await page.evaluate(() => {
-      const { enemies } = window.run
-      enemies.length = 2
-      Object.assign(enemies[0], { x: 18, z: 12, speed: 0 })
-      Object.assign(enemies[1], { x: -18.1, z: 12, speed: 0 })
+      // Start with fresh targets so neither inherits the lock from a random spawn.
+      const { run, car } = window
+      run.enemies = [18, -18.1].map((x, i) => ({ ...run.enemies[i], x, z: car.z, speed: 0 }))
     })
     await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
     const [held, turning, heading] = await page.evaluate(async () => {
