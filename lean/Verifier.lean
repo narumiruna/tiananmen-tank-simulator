@@ -1,6 +1,7 @@
 import Verifier.ArmorReadout
 import Verifier.BestWave
 import Verifier.BridgeWarning
+import Verifier.CheckpointClear
 import Verifier.DriveInput
 import Verifier.Gear
 import Verifier.ImpactFeedback

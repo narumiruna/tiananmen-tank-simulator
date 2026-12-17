@@ -200,10 +200,12 @@ export function createSurvivalSave(
       }
     },
     clear() {
-      // A failed first write must not cost the player their previous test run.
-      if (replacing) return
+      // Only clear a checkpoint this run loaded or saved. Leaving results can
+      // call clear again after another tab has already saved a new run.
+      if (previous === null) return
       try {
-        storage().removeItem(key)
+        const slot = storage()
+        if (slot.getItem(key) === previous) slot.removeItem(key)
         previous = null
       } catch {
         // The best score and results remain available in memory.

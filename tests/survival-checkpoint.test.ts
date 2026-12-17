@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
@@ -217,6 +217,48 @@ describe("survival checkpoints", () => {
     expect(store.load()).toBeUndefined()
     expect(records.get(drive)).toBe("free drive")
     expect(records.get(preview)).toBe("preview run")
+  })
+
+  it("leaving old results cannot clear a save made after game over", () => {
+    const { access, store, records, car, run } = fixture()
+    store.write(car, run)
+    store.clear()
+    expect(records.has(key)).toBe(false)
+
+    const other = createSurvivalSave(key, access)
+    other.write(car, run)
+    store.clear()
+    expect(other.load()?.run).toEqual(run.checkpoint())
+  })
+
+  it("game over cannot clear a different checkpoint saved since this tab resumed", () => {
+    const { access, store, records, car, run } = fixture()
+    store.write(car, run)
+    const resumed = createSurvivalSave(key, access)
+    expect(resumed.load()?.run.time).toBe(run.time)
+    run.step(0.5, car, neverVisible)
+    store.write(car, run)
+    const latest = records.get(key)
+    resumed.clear()
+    expect(records.get(key)).toBe(latest)
+  })
+
+  it.each(["getItem", "removeItem"] as const)("retries cleanup after %s fails", (method) => {
+    const { access, records, car, run } = fixture()
+    const storage = access()
+    const store = createSurvivalSave(key, () => storage)
+    store.write(car, run)
+    vi.spyOn(storage, method).mockImplementationOnce(() => {
+      throw new Error("Storage unavailable")
+    })
+    store.clear()
+    expect(records.has(key)).toBe(true)
+    store.clear()
+    expect(records.has(key)).toBe(false)
+    store.write(car, run)
+    expect(records.has(key)).toBe(true)
+    store.clear()
+    expect(records.has(key)).toBe(false)
   })
 
   it("checks a developer save against its own settings before comparing with the next run", () => {
