@@ -145,8 +145,8 @@ The UI uses [JSON catalogs](src/locales/) bundled by Vite. Keep message keys ali
 
 ### Develop locally with Pi
 
-1. Run `npm ci`, then `npm run dev` from the project root. Open the local URL that Vite prints in **one** game tab.
-2. Start Pi in the same project root and trust the project. If Pi is already running, use `/reload` to load the [project extension](.pi/extensions/game/index.ts).
+1. Run `npm ci` from the project root to install dependencies for the game and the [`packages/pi-game-bridge`](packages/pi-game-bridge/) workspace. Run `npm run dev` and open the local URL that Vite prints in **one** game tab.
+2. Start Pi in the same project root and trust the project. Pi uses [`.pi/settings.json`](.pi/settings.json) to load the [extension](packages/pi-game-bridge/index.ts) directly. No build is needed. If Pi is already running, use `/reload`.
 3. Wait for `Game: menu` in the Pi status bar. If you see `multiple tabs`, close the extra game tabs. Pi detects the Vite port automatically. No separate service is needed.
 
 In a game mode, ask “What are the FPS and draw calls? Are there runtime errors?” Pi can inspect game state, recent unhandled errors, and Three.js statistics. It can capture the 3D canvas without HTML overlays. The studio renders on demand, so 0 FPS is normal when idle.
@@ -193,7 +193,9 @@ prek run zizmor --all-files
 
 ## Release workflow
 
-This game is a private npm package. Do not publish it to npm. Add a changeset for each releasable change. For example:
+This game is a private npm package. Do not publish it to npm. The `.` entry in `workspaces` lets Changesets find the game package at the project root. Git tags for the game use `tiananmen-tank-simulator@<version>`. The Pi extension has no separate release.
+
+Add a changeset for each releasable change. For example:
 
 ```sh
 npm run changeset -- --patch tiananmen-tank-simulator -m "Describe the change for players."

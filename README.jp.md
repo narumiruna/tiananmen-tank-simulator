@@ -143,8 +143,8 @@ Vite が表示した URL をブラウザで開きます。本番用ビルドを�
 
 ### Pi を使ったローカル開発
 
-1. プロジェクトのルートで `npm ci`、`npm run dev` の順に実行します。Vite が表示するローカル URL を 1 つのタブだけで開きます。
-2. 同じディレクトリで Pi を起動し、プロジェクトを信頼します。起動済みの場合は `/reload` で[プロジェクトの拡張機能](.pi/extensions/game/index.ts)を読み込みます。
+1. プロジェクトのルートで `npm ci` を実行し、ゲームと [`packages/pi-game-bridge`](packages/pi-game-bridge/) ワークスペースの依存パッケージをインストールします。次に `npm run dev` を実行し、Vite が表示するローカル URL を 1 つのタブだけで開きます。
+2. 同じディレクトリで Pi を起動し、プロジェクトを信頼します。Pi は [`.pi/settings.json`](.pi/settings.json) の設定に従って[拡張機能](packages/pi-game-bridge/index.ts)を直接読み込むため、ビルドは不要です。起動済みの場合は `/reload` を実行します。
 3. Pi のステータスバーに `Game: menu` が表示されるまで待ちます。`multiple tabs` と表示されたら、余分なゲームのタブを閉じます。Pi は Vite のポートを自動検出するため、別のサービスを起動する必要はありません。
 
 ゲームを開始して「FPS と描画コール数は？ 実行時エラーはある？」と聞いてみてください。Pi はゲームの状態、直近の未処理エラー、Three.js の統計を確認し、HTML の UI を除いた 3D 画面をキャプチャできます。塗装スタジオでは必要なときだけ再描画するため、静止時に 0 FPS と表示されても正常です。
@@ -191,7 +191,9 @@ prek run zizmor --all-files
 
 ## リリース手順
 
-このゲームは非公開の npm パッケージです。npm に公開しないでください。リリース対象の変更ごとに changeset を追加します。例：
+このゲームは非公開の npm パッケージです。npm に公開しないでください。`workspaces` に `.` を含めることで、Changesets はルートのゲームパッケージを認識します。ゲームの Git タグの形式は `tiananmen-tank-simulator@<version>` です。Pi 拡張機能は個別にリリースしません。
+
+リリース対象の変更ごとに changeset を追加します。例：
 
 ```sh
 npm run changeset -- --patch tiananmen-tank-simulator -m "プレイヤー向けに変更内容を説明します。"

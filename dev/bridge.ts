@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
+import { endpointFile } from "@tank-simulator/pi-game-bridge/endpoint"
 import type { Plugin } from "vite"
 import { type WebSocket, WebSocketServer } from "ws"
-import { endpointFile } from "./endpoint.ts"
 
 const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
 
