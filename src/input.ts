@@ -45,6 +45,7 @@ export function controls(
     overhead: false,
     cursor: undefined as { x: number; y: number } | undefined,
     orbit: -startHeading,
+    orbiting: false,
     height: 0,
     zoom: 1,
     high: false,
@@ -61,8 +62,10 @@ export function controls(
   function setAim(active: boolean) {
     if (view.aiming === active) return
     // Keep the framing when switching between vehicle-relative and free mouse look.
-    if (active) car.azimuth = car.heading + view.orbit
-    else {
+    if (active) {
+      view.orbiting = false
+      car.azimuth = car.heading + view.orbit
+    } else {
       view.orbit = car.azimuth - car.heading
       pendingShot = false
     }
@@ -179,6 +182,7 @@ export function controls(
   function switchView() {
     if (view.overhead) return
     view.high = !view.high
+    view.orbiting = false
     view.height = 0
     view.orbit = 0
     view.initial = false
@@ -295,6 +299,7 @@ export function controls(
     }
   }
   function orbit(dx: number, dy: number) {
+    view.orbiting = true
     view.initial = false
     view.orbit -= dx * 0.006
     view.height = MathUtils.clamp(view.height + dy * 0.004, minHeight, maxHeight)

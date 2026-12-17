@@ -78,6 +78,7 @@
               </div>
             </fieldset>
             <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
+            <label for="autoAim"><input type="checkbox" id="autoAim"/><span data-i18n="autoAim">Auto-aim</span></label>
             <label for="mouseSensitivity">
               <span data-i18n="mouseSensitivity">Mouse sensitivity</span>
               <span id="mouseSensitivityValue" aria-hidden="true"></span>
@@ -218,7 +219,7 @@
               <dt data-i18n="steer"></dt><dd>A / D</dd>
               <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
               <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
-              <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
+              <dt data-i18n="aim"></dt><dd id="aimInput" data-i18n="aimInput"></dd>
               <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
               <dt data-i18n="throwBook"></dt><dd data-i18n="bookInput"></dd>
               <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
@@ -228,7 +229,7 @@
             <dl id="overheadShortcuts">
               <dt data-i18n="screenVertical"></dt><dd>W / S</dd>
               <dt data-i18n="screenHorizontal"></dt><dd>A / D</dd>
-              <dt data-i18n="aim"></dt><dd data-i18n="overheadAim"></dd>
+              <dt data-i18n="aim"></dt><dd id="overheadAim" data-i18n="overheadAim"></dd>
               <dt data-i18n="fire"></dt><dd data-i18n="overheadFire"></dd>
               <dt data-i18n="throwBook"></dt><dd data-i18n="overheadBookInput"></dd>
               <dt data-i18n="zoomOnly"></dt><dd data-i18n="mouseWheel"></dd>

@@ -6,6 +6,7 @@ const prefix = "tiananmen-tank-simulator.survival."
 const defaults = {
   numbers: "off",
   bars: false,
+  autoAim: false,
   ammoLimited: false,
   overheadAngle: 60,
   mouseSensitivity: 100,
@@ -30,6 +31,7 @@ function storage() {
 
 function controls() {
   const bars = { checked: false, onchange() {} }
+  const autoAim = { checked: false, onchange() {} }
   const ammoLimited = { checked: false, onchange() {} }
   const overheadAngle = { value: "", onchange() {} }
   const sensitivity = { value: "", oninput() {} }
@@ -39,6 +41,7 @@ function controls() {
   const summary = new Map<string, string>()
   const elements = new Map<string, object>([
     ["#bars", bars],
+    ["#autoAim", autoAim],
     ["#ammoLimited", ammoLimited],
     ["#overheadAngle", overheadAngle],
     ["#mouseSensitivity", sensitivity],
@@ -63,7 +66,17 @@ function controls() {
     querySelector: (selector: string) => elements.get(selector),
     createElement: () => ({}),
   })
-  return { bars, numbers, ammoLimited, overheadAngle, sensitivity, options, active, summary }
+  return {
+    bars,
+    autoAim,
+    numbers,
+    ammoLimited,
+    overheadAngle,
+    sensitivity,
+    options,
+    active,
+    summary,
+  }
 }
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
@@ -116,6 +129,33 @@ test("display preferences are independent and the best clear count never decreas
   expect(next.ammoLimited.checked).toBe(true)
   expect(next.numbers.map((input) => input.checked)).toEqual([false, false, true])
   expect(next.bars.checked).toBe(true)
+})
+
+test.each([true, false])("auto-aim defaults to coarse pointer: %s until set", async (coarse) => {
+  const data = storage()
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: coarse && query === "(pointer: coarse)",
+  }))
+  const key = `${prefix}autoAim`
+  const { autoAim } = controls()
+  const { setupOptions, preferences } = await import("../src/survival/options")
+  setupOptions()
+  expect(autoAim.checked).toBe(coarse)
+  expect(data.has(key)).toBe(false)
+  autoAim.checked = !coarse
+  autoAim.onchange()
+  expect(preferences.autoAim).toBe(!coarse)
+  expect(data.get(key)).toBe(String(!coarse))
+
+  vi.resetModules()
+  const restored = await import("../src/survival/options")
+  restored.setupOptions()
+  expect(autoAim.checked).toBe(!coarse)
+  expect(restored.preferences.autoAim).toBe(!coarse)
+
+  data.set(key, "invalid")
+  vi.resetModules()
+  expect((await import("../src/survival/options")).preferences.autoAim).toBe(coarse)
 })
 
 test.each([60, 90, 45])("the %i° overhead view persists across reloads", async (angle) => {
@@ -309,12 +349,14 @@ test("blocked storage keeps the current page's preferences and high score usable
     throw new Error("Storage blocked")
   }
   vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked })
-  const { numbers, overheadAngle, sensitivity } = controls()
+  const { numbers, overheadAngle, sensitivity, autoAim } = controls()
   const { setupOptions, recordBest, preferences } = await import("../src/survival/options")
   setupOptions()
   expect(overheadAngle.value).toBe("60")
   overheadAngle.value = "45"
   overheadAngle.onchange()
+  autoAim.checked = true
+  autoAim.onchange()
   sensitivity.value = "75"
   sensitivity.oninput()
   numbers[2].onchange()
@@ -326,6 +368,7 @@ test("blocked storage keeps the current page's preferences and high score usable
     numbers: "boss",
     overheadAngle: 45,
     mouseSensitivity: 75,
+    autoAim: true,
     best: 5,
     overheadBest: 4,
   })

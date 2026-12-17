@@ -179,7 +179,15 @@ export async function createSession(sound: Engine, menu: () => void) {
     renderer.setSize(innerWidth, innerHeight, false)
     dirty = true
   }
-  function follow(dt: number) {
+  function follow(dt: number, target?: T.Vector3) {
+    if (target && !view.orbiting) {
+      // Keep the reticle and the existing center-screen hit test on the same point.
+      view.initial = false
+      view.orbit = car.azimuth - car.heading
+      view.height = 0
+      positionCamera(camera, car, car.azimuth, view, target)
+      return car.azimuth
+    }
     if (view.initial && (car.speed || car.turnRate)) {
       view.orbit = T.MathUtils.damp(view.orbit, 0, 2.3, dt)
       if (Math.abs(view.orbit) < 0.002) {
@@ -241,7 +249,8 @@ export async function createSession(sound: Engine, menu: () => void) {
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     const activeCamera = overhead?.camera ?? camera
     overhead?.follow(car, view.zoom, view.cursor)
-    const angle = overhead ? car.azimuth : follow(dt)
+    const target = paused ? undefined : survival?.aim()
+    const angle = overhead ? car.azimuth : follow(dt, target)
     const aim = verticalAim(view)
     const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
     if (

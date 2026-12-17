@@ -19,6 +19,8 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
+**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. When enabled, the cannon tracks the nearest eligible enemy without changing your driving direction. You still fire manually in **Survival Mode**. **Overhead Survival** keeps firing automatically. **Free Mode** is unchanged.
+
 **Mouse sensitivity:** In **Game Options**, use the slider to adjust how fast you aim, turn the turret, and look around by dragging with the right mouse button in **Survival Mode** and **Free Mode**. The range is 25% to 200% in steps of 5%. The default is 100%. The browser saves your setting. It does not affect Overhead Survival, mouse wheel zoom, keyboard controls, or touch controls.
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
@@ -44,7 +46,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - In **Game Options** → **Overhead Survival view**, choose 60° perspective (default), 90° top-down perspective, or 45° orthographic (2.5D). The game remembers your choice.
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
 - Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed. On touchscreens, use the direction buttons.
-- Aim independently of movement by pointing with the mouse or touching the scene. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
+- With auto-aim off, point with the mouse or touch the scene to aim independently of movement. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
 - Right-click to throw the Red Book at the cursor without stopping auto-fire.
 
 ### Developer mode
