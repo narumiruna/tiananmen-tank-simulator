@@ -16,8 +16,8 @@ async function layout(page: Page, choice: "a" | "b" | "c", action: "click" | "ta
   await expect(button).toHaveAttribute("aria-pressed", "true")
 }
 
-async function previewBox(page: Page) {
-  const box = await page.locator("#modelPreview").boundingBox()
+async function previewBox(page: Page, selector = "#modelPreview") {
+  const box = await page.locator(selector).boundingBox()
   if (!box) throw new Error("No preview")
   return { ...box, scale: Math.min(box.width / 9.5, box.height / 5.55) }
 }
@@ -28,17 +28,22 @@ async function enamel(page: Page, x = 0.2, y = -0.4) {
   return { x: box.width / 2 + x * box.scale, y: box.height / 2 + y * box.scale }
 }
 
-async function magenta(page: Page) {
+async function magenta(page: Page, x = 0, y = 0, radius = 1, selector = "#modelPreview") {
   // Sample only the model, not color swatches on top of the canvas.
-  const box = await previewBox(page)
-  const image = await page.screenshot({
-    clip: {
-      x: box.x + box.width / 2 - box.scale,
-      y: box.y + box.height / 2 - box.scale,
-      width: 2 * box.scale,
-      height: 2 * box.scale,
-    },
+  const box = await previewBox(page, selector)
+  return countMagenta(page, {
+    x: box.x + box.width / 2 + (x - radius) * box.scale,
+    y: box.y + box.height / 2 + (y - radius) * box.scale,
+    width: 2 * radius * box.scale,
+    height: 2 * radius * box.scale,
   })
+}
+
+async function countMagenta(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  const image = await page.screenshot({ clip })
   return page.evaluate(async (data) => {
     const bitmap = await createImageBitmap(
       new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
@@ -425,6 +430,93 @@ test("a sticker placed on bare enamel survives reload without a base coat", asyn
   await expect.poll(() => magenta(page)).toBeGreaterThan(100)
   await page.click("#openStickers")
   await expect(page.locator("#stickers button")).toHaveCount(1)
+})
+
+test("wheel stickers and barrel paint stay separate through save, garage preview and re-edit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/")
+  await openBlankStudio(page)
+  await page.click('[data-view="side"]')
+  const canvas = page.locator("#modelPreview")
+  const wheel = () => magenta(page, -0.14, 1.16, 0.4)
+  const neighbor = () => magenta(page, 0.78, 1.16, 0.4)
+  const barrel = () => magenta(page, -1.57, -0.58, 0.3)
+  await page.click("#paintModel")
+  await page.fill("#hex", "#ff00ff")
+  await canvas.click({ position: await enamel(page, -1.57, -0.58) })
+  await expect.poll(barrel).toBeGreaterThan(12)
+  await page.click("#openStickers")
+  await uploadSticker(page, "#ff00ff")
+  await canvas.click({ position: await enamel(page, -0.14, 1.16) })
+  // An oversized, rotated sticker must not reach the next wheel in the atlas.
+  await page.locator("#scaleSticker").press("End")
+  await page.locator("#rotateSticker").press("ArrowRight")
+  await page.click("#finishSticker")
+  await expect.poll(wheel).toBeGreaterThan(200)
+  expect(await neighbor()).toBe(0)
+  await page.click("#undo")
+  await expect.poll(wheel).toBe(0)
+  expect(await barrel()).toBeGreaterThan(12)
+  await page.click("#redo")
+  await page.click("#openSave")
+  await page.click("#saveApply")
+  await expect(page.locator("#studioNotice")).not.toBeEmpty()
+  await page.click("#leaveStudio")
+  await expect(page.locator("#garageEdit")).toBeEnabled()
+  await expect.poll(() => magenta(page, -0.52, 1.14, 0.5, "#garageModel")).toBeGreaterThan(50)
+  await page.reload()
+  await page.click("#itasha")
+  await page.click("#garageEdit")
+  await page.click('[data-view="side"]')
+  await expect.poll(wheel).toBeGreaterThan(200)
+  expect(await neighbor()).toBe(0)
+  expect(await barrel()).toBeGreaterThan(12)
+  await page.click("#openStickers")
+  await page.click("#stickers button")
+  await expect(page.locator("#scaleSticker")).toHaveValue("400")
+  await expect(page.locator("#rotateSticker")).toHaveValue("1")
+})
+
+test("the applied barrel and one wheel render on the playable model", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.goto("/")
+  await page.evaluate(
+    async ([designUrl, storageUrl]) => {
+      const { createDesign }: typeof import("../src/itasha/design") = await import(designUrl)
+      const { saveDesign }: typeof import("../src/itasha/storage") = await import(storageUrl)
+      const design = createDesign()
+      for (const { paint } of [design.panels.wheelR2, design.panels.barrel]) {
+        const ctx = paint.getContext("2d")
+        if (!ctx) throw new Error("No canvas")
+        ctx.fillStyle = "#ff00ff"
+        ctx.fillRect(0, 0, paint.width, paint.height)
+      }
+      await saveDesign(null, "moving parts", design, true)
+    },
+    ["/src/itasha/design.ts", "/src/itasha/storage.ts"],
+  )
+  for (const mode of ["free", "start", "overhead"]) {
+    await page.click(`#${mode}`)
+    await expect(page.locator("#stage")).toBeFocused()
+    if (mode === "overhead") {
+      // Only the top of the barrel is visible from directly above.
+      await expect
+        .poll(() => countMagenta(page, { x: 320, y: 180, width: 260, height: 240 }))
+        .toBeGreaterThan(10)
+    } else {
+      await expect
+        .poll(() => countMagenta(page, { x: 520, y: 312, width: 90, height: 50 }))
+        .toBeGreaterThan(20)
+      expect(await countMagenta(page, { x: 498, y: 434, width: 24, height: 44 })).toBeGreaterThan(
+        10,
+      )
+      expect(await countMagenta(page, { x: 468, y: 434, width: 24, height: 44 })).toBe(0)
+    }
+    await page.keyboard.press("Escape")
+    await page.click("#backToMenu")
+  }
 })
 
 test.describe("mobile studio", () => {

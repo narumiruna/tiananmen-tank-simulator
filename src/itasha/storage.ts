@@ -8,6 +8,9 @@ import {
   type Face,
   faces,
   type Sticker,
+  shellFaces,
+  wheelFaces,
+  wheelsPerSide,
 } from "./design"
 import { imageDimensions, stickerCount, stickerEdge, stickerPixels } from "./images"
 import { winnieDesign, winnieId } from "./winnie"
@@ -117,17 +120,25 @@ function png(canvas: HTMLCanvasElement) {
 async function thumbnail(design: Design) {
   const width = dimensions.left[0] / 4
   const height = (face: Face) => (dimensions[face][1] * width) / dimensions[face][0]
-  const canvas = blankCanvas(
-    width,
-    faces.reduce((sum, face) => sum + height(face), 0),
-  )
+  const size = Math.floor(width / wheelsPerSide)
+  const panels = [...shellFaces, "barrel"] as const
+  const canvas = blankCanvas(width, panels.reduce((sum, face) => sum + height(face), 0) + 2 * size)
   const ctx = context2D(canvas)
   let y = 0
-  for (const face of faces) {
+  for (const face of panels) {
     const panel = blankCanvas(width, height(face))
     compose(design, face, panel)
     ctx.drawImage(panel, 0, y)
     y += panel.height
+  }
+  for (const [index, face] of wheelFaces.entries()) {
+    const panel = blankCanvas(size, size)
+    compose(design, face, panel)
+    ctx.drawImage(
+      panel,
+      (index % wheelsPerSide) * size,
+      y + Math.floor(index / wheelsPerSide) * size,
+    )
   }
   return png(canvas)
 }
@@ -136,7 +147,7 @@ async function thumbnail(design: Design) {
 async function mapLayers<From, To>(
   design: Layers<From>,
   convert: (image: From, face?: Face) => Promise<To>,
-  blankUpper?: () => To,
+  blank?: (face: Face) => To,
 ): Promise<Layers<To>> {
   const { color } = design
   if (color !== null && (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color))) {
@@ -158,9 +169,9 @@ async function mapLayers<From, To>(
   await Promise.all(
     faces.map(async (face) => {
       const panel = design.panels[face]
-      // Existing records predate the separate upper shell.
-      if (face === "upper" && panel === undefined && blankUpper) {
-        panels.upper = { paint: blankUpper(), stickers: [] }
+      // Only the three original panels are mandatory in older saves.
+      if (panel === undefined && blank && face !== "left" && face !== "right" && face !== "top") {
+        panels[face] = { paint: blank(face), stickers: [] }
         return
       }
       if (!Array.isArray(panel.stickers)) throw new Error("Invalid stickers")
@@ -306,7 +317,7 @@ async function decode(data: Layers<Blob>): Promise<Design> {
       bitmap.close()
     }
   }
-  return mapLayers(data, decodeImage, () => blankCanvas(...dimensions.upper))
+  return mapLayers(data, decodeImage, (face) => blankCanvas(...dimensions[face]))
 }
 
 export async function loadDesign(id: string | null): Promise<Design> {

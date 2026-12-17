@@ -311,6 +311,53 @@ test("moving a sticker between surfaces preserves its image, selection and histo
   expect(panels.upper.stickers).toHaveLength(0)
 })
 
+test("a wheel gesture cannot spill onto another wheel or its surroundings", async () => {
+  const { pointer, panels, editor } = studio((x, y) => ({
+    face: x === 1 ? "wheelL2" : x === 2 ? "wheelL3" : "left",
+    x: 80,
+    y,
+  }))
+  const before = { ...panels }
+  pointer("pointerdown", 1)
+  pointer("pointermove", 2)
+  pointer("pointerup", 3)
+  expect(panels.wheelL2).not.toBe(before.wheelL2)
+  expect(panels.wheelL3).toBe(before.wheelL3)
+  expect(panels.left).toBe(before.left)
+  editor.undo()
+  expect(panels).toEqual(before)
+  editor.redo()
+  expect(panels.wheelL2).not.toBe(before.wheelL2)
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 64, height: 64, close() {} }))
+  await editor.addImage(png(64, 64))
+  pointer("pointerdown", 1)
+  pointer("pointerup", 2)
+  editor.transform(0.5, 45)
+  editor.finish()
+  expect(panels.wheelL2.stickers[0]).toMatchObject({ x: 80, y: 70, scale: 0.5, angle: 45 })
+  expect(panels.wheelL3).toBe(before.wheelL3)
+  editor.undo()
+  expect(panels.wheelL2.stickers).toHaveLength(0)
+  editor.redo()
+  expect(panels.wheelL2.stickers[0].angle).toBe(45)
+})
+
+test("barrel strokes cross the short way over the seam and stop at the turret", () => {
+  const height = dimensions.barrel[1]
+  const { pointer, panels, lineTo } = studio((x) => ({
+    face: x === 3 ? "upper" : "barrel",
+    x: 80,
+    y: x === 1 ? height - 2 : 2,
+  }))
+  const before = panels.upper
+  pointer("pointerdown", 1)
+  pointer("pointermove", 2)
+  pointer("pointerup", 3)
+  expect(lineTo).toHaveBeenCalledWith(80, height + 2)
+  expect(lineTo).toHaveBeenCalledWith(80, 2)
+  expect(panels.upper).toBe(before)
+})
+
 test("history drops old canvases at the byte limit and caps small edits separately", () => {
   const { editor, pointer } = studio((x, y) => ({ face: "top", x, y }))
   for (let i = 0; i < 40; i++) {
@@ -324,7 +371,9 @@ test("history drops old canvases at the byte limit and caps small edits separate
   }
   const pixels =
     1024 * (dimensions.top[1] * (steps + 1) + dimensions.left[1] * 2) +
-    dimensions.upper[0] * dimensions.upper[1]
+    dimensions.upper[0] * dimensions.upper[1] +
+    dimensions.barrel[0] * dimensions.barrel[1] +
+    12 * dimensions.wheelL0[0] * dimensions.wheelL0[1]
   expect(steps).toBeGreaterThan(0)
   expect(pixels * 4).toBeLessThanOrEqual(32 * 1024 ** 2)
   for (let i = 0; i < 40; i++) editor.setBase(i % 2 ? "#112233" : "#445566")

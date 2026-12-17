@@ -1,5 +1,5 @@
 import { context2D } from "../dom"
-import { blankCanvas, type Design, type Face, faces, type Sticker } from "./design"
+import { blankCanvas, type Design, type Face, faces, isShell, type Sticker } from "./design"
 import { createHistory, type Snapshot } from "./history"
 import { readSticker } from "./images"
 import { type Brush, createStroke } from "./stroke"
@@ -7,6 +7,7 @@ import type { SurfacePoint } from "./wrap"
 
 type Gesture = {
   id: number
+  start: Face
   before: Snapshot
   index?: number
   last?: SurfacePoint
@@ -62,7 +63,7 @@ export function createPainting(
     const { width, height } = panel().paint
     replaceSticker({
       x: Math.max(0, Math.min(width, x)),
-      y: Math.max(0, Math.min(height, y)),
+      y: face === "barrel" ? (y + height) % height : Math.max(0, Math.min(height, y)),
     })
   }
 
@@ -115,6 +116,7 @@ export function createPainting(
     canvas.setPointerCapture(event.pointerId)
     gesture = {
       id: event.pointerId,
+      start: start.face,
       last: start,
       before: snapshot(),
       stroke,
@@ -127,17 +129,19 @@ export function createPainting(
     } else {
       place(start)
     }
-    changed("all", false)
+    changed(stroke ? face : "all", false)
   }
 
   function move(event: PointerEvent) {
     if (gesture?.id !== event.pointerId) return
-    const { stroke, before } = gesture
+    const { stroke, before, start } = gesture
     const samples = event.getCoalescedEvents?.()
     for (const sample of samples?.length ? samples : [event]) {
       const next = preview.pick(sample.clientX, sample.clientY)
       const { last } = gesture
-      if (!next) {
+      // A fresh press can transfer a sticker. Dragging over a joint must
+      // not move it or carry a brush stroke onto another moving part.
+      if (!next || (next.face !== start && !(isShell(start) && isShell(next.face)))) {
         gesture.last = undefined
         continue
       }
@@ -155,7 +159,7 @@ export function createPainting(
       gesture = undefined
       if (stroke) return commit(before)
     }
-    changed("all", false)
+    changed(isShell(start) ? "all" : start, false)
   }
 
   function interrupt(event?: PointerEvent) {
