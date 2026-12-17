@@ -166,9 +166,13 @@
           <div class="ticks"><i id="meter"></i></div>
         </div>
         <div class="touch">
-          <div><button type="button" data-code="KeyA" data-label="left" data-overhead-label="moveLeft">←</button><button type="button" data-code="KeyD" data-label="right" data-overhead-label="moveRight">→</button></div>
+          <button type="button" class="stick" id="driveStick" data-label="driveStick" data-overhead-label="moveStick">
+            <svg viewBox="0 0 100 100" aria-hidden="true"><path d="m45 15 5-5 5 5m-10 70 5 5 5-5M15 45l-5 5 5 5m70-10 5 5-5 5"/></svg>
+          </button>
           <button type="button" id="fire" data-i18n="fire"></button>
-          <div><button type="button" data-code="KeyS" data-label="reverse" data-overhead-label="moveDown">↓</button><button type="button" data-code="KeyW" data-label="forward" data-overhead-label="moveUp">↑</button></div>
+          <button type="button" class="stick" id="aimStick" data-label="aimStick" data-overhead-label="pointStick">
+            <svg viewBox="0 0 100 100" aria-hidden="true"><path d="m45 15 5-5 5 5m-10 70 5 5 5-5M15 45l-5 5 5 5m70-10 5 5-5 5"/></svg>
+          </button>
         </div>
         <div id="survivalHud" class="survival">
           <div id="runStatus">
@@ -214,7 +218,9 @@
             <span><span data-i18n="time"></span> <b id="pauseTime"></b></span>
           </div>
           <div class="scrollPanel">
+            <p class="survival touchHelp" data-i18n="stickOverride"></p>
             <dl id="shortcuts">
+              <dt class="touchHelp" data-i18n="touch"></dt><dd class="touchHelp" data-i18n="chaseSticks"></dd>
               <dt data-i18n="drive"></dt><dd>W / S</dd>
               <dt data-i18n="steer"></dt><dd>A / D</dd>
               <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
@@ -227,6 +233,7 @@
               <dt class="freeOnly" data-i18n="resetScene"></dt><dd class="freeOnly">R</dd>
             </dl>
             <dl id="overheadShortcuts">
+              <dt class="touchHelp" data-i18n="touch"></dt><dd class="touchHelp" data-i18n="overheadSticks"></dd>
               <dt data-i18n="screenVertical"></dt><dd>W / S</dd>
               <dt data-i18n="screenHorizontal"></dt><dd>A / D</dd>
               <dt data-i18n="aim"></dt><dd id="overheadAim" data-i18n="overheadAim"></dd>

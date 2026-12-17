@@ -4,6 +4,7 @@ import type { OverheadAngle } from "./survival/options"
 import { bridgeNorth, flagZ, hallSteps } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera
+export type OverheadAim = { x: number; y: number } | { dx: number; dy: number }
 
 export function createOverheadView(angle: OverheadAngle) {
   const tilt = MathUtils.degToRad(angle)
@@ -30,7 +31,7 @@ export function createOverheadView(angle: OverheadAngle) {
       }
       camera.updateProjectionMatrix()
     },
-    follow(car: Simulation, zoom: number, cursor?: { x: number; y: number }) {
+    follow(car: Simulation, zoom: number, cursor?: OverheadAim) {
       if (camera.zoom !== 1 / zoom) {
         camera.zoom = 1 / zoom
         camera.updateProjectionMatrix()
@@ -43,8 +44,8 @@ export function createOverheadView(angle: OverheadAngle) {
       // On the horizontal plane through screen center, tilt foreshortens Z
       // by sin(tilt). Perspective and zoom scale both axes equally.
       if (cursor) {
-        const dx = cursor.x - innerWidth / 2
-        const dy = cursor.y - innerHeight / 2
+        const dx = "dx" in cursor ? cursor.dx : cursor.x - innerWidth / 2
+        const dy = "dy" in cursor ? cursor.dy : cursor.y - innerHeight / 2
         if (dx || dy) car.azimuth = Math.atan2(dx * Math.sin(tilt), -dy)
       }
     },

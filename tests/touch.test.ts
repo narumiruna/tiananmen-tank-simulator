@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { Simulation } from "../src/game"
+import { createOverheadView } from "../src/camera"
+import { maxSpeed, Simulation } from "../src/game"
 import { controls } from "../src/input"
 import { Engine } from "../src/sound"
 
@@ -7,68 +8,181 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function driveButton(code: string) {
-  const button = {
-    dataset: { code },
-    setPointerCapture() {},
-    classList: { add: vi.fn(), remove: vi.fn() },
-  } as unknown as HTMLButtonElement
+function sticks() {
+  function stick() {
+    const button = {
+      getBoundingClientRect: () => ({ left: 10, top: 20, width: 100, height: 100 }),
+      setPointerCapture: vi.fn(),
+      style: { setProperty: vi.fn() },
+      classList: { toggle: vi.fn() },
+    } as unknown as HTMLButtonElement
+    function point(pointerId: number, x = 0, y = 0) {
+      return { pointerId, button: 0, clientX: 60 + x, clientY: 70 + y } as PointerEvent
+    }
+    return {
+      press: (id: number, x: number, y: number) => button.onpointerdown?.(point(id, x, y)),
+      move: (id: number, x: number, y: number) => button.onpointermove?.(point(id, x, y)),
+      lift: (id: number) => button.onpointerup?.(point(id)),
+      cancel: (id: number) => button.onpointercancel?.(point(id)),
+      lost: (id: number) => button.onlostpointercapture?.(point(id)),
+      button,
+    }
+  }
+  const left = stick()
+  const right = stick()
+  vi.stubGlobal("HTMLSelectElement", class {})
+  vi.stubGlobal("HTMLButtonElement", class {})
   vi.stubGlobal("window", Object.assign(new EventTarget(), { clearTimeout() {} }))
   vi.stubGlobal("document", {
     addEventListener() {},
-    querySelector: () => Object.assign(new EventTarget(), { dataset: {} }),
-    querySelectorAll: () => [button],
+    querySelector: (id: string) => {
+      if (id === "#driveStick") return left.button
+      if (id === "#aimStick") return right.button
+      return Object.assign(new EventTarget(), { dataset: {} })
+    },
   })
-  const canvas = new EventTarget() as HTMLCanvasElement
-  const input = controls(canvas, new Simulation(), new Engine(), () => {})
-  return {
-    press: (pointerId: number) => button.onpointerdown?.({ pointerId } as PointerEvent),
-    lift: (pointerId: number) => button.onlostpointercapture?.({ pointerId } as PointerEvent),
-    drive: () => input.drive(1 / 60),
-    button,
-  }
+  const canvas = Object.assign(new EventTarget(), {
+    toggleAttribute() {},
+    focus() {},
+  }) as HTMLCanvasElement
+  const car = new Simulation()
+  const input = controls(canvas, car, new Engine(), () => {})
+  return { left, right, input, car, drive: (dt = 1 / 60) => input.drive(dt) }
 }
 
 test.each([
-  ["KeyW", 1, 0],
-  ["KeyS", -1, 0],
-  ["KeyA", 0, -1],
-  ["KeyD", 0, 1],
-] as const)("%s stays held until the last finger lifts", (code, forward, turn) => {
+  [0, -40, 1, 0],
+  [0, 40, -1, 0],
+  [-40, 0, 0, -1],
+  [40, 0, 0, 1],
+])("stick (%i,%i) stays held until the last finger lifts", (x, y, forward, turn) => {
   for (const first of [1, 2]) {
-    const { press, lift, drive, button } = driveButton(code)
-    press(1)
-    press(2)
-    lift(first)
+    const { left, drive } = sticks()
+    left.press(1, x, y)
+    left.press(2, x, y)
+    left.lift(first)
     expect(drive()).toMatchObject({ forward, turn })
-    expect(button.classList.remove).not.toHaveBeenCalled()
-    lift(3 - first)
+    expect(left.button.classList.toggle).toHaveBeenLastCalledWith("active", true)
+    left.lost(3 - first)
     expect(drive()).toMatchObject({ forward: 0, turn: 0 })
-    expect(button.classList.remove).toHaveBeenCalledWith("active")
+    expect(left.button.classList.toggle).toHaveBeenLastCalledWith("active", false)
   }
 })
 
-test("a late capture loss after blur cannot release a fresh press", () => {
-  const { press, lift, drive } = driveButton("KeyW")
-  press(1)
-  press(2)
+test("sticks ignore center drift and pass control to the remaining finger", () => {
+  const { left, right, input, drive } = sticks()
+  left.press(1, 1, 2)
+  right.press(2, -2, 1)
+  left.press(3, 0, -40)
+  expect(drive()).toMatchObject({ forward: 0, turn: 0 })
+  expect(input.view.aiming).toBe(false)
+  expect(input.aimingWithStick).toBe(false)
+  left.move(3, 20, 0)
+  left.cancel(1)
+  expect(drive().turn).toBeGreaterThan(0)
+  expect(drive().turn).toBeLessThan(1)
+  left.move(3, 200, -200)
+  expect(drive().turn).toBeCloseTo(Math.SQRT1_2)
+  expect(drive().forward).toBeCloseTo(Math.SQRT1_2)
+})
+
+test("capture loss after blur cannot change a fresh press or restore stale aim", () => {
+  const { left, right, input, drive } = sticks()
+  left.press(1, 0, -40)
+  right.press(2, 40, 0)
+  drive()
   window.dispatchEvent(new Event("blur"))
   expect(drive().forward).toBe(0)
-  press(3)
-  lift(1)
+  left.press(3, 0, -40)
+  left.lost(1)
+  right.move(2, 35, 10)
   expect(drive().forward).toBe(1)
-  lift(3)
+  expect(input.view.aiming).toBe(false)
+  expect(input.aimingWithStick).toBe(false)
+  left.lift(3)
   expect(drive().forward).toBe(0)
 })
 
-test("keyboard release does not cancel a touch on the same button", () => {
-  const { press, lift, drive } = driveButton("KeyW")
-  press(1)
-  window.dispatchEvent(Object.assign(new Event("keyup"), { code: "KeyW" }))
+test("upgrades clear both sticks and ignore presses until play resumes", () => {
+  const { left, right, input, drive } = sticks()
+  left.press(1, 0, -40)
+  right.press(2, 40, 0)
+  drive()
+  input.suspend()
+  left.press(3, 0, 40)
+  right.press(4, -40, 0)
+  input.resume()
+  left.move(1, 0, -40)
+  right.move(2, 40, 0)
+  expect(drive()).toMatchObject({ forward: 0, turn: 0 })
+  expect(input.view.aiming).toBe(false)
+  expect(input.aimingWithStick).toBe(false)
+  expect(right.button.classList.toggle).toHaveBeenLastCalledWith("active", false)
+})
+
+test("keyboard and stick share an axis without doubling speed or cancelling each other", () => {
+  const { left, drive } = sticks()
+  const key = (type: string) =>
+    window.dispatchEvent(Object.assign(new Event(type), { code: "KeyW" }))
+  key("keydown")
+  left.press(1, 0, -40)
   expect(drive().forward).toBe(1)
-  lift(1)
+  key("keyup")
+  expect(drive().forward).toBe(1)
+  key("keydown")
+  left.cancel(1)
+  expect(drive().forward).toBe(1)
+  key("keyup")
   expect(drive().forward).toBe(0)
 })
+
+test.each([30, 120])(
+  "right stick controls yaw and elevation by rate at %i fps, not fire",
+  (fps) => {
+    const { right, left, input, drive, car } = sticks()
+    const initial = car.heading + input.view.orbit
+    left.press(1, 0, -40)
+    right.press(2, 37, 0)
+    for (let i = 0; i < fps; i++) drive(1 / fps)
+    expect(car.azimuth - initial).toBeCloseTo(1.625)
+    const azimuth = car.azimuth
+    right.move(2, 15, -15)
+    drive(0.1)
+    expect(car.azimuth - azimuth).toBeGreaterThan(0)
+    expect(car.azimuth - azimuth).toBeLessThan(0.08)
+    expect(input.view.height).toBeLessThan(0)
+    const held = { azimuth: car.azimuth, height: input.view.height }
+    right.lift(2)
+    car.heading += 0.4
+    expect(drive(0.1).forward).toBe(1)
+    expect(car.azimuth).toBe(held.azimuth)
+    expect(input.view.height).toBe(held.height)
+    expect(input.view.aiming).toBe(true)
+    expect(input.takeShot()).toBe(false)
+  },
+)
+
+test.each([45, 60, 90] as const)(
+  "overhead sticks keep screen aim at %i° after release and resize",
+  (angle) => {
+    const { left, right, input, drive, car } = sticks()
+    const { follow, resize } = createOverheadView(angle)
+    input.view.overhead = true
+    left.press(1, -21, 0)
+    right.press(2, 25, -25)
+    car.stepOverhead(drive(), 0.1, vi.fn())
+    expect(car.speed).toBeCloseTo((maxSpeed * (21 / 37 - 0.12)) / 0.88)
+    expect(car.heading).toBeCloseTo(-Math.PI / 2)
+    for (const aspect of [0.6, 1.6]) {
+      resize(aspect)
+      follow(car, 1, input.view.cursor)
+      expect(car.azimuth).toBeCloseTo(Math.atan(Math.sin((angle * Math.PI) / 180)))
+      right.move(2, 0, 0)
+      right.lift(2)
+    }
+    expect(input.view.aiming).toBe(false)
+  },
+)
 
 test.each([1, 2])("orbit survives releasing finger %i first and adding a replacement", (lift) => {
   vi.stubGlobal("window", new EventTarget())

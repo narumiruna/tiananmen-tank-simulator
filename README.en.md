@@ -19,7 +19,9 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
-**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. When enabled, the cannon tracks the nearest eligible enemy without changing your driving direction. You still fire manually in **Survival Mode**. **Overhead Survival** keeps firing automatically. **Free Mode** is unchanged.
+**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. When enabled, the cannon tracks the nearest eligible enemy without changing your driving direction. You still fire manually in **Survival Mode**. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
+
+In either survival mode, push the right stick past its center dead zone to override auto-aim. When you release or center it, tracking resumes only if auto-aim is on and there’s an eligible target. Otherwise, the cannon keeps pointing in the last direction you aimed.
 
 **Mouse sensitivity:** In **Game Options**, use the slider to adjust how fast you aim, turn the turret, and look around by dragging with the right mouse button in **Survival Mode** and **Free Mode**. The range is 25% to 200% in steps of 5%. The default is 100%. The browser saves your setting. It does not affect Overhead Survival, mouse wheel zoom, keyboard controls, or touch controls.
 
@@ -46,8 +48,9 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 
 - In **Game Options** → **Overhead Survival view**, choose 60° perspective (default), 90° top-down perspective, or 45° orthographic (2.5D). The game remembers your choice.
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
-- Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed. On touchscreens, use the direction buttons.
-- With auto-aim off, point with the mouse or touch the scene to aim independently of movement. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
+- Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed.
+- On touchscreens, use both sticks at once. The left stick moves the vehicle in the direction you push on screen. The right stick sets the firing direction, not the turn rate. The game accounts for the camera angle, so pushing up and right always aims toward the upper right of the screen. Release it to keep that direction unless auto-aim resumes.
+- With auto-aim off or no eligible target, you can also point with the mouse or touch the scene to aim independently of movement. The pointer stays unlocked. The cannon fires continuously with unlimited ammo. There’s no **Fire** button.
 - Right-click to throw the Red Book at the cursor without stopping auto-fire.
 
 ### Developer mode
@@ -109,21 +112,29 @@ An X on the reticle indicates a hit. Surface damage does not collapse buildings 
 
 In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without resetting. Press `Tab` again to reach the language selector. If the browser blocks pointer lock, hold the left mouse button and drag or use the arrow keys to aim. Press `Enter` to fire.
 
+**Touch controls:** Drive with the left stick while aiming with the right. The controls stay the same when you use the camera button to switch between chase and overhead views.
+
+- Push the left stick up or down to drive forward or reverse relative to the hull. Push it sideways to turn, even in place. Push farther for more throttle or faster turns.
+- Hold the right stick left or right to keep turning the turret and camera. Hold it up or down to raise or lower your aim. Move it slightly for fine adjustments. When you let go, the cannon holds its compass direction and elevation as the hull turns, unless auto-aim resumes.
+- Neither stick fires the cannon. Tap the separate **Fire** button for each shot.
+
 | Action                                              | Keyboard and mouse                                       | Touch                               |
 | --------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
-| Drive forward / reverse                             | W / S                                                    | ↑ / ↓                               |
-| Turn left / right                                   | A / D; turn in place when stopped                        | ← / →                               |
-| Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the drive buttons           |
-| Turn the turret independently                       | Move the mouse left or right outside aim mode            | Swipe left or right with one finger |
-| Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Swipe with one finger               |
+| Drive forward / reverse                             | W / S                                                    | Left stick up / down                |
+| Turn left / right                                   | A / D; turn in place when stopped                        | Left stick left / right             |
+| Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the left stick to slow down |
+| Turn the turret independently                       | Move the mouse left or right outside aim mode            | Move the right stick left or right  |
+| Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Right stick or one-finger drag      |
 | Fire                                                | Left-click with the pointer locked or press Enter        | Tap **Fire**                        |
 | Throw the Red Book                                  | Right-click                                              | Not available                       |
-| Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag with two fingers               |
+| Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag on the scene with two fingers  |
 | Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                       |
 | Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |
 | Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**             |
 
-Lifting one finger during a two-finger orbit keeps the camera still. Lift both fingers before starting a new one-finger drag.
+In all three modes, if two fingers touch the same stick, the first finger controls it. When you lift that finger, the other takes over immediately.
+
+On the scene, drag with one finger to aim or two fingers to orbit. Lifting one finger during an orbit keeps the camera still. Lift both fingers before starting a new one-finger drag.
 
 Press `Esc` to dismiss the regular pause menu or choose **Reset scene** in Free Mode. Focus returns to the game, so you can brake immediately with the space bar.
 

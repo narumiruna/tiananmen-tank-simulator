@@ -1,12 +1,18 @@
 import { MathUtils, Vector2 } from "three"
+import type { OverheadAim } from "./camera"
 import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import { clearNotice, showNotice } from "./i18n"
 import type { Engine } from "./sound"
+import { bindStick } from "./stick"
 import { preferences } from "./survival/options"
 
 const minHeight = -0.15
 const maxHeight = 0.62
+
+function stickRate(axis: number) {
+  return axis * (0.32 + 0.68 * Math.abs(axis))
+}
 
 function mouseDelta(pixels: number) {
   return pixels * (preferences.mouseSensitivity / 100)
@@ -32,18 +38,15 @@ export function controls(
   let restoreLock = false
   let restoring = false
   let contextLost = false
-  const inactive = () => game.hidden || pause.open || suspended || document.hidden
+  const inactive = () => !!game.hidden || pause.open || suspended || document.hidden
   const paused = () => inactive() || contextLost
   const screen = get<HTMLButtonElement>("#screen")
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
   const keys = new Set<string>()
-  const drivePointers = new Map<string, Set<number>>()
-  const held = (code: string) => keys.has(code) || !!drivePointers.get(code)?.size
-  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-code]")
   const initialView = {
     overhead: false,
-    cursor: undefined as { x: number; y: number } | undefined,
+    cursor: undefined as OverheadAim | undefined,
     orbit: -startHeading,
     orbiting: false,
     height: 0,
@@ -53,6 +56,10 @@ export function controls(
     aiming: false,
   }
   const view = { ...initialView }
+  const driveStick = bindStick(get("#driveStick"), paused)
+  const aimStick = bindStick(get("#aimStick"), paused, ({ x, y }) => {
+    if (view.overhead) view.cursor = { dx: x, dy: y }
+  })
   const locked = () => document.pointerLockElement === canvas
   let right: { id: number; x: number; y: number; dragged: boolean } | undefined
   let orbitGesture = false
@@ -91,7 +98,14 @@ export function controls(
     setAim(true)
     pendingShot = true
   }
-  get("#fire").onclick = fire
+  const fireButton = get<HTMLButtonElement>("#fire")
+  // Secondary touches don't generate clicks while the other thumb is driving.
+  fireButton.onpointerdown = (e) => {
+    if (e.button === 0) fire()
+  }
+  fireButton.onclick = (e) => {
+    if (e.detail === 0) fire()
+  }
   function hideFallback() {
     clearNotice("pointerLockError")
   }
@@ -131,8 +145,8 @@ export function controls(
   })
   function clearDrive() {
     keys.clear()
-    for (const pointers of drivePointers.values()) pointers.clear()
-    for (const b of buttons) b.classList.remove("active")
+    driveStick.clear()
+    aimStick.clear()
   }
   function clear() {
     if (locked()) document.exitPointerLock()
@@ -284,20 +298,6 @@ export function controls(
       sound.stop()
     }
   })
-  for (const button of buttons) {
-    const pointers = new Set<number>()
-    drivePointers.set(button.dataset.code as string, pointers)
-    button.onpointerdown = (e) => {
-      if (paused()) return
-      button.setPointerCapture(e.pointerId)
-      pointers.add(e.pointerId)
-      button.classList.add("active")
-    }
-    button.onlostpointercapture = (e) => {
-      pointers.delete(e.pointerId)
-      if (!pointers.size) button.classList.remove("active")
-    }
-  }
   function orbit(dx: number, dy: number) {
     view.orbiting = true
     view.initial = false
@@ -309,7 +309,7 @@ export function controls(
     if (!paused() && locked() && view.aiming) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
   }
   function point(e: PointerEvent) {
-    view.cursor = { x: e.clientX, y: e.clientY }
+    if (!aimStick.value.lengthSq()) view.cursor = { x: e.clientX, y: e.clientY }
   }
   canvas.onpointerenter = (e) => {
     if (view.overhead && !paused() && e.pointerType === "mouse") point(e)
@@ -410,6 +410,9 @@ export function controls(
   }
   return {
     view,
+    get aimingWithStick() {
+      return aimStick.value.lengthSq() > 0
+    },
     paused,
     reset,
     suspend,
@@ -421,9 +424,13 @@ export function controls(
     },
     drive(dt: number) {
       aimKeys(dt)
+      const { x, y } = aimStick.value
+      if (!view.overhead && (x || y)) aim(stickRate(x) * 625 * dt, stickRate(y) * 390 * dt)
+      const forward = Number(keys.has("KeyW")) - Number(keys.has("KeyS")) - driveStick.value.y
+      const turn = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + driveStick.value.x
       return {
-        forward: Number(held("KeyW")) - Number(held("KeyS")),
-        turn: Number(held("KeyD")) - Number(held("KeyA")),
+        forward: MathUtils.clamp(forward, -1, 1),
+        turn: MathUtils.clamp(turn, -1, 1),
         brake: keys.has("Space"),
       }
     },

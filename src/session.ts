@@ -249,7 +249,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     const activeCamera = overhead?.camera ?? camera
     overhead?.follow(car, view.zoom, view.cursor)
-    const target = paused ? undefined : survival?.aim()
+    const target = paused ? undefined : survival?.aim(input.aimingWithStick)
     const angle = overhead ? car.azimuth : follow(dt, target)
     const aim = verticalAim(view)
     const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
