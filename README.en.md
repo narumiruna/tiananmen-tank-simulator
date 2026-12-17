@@ -19,6 +19,8 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
+**Mouse sensitivity:** In **Game Options**, use the slider to adjust how fast you aim, turn the turret, and look around by dragging with the right mouse button in **Survival Mode** and **Free Mode**. The range is 25% to 200% in steps of 5%. The default is 100%. The browser saves your setting. It does not affect Overhead Survival, mouse wheel zoom, keyboard controls, or touch controls.
+
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
 **Red Book (all three modes):** Right-click a target to throw _Quotations from Chairman Mao Tse-tung_. Aim with the reticle in aim mode or with the cursor otherwise. In Free Mode and Survival Mode, leave aim mode and right-drag to orbit instead. A click on the sky won’t throw the book or start the cooldown. The book explodes on impact without interrupting the cannon or using ammo. During the 10-second cooldown, a countdown and a gold ring replace the book at the upper right of the minimap. When the book reappears, you can throw again.

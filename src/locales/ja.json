@@ -156,6 +156,7 @@
     "allEnemies": "全敵",
     "bossOnly": "ボスのみ",
     "healthBars": "通常ゾンビの HP バーを表示",
+    "mouseSensitivity": "マウス感度",
     "overheadAngle": "俯瞰サバイバルの視点",
     "angle60": "60° 斜め上（透視投影）",
     "angle90": "90° 真上（透視投影）",

@@ -1,0 +1,83 @@
+import { afterEach, expect, test, vi } from "vitest"
+import { Simulation } from "../src/game"
+import { controls } from "../src/input"
+import { Engine } from "../src/sound"
+import { preferences } from "../src/survival/options"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  preferences.mouseSensitivity = 100
+})
+
+function setup(percent: number) {
+  preferences.mouseSensitivity = percent
+  vi.stubGlobal("window", new EventTarget())
+  vi.stubGlobal("document", {
+    addEventListener() {},
+    querySelector: () => new EventTarget(),
+    querySelectorAll: () => [],
+  })
+  const canvas = Object.assign(new EventTarget(), {
+    requestPointerLock() {},
+    setPointerCapture() {},
+    toggleAttribute() {},
+  }) as HTMLCanvasElement
+  const car = new Simulation()
+  const { view } = controls(canvas, car, new Engine(), () => {})
+  return { canvas, car, view }
+}
+
+test.each([25, 100, 200])("mouse rotation scales at %i percent sensitivity", (percent) => {
+  const { canvas, car, view } = setup(percent)
+  const scale = percent / 100
+  const mouse = { pointerType: "mouse", pointerId: 1, clientX: 0, clientY: 0 }
+  const initial = car.azimuth
+  canvas.onpointermove?.(mouse as PointerEvent)
+  canvas.onpointermove?.({ ...mouse, clientX: 20 } as PointerEvent)
+  expect(car.azimuth - initial).toBeCloseTo(20 * 0.006 * scale, 6)
+
+  const orbit = view.orbit
+  canvas.onpointerdown?.({ ...mouse, button: 2 } as PointerEvent)
+  canvas.onpointermove?.({ ...mouse, clientX: 3, clientY: 4 } as PointerEvent)
+  expect(view.orbit).toBe(orbit)
+  canvas.onpointermove?.({ ...mouse, clientX: 6, clientY: 4 } as PointerEvent)
+  expect(view.orbit - orbit).toBeCloseTo(-6 * 0.006 * scale, 6)
+  canvas.onpointermove?.({ ...mouse, movementX: 10, movementY: 8 } as PointerEvent)
+  expect(view.orbit - orbit).toBeCloseTo(-16 * 0.006 * scale, 6)
+  expect(view.height).toBeCloseTo(12 * 0.004 * scale, 6)
+
+  canvas.onpointerup?.({ ...mouse, button: 2 } as PointerEvent)
+  canvas.onpointerdown?.({ ...mouse, button: 0 } as PointerEvent)
+  const angle = car.azimuth
+  const height = view.height
+  const drag = { ...mouse, buttons: 1, movementX: 20, movementY: -10 } as PointerEvent
+  canvas.onpointermove?.(drag)
+  expect(car.azimuth - angle).toBeCloseTo(20 * 0.0026 * scale, 6)
+  expect(view.height - height).toBeCloseTo(-10 * 0.0017 * scale, 6)
+  Object.assign(document, { pointerLockElement: canvas })
+  canvas.onmousemove?.(drag)
+  expect(car.azimuth - angle).toBeCloseTo(40 * 0.0026 * scale, 6)
+  expect(view.height - height).toBeCloseTo(-20 * 0.0017 * scale, 6)
+})
+
+test("sensitivity leaves keyboard, touch, wheel and overhead coordinates unchanged", () => {
+  const { canvas, car, view } = setup(200)
+  vi.stubGlobal("HTMLSelectElement", class {})
+  vi.stubGlobal("HTMLButtonElement", class {})
+  window.dispatchEvent(Object.assign(new Event("keydown"), { code: "ArrowRight" }))
+  expect(car.azimuth).toBeCloseTo((370 / 60) * 0.0026, 6)
+  const angle = car.azimuth
+  const touch = { pointerType: "touch", pointerId: 1, clientX: 0, clientY: 0 }
+  canvas.onpointerdown?.(touch as PointerEvent)
+  canvas.onpointermove?.({ ...touch, clientX: 10 } as PointerEvent)
+  expect(car.azimuth - angle).toBeCloseTo(10 * 2.4 * 0.0026, 6)
+  canvas.onpointerdown?.({ ...touch, pointerId: 2 } as PointerEvent)
+  const orbit = view.orbit
+  canvas.onpointermove?.({ ...touch, clientX: 20 } as PointerEvent)
+  expect(view.orbit - orbit).toBeCloseTo(-10 * 0.5 * 0.006, 6)
+  canvas.onwheel?.({ deltaY: 100 } as WheelEvent)
+  expect(view.zoom).toBeCloseTo(Math.exp(0.1), 6)
+  view.overhead = true
+  canvas.onpointermove?.({ pointerType: "mouse", clientX: 55, clientY: 77 } as PointerEvent)
+  expect(view.cursor).toEqual({ x: 55, y: 77 })
+})

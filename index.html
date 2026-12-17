@@ -78,6 +78,13 @@
               </div>
             </fieldset>
             <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
+            <label for="mouseSensitivity">
+              <span data-i18n="mouseSensitivity">Mouse sensitivity</span>
+              <span id="mouseSensitivityValue" aria-hidden="true"></span>
+              <span aria-hidden="true">25%</span>
+              <input id="mouseSensitivity" type="range" min="25" max="200" step="5" value="100"/>
+              <span aria-hidden="true">200%</span>
+            </label>
             <label for="overheadAngle">
               <span data-i18n="overheadAngle">Overhead Survival view</span>
               <select id="overheadAngle" name="overheadAngle">
