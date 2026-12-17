@@ -88,7 +88,7 @@ test("same-name copies keep independent layers, ordered stickers and thumbnails 
     names: ["same", "same"],
     active: ids.a,
     color: "#ff0000",
-    paint: [255, 255, 255, 255],
+    paint: Array(17).fill(255),
     stickers: [
       [17, 23, 1.5, -30, 255, 0],
       [17, 23, 1.5, 45, 255, 0],
@@ -99,6 +99,44 @@ test("same-name copies keep independent layers, ordered stickers and thumbnails 
       [0, 0, 255, 255],
     ],
   })
+})
+
+test("brush, eraser and sticker wrap at the barrel seam without crossing the opposite side", async ({
+  page,
+}) => {
+  const result = await page.evaluate(
+    async (urls) => {
+      const { createDesign, blankCanvas, drawStickers }: Design = await import(urls.design)
+      const { createStroke }: typeof import("../src/itasha/stroke") = await import(urls.stroke)
+      const design = createDesign()
+      const { width, height } = design.panels.barrel.paint
+      const alpha = (canvas: HTMLCanvasElement) =>
+        [0, height / 2, height - 1].map(
+          (y) => canvas.getContext("2d")?.getImageData(80, y, 1, 1).data[3],
+        )
+      function draw(tool: "round" | "eraser") {
+        const stroke = createStroke(design, { tool, size: 12, opacity: 1, color: "#ff00ff" })
+        const start = { face: "barrel" as const, x: 80, y: height - 3 }
+        stroke.draw(start)
+        stroke.draw({ ...start, y: 3 }, start)
+        stroke.render()
+        return alpha(design.panels.barrel.paint)
+      }
+      const image = blankCanvas(24, 24)
+      image.getContext("2d")?.fillRect(0, 0, 24, 24)
+      const target = blankCanvas(width, height)
+      const ctx = target.getContext("2d")
+      if (!ctx) throw new Error("No canvas")
+      drawStickers(ctx, [{ image, x: 80, y: height - 1, scale: 0.75, angle: 45 }], height)
+      return [draw("round"), draw("eraser"), alpha(target)]
+    },
+    { ...urls, stroke: "/src/itasha/stroke.ts" },
+  )
+  expect(result).toEqual([
+    [255, 0, 255],
+    [0, 0, 0],
+    [255, 0, 255],
+  ])
 })
 
 test("a large gallery reads only summaries and the active key, with or without posters", async ({
@@ -306,7 +344,9 @@ test("legacy designs keep their three editable layers and get a blank upper shel
         const record = store.get(id)
         record.onsuccess = () => {
           const data = record.result
-          delete data.panels.upper
+          for (const key of Object.keys(data.panels)) {
+            if (!["left", "right", "top"].includes(key)) delete data.panels[key]
+          }
           store.put(data, id)
         }
         tx.oncomplete = () => {
@@ -324,11 +364,74 @@ test("legacy designs keep their three editable layers and get a blank upper shel
       loaded.color,
       alpha(loaded.panels.left.paint),
       alpha(loaded.panels.upper.paint),
+      alpha(loaded.panels.barrel.paint),
+      alpha(loaded.panels.wheelR5.paint),
       active === id,
       "poster" in items[0],
     ]
   }, urls)
-  expect(result).toEqual(["#527882", 255, 0, true, false])
+  expect(result).toEqual(["#527882", 255, 0, 0, 0, true, false])
+})
+
+test("a four-panel save keeps turret artwork and gains blank, editable moving parts", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (urls) => {
+    const { saveDesign, loadDesign }: Storage = await import(urls.storage)
+    const { createDesign, blankCanvas, wheelFaces }: Design = await import(urls.design)
+    const design = createDesign()
+    design.color = "#123456"
+    design.panels.upper.stickers.push({
+      image: blankCanvas(2, 2),
+      x: 51,
+      y: 106,
+      scale: 0.6,
+      angle: -28,
+    })
+    const id = await saveDesign(null, "legacy", design, true)
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("tiananmen-tank-simulator.itasha.v1:/", 1)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction("designs", "readwrite")
+        const store = tx.objectStore("designs")
+        const record = store.get(id)
+        record.onsuccess = () => {
+          const data = record.result
+          for (const face of [...wheelFaces, "barrel"]) delete data.panels[face]
+          store.put(data, id)
+        }
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+        db.close()
+      }
+    })
+    const restored = await loadDesign(id)
+    for (const face of [...wheelFaces, "barrel"] as const) {
+      const { paint, stickers } = restored.panels[face]
+      const ctx = paint.getContext("2d")
+      if (
+        !ctx ||
+        stickers.length ||
+        ctx.getImageData(0, 0, paint.width, paint.height).data.some(Boolean)
+      )
+        throw new Error("Expected a blank part")
+    }
+    restored.panels.wheelL5.paint.getContext("2d")?.fillRect(15, 20, 1, 1)
+    await saveDesign(id, "updated", restored, false)
+    const { color, panels } = await loadDesign(id)
+    const { x, y, scale, angle } = panels.upper.stickers[0]
+    return [
+      color,
+      x,
+      y,
+      scale,
+      angle,
+      panels.wheelL5.paint.getContext("2d")?.getImageData(15, 20, 1, 1).data[3],
+    ]
+  }, urls)
+  expect(result).toEqual(["#123456", 51, 106, 0.6, -28, 255])
 })
 
 test("a missing or malformed selected design never blocks play", async ({ page }) => {

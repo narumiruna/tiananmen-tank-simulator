@@ -37,11 +37,17 @@ function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
     clean: T.Color
   }[] = []
   const soil = new T.Color(0x61422a)
+  const mudTint = new T.Vector4(soil.r, soil.g, soil.b, 0)
   parts[0].traverse((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
     // The hull can share the original material. Only this side's running gear picks up mud.
     const material = mesh.material.clone()
     const batch = new T.InstancedMesh(mesh.geometry, material, parts.length)
+    if (rolling) {
+      batch.name = prefix
+      // The livery shader tints opaque wheel artwork just like the underlying finish.
+      batch.userData.mudTint = mudTint
+    }
     batch.castShadow = batch.receiveShadow = true
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
     batches.push({ mesh: batch, clean: material.color.clone() })
@@ -54,7 +60,8 @@ function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
   let lastMud = 0
   return (distance: number, mud: number) => {
     if (mud !== lastMud) {
-      for (const { mesh, clean } of batches) mesh.material.color.copy(clean).lerp(soil, mud * 0.6)
+      mudTint.w = mud * 0.6
+      for (const { mesh, clean } of batches) mesh.material.color.copy(clean).lerp(soil, mudTint.w)
       lastMud = mud
     }
     if (distance === last) return

@@ -19,7 +19,7 @@ function color(value: unknown) {
 
 function faceOf(args: Args) {
   const face = faces.find((face) => face === args.face)
-  if (!face) throw new Error("Choose left, right, top or upper.")
+  if (!face) throw new Error(`Choose one of: ${faces.join(", ")}.`)
   return face
 }
 

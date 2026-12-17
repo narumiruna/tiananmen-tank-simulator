@@ -48,6 +48,12 @@ test("the agent edits the open draft without bypassing the studio's history or d
     expect((await call("game_capture_frame")).jpeg).not.toEqual(first.jpeg)
     await call("itasha_undo")
     expect((await call("game_capture_frame")).jpeg).toEqual(first.jpeg)
+    for (const face of ["wheelL3", "barrel"]) {
+      await call("itasha_draw", { ...stroke, face, points: [{ x: 80, y: 80 }] })
+      expect((await call("game_capture_frame")).jpeg).not.toEqual(first.jpeg)
+      await call("itasha_undo")
+      expect((await call("game_capture_frame")).jpeg).toEqual(first.jpeg)
+    }
     const stats = await call("game_get_render_stats")
     expect(stats.drawCalls).toBeGreaterThan(0)
     const image = await readFile("public/menu.webp", "base64")

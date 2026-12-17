@@ -1,16 +1,21 @@
-import { dimensions, type Face } from "./design"
+import { dimensions, type Face, wheelFaces, wheelSize, wheelsPerSide } from "./design"
 
 export type SurfacePoint = { face: Face; x: number; y: number }
-export type Sheet = "body" | "upper"
+export type Sheet = "body" | "upper" | "barrel" | "wheels"
 export const bodyFaces: Face[] = ["right", "top", "left"]
 
 // The side views unfold onto opposite edges of the deck. Rotate the far side
 // half a turn so text reads normally when viewed from that side.
 const [width, side] = dimensions.left
 const deck = dimensions.top[1]
+// Transparent gutters keep filtered samples inside each wheel's own tile.
+const gutter = 16
+const tile = wheelSize + gutter * 2
 export const sheetSize: Record<Sheet, [number, number]> = {
   body: [width, side * 2 + deck],
   upper: dimensions.upper,
+  barrel: dimensions.barrel,
+  wheels: [tile * wheelsPerSide, tile * 2],
 }
 
 export function origin(face: Face) {
@@ -22,7 +27,16 @@ export function origin(face: Face) {
     case "top":
       return { x: 0, y: side, sign: 1 }
     case "upper":
+    case "barrel":
       return { x: 0, y: 0, sign: 1 }
+    default: {
+      const index = wheelFaces.indexOf(face)
+      return {
+        x: gutter + (index % wheelsPerSide) * tile,
+        y: gutter + Math.floor(index / wheelsPerSide) * tile,
+        sign: 1,
+      }
+    }
   }
 }
 
@@ -30,14 +44,20 @@ export function localPoint(sheet: Sheet, u: number, v: number): SurfacePoint {
   const [w, h] = sheetSize[sheet]
   const x = u * w
   const y = v * h
-  const face = sheet === "upper" ? "upper" : y < side ? "right" : y < side + deck ? "top" : "left"
+  if (sheet === "barrel") return { face: sheet, x, y: (y + h) % h }
+  if (sheet === "upper") return { face: sheet, x, y }
+  if (sheet === "wheels") {
+    const face = wheelFaces[Math.floor(y / tile) * wheelsPerSide + Math.floor(x / tile)]
+    return { face, x: (x % tile) - gutter, y: (y % tile) - gutter }
+  }
+  const face = y < side ? "right" : y < side + deck ? "top" : "left"
   const offset = origin(face)
   return { face, x: (x - offset.x) * offset.sign, y: (y - offset.y) * offset.sign }
 }
 
 // Kestrel uses local Z along its length and X across. Measure the outside
 // profile over the shoulder and down the flank, not just its top projection.
-export function wrapUV(sheet: Sheet, x: number, y: number, z: number) {
+export function wrapUV(sheet: "body" | "upper", x: number, y: number, z: number) {
   if (sheet === "upper") {
     const dz = z - 0.05
     const r = Math.hypot(x, dz)

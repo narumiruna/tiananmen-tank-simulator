@@ -3,10 +3,11 @@ import { isAbsolute, relative, resolve, sep } from "node:path"
 import { StringEnum } from "@earendil-works/pi-ai"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox"
+import { faces } from "../../src/itasha/design.ts"
 import { connectGame } from "./connection.ts"
 import { endpointFile } from "./endpoint.ts"
 
-const face = StringEnum(["left", "right", "top", "upper"])
+const face = StringEnum([...faces])
 const x = Type.Number({ minimum: 0, description: "Panel pixels from the left" })
 const y = Type.Number({ minimum: 0, description: "Panel pixels from the top" })
 const color = Type.String({ pattern: "^#[0-9a-fA-F]{6}$" })
