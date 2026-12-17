@@ -53,7 +53,7 @@ At the bottom of **Game Options**, enable **Developer mode** to adjust player st
 
 ## Garage
 
-Open **Garage** from the main menu to see your active design. The Garage lists only the original appearance and your saved designs. Use **Browse mode** in the upper right to switch views without changing the preview, angle, or zoom.
+Open **Garage** from the main menu to see your active design. The two built-in designs, **Original paint** and **Winnie**, appear first, followed by your saved designs. You can preview and apply built-in designs, but you cannot edit or delete them. Use **Browse mode** in the upper right to switch views without changing the preview, angle, or zoom.
 
 - **Carousel** (default): Select a neighboring thumbnail, use the previous or next button, or swipe across the carousel outside the vehicle. With focus on the carousel controls, press Left or Right to cycle through designs.
 - **Filmstrip**: Scroll the row of thumbnails below the vehicle and select a design to compare it from the same angle.
@@ -78,7 +78,7 @@ Choose **New design** to start with a blank design, or select a saved design to 
 
 You can still edit older designs. Saved layers now follow the new surface mapping, so check their placement in 3D and adjust as needed.
 
-Designs are stored locally in IndexedDB for this browser and game path. The same database stores your browse mode as a separate setting. Clearing site data deletes both your designs and this setting. To delete a design, preview it in the Garage, select the trash icon, and confirm. Deleting the active design restores the original appearance. To keep the design, select the original paint and choose **Restore original** instead.
+IndexedDB stores your designs, active selection, and browse mode locally for this browser and game path. Clearing site data removes your designs and settings but keeps both built-in designs. To delete a design, preview it in the Garage, select the trash icon, and confirm. Deleting the active design restores the original appearance. To keep the design, select the original paint and choose **Restore original** instead.
 
 ## Free Mode and Survival Mode controls
 
