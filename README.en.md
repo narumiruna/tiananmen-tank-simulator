@@ -17,6 +17,8 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 **Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Garage** to preview, apply, or create designs for the Kestrel 27. Open **Game Options** for a read-only summary of normal Survival rules. You can set damage numbers to **Off**, **All enemies**, or **Bosses only**, and toggle health bars for regular zombies separately. Both displays are off by default. During play, you can return to the main menu from the pause menu.
 
+If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
+
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
 ## Endless Survival
