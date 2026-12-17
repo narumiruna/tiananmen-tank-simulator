@@ -732,6 +732,48 @@ test("ammo limits apply to the next resume without resetting the run", async ({ 
   await expect(page.locator("#ammo")).toHaveText("0/10")
 })
 
+test("mouse sensitivity survives reload and updates the shared session in both modes", async ({
+  page,
+}) => {
+  const slider = page.locator("#mouseSensitivity")
+  const value = page.locator("#mouseSensitivityValue")
+  await page.locator("#options").click()
+  await expect(slider).toHaveValue("100")
+  await slider.press("ArrowRight")
+  await expect(value).toHaveText("105%")
+  await slider.press("Home")
+  await expect(slider).toHaveAttribute("aria-valuetext", "25%")
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#options").click()
+  await expect(slider).toHaveValue("25")
+  await expect(value).toHaveText("25%")
+  await page.locator("#back").click()
+
+  const stage = page.locator("#stage")
+  async function aim() {
+    await stage.click()
+    await expect(stage).toHaveAttribute("data-locked", "")
+    return stage.evaluate((canvas) => {
+      const before = window.car.azimuth
+      canvas.dispatchEvent(new MouseEvent("mousemove", { movementX: 100 }))
+      return window.car.azimuth - before
+    })
+  }
+  await start(page)
+  expect(await aim()).toBeCloseTo(0.065, 5)
+  await page.keyboard.press("Tab")
+  await expect(stage).not.toHaveAttribute("data-locked")
+  await page.locator("#pause").click()
+  await page.locator("#backToMenu").click()
+  await page.locator("#options").click()
+  await slider.press("End")
+  await expect(value).toHaveText("200%")
+  await page.locator("#back").click()
+  await page.locator("#free").click()
+  expect(await aim()).toBeCloseTo(0.52, 5)
+})
+
 test("invalid or unwritable ammo preferences do not block the in-memory switch", async ({
   page,
 }) => {
@@ -764,6 +806,9 @@ for (const [i, locale] of locales.entries()) {
     await page.locator("#sound").click()
     await page.locator("#options").click()
     await expect(page.locator("#numbersOff")).toBeChecked()
+    await expect(page.locator("#mouseSensitivity")).toHaveAccessibleName(
+      ["Mouse sensitivity", "マウス感度", "滑鼠靈敏度"][i],
+    )
     await expect(page.locator("#bars")).not.toBeChecked()
     const limit = page.locator("#ammoLimited")
     const rules = page.locator("#rules")

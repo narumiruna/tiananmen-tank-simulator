@@ -8,6 +8,7 @@ const defaults = {
   bars: false,
   ammoLimited: false,
   overheadAngle: 60,
+  mouseSensitivity: 100,
   best: 0,
   overheadBest: 0,
 }
@@ -31,6 +32,7 @@ function controls() {
   const bars = { checked: false, onchange() {} }
   const ammoLimited = { checked: false, onchange() {} }
   const overheadAngle = { value: "", onchange() {} }
+  const sensitivity = { value: "", oninput() {} }
   const numbers = ["off", "all", "boss"].map((value) => ({ value, checked: false, onchange() {} }))
   const options = { onclick() {} }
   const active = { hidden: true }
@@ -39,6 +41,8 @@ function controls() {
     ["#bars", bars],
     ["#ammoLimited", ammoLimited],
     ["#overheadAngle", overheadAngle],
+    ["#mouseSensitivity", sensitivity],
+    ["#mouseSensitivityValue", {}],
     ["#options", options],
     ["#developerActive", active],
     [
@@ -59,7 +63,7 @@ function controls() {
     querySelector: (selector: string) => elements.get(selector),
     createElement: () => ({}),
   })
-  return { bars, numbers, ammoLimited, overheadAngle, options, active, summary }
+  return { bars, numbers, ammoLimited, overheadAngle, sensitivity, options, active, summary }
 }
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
@@ -131,6 +135,12 @@ test.each([60, 90, 45])("the %i° overhead view persists across reloads", async 
   restored.setupOptions()
   expect(restored.preferences.overheadAngle).toBe(angle)
   expect(next.overheadAngle.value).toBe(String(angle))
+})
+
+test.each(["20", "205", "103", "high"])("invalid sensitivity %s uses the default", async (raw) => {
+  storage().set(`${prefix}mouseSensitivity`, raw)
+  const { preferences } = await import("../src/survival/options")
+  expect(preferences.mouseSensitivity).toBe(100)
 })
 
 test("each survival mode keeps its own best even when another tab sets a record", async () => {
@@ -299,12 +309,14 @@ test("blocked storage keeps the current page's preferences and high score usable
     throw new Error("Storage blocked")
   }
   vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked })
-  const { numbers, overheadAngle } = controls()
+  const { numbers, overheadAngle, sensitivity } = controls()
   const { setupOptions, recordBest, preferences } = await import("../src/survival/options")
   setupOptions()
   expect(overheadAngle.value).toBe("60")
   overheadAngle.value = "45"
   overheadAngle.onchange()
+  sensitivity.value = "75"
+  sensitivity.oninput()
   numbers[2].onchange()
   recordBest(5)
   recordBest(2)
@@ -313,6 +325,7 @@ test("blocked storage keeps the current page's preferences and high score usable
     ...defaults,
     numbers: "boss",
     overheadAngle: 45,
+    mouseSensitivity: 75,
     best: 5,
     overheadBest: 4,
   })

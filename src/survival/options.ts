@@ -11,6 +11,7 @@ type Preferences = {
   numbers: "off" | "all" | "boss"
   bars: boolean
   ammoLimited: boolean
+  mouseSensitivity: number
   overheadAngle: OverheadAngle
   best: number
   overheadBest: number
@@ -35,6 +36,11 @@ function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   }
 }
 
+function parseSensitivity(raw: string | null) {
+  const percent = Number(raw)
+  return percent >= 25 && percent <= 200 && percent % 5 === 0 ? percent : 100
+}
+
 function parseAngle(value: string | null): OverheadAngle {
   if (value === "90") return 90
   if (value === "45") return 45
@@ -51,6 +57,7 @@ export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
   ammoLimited: read("ammoLimited") === "true",
+  mouseSensitivity: parseSensitivity(read("mouseSensitivity")),
   overheadAngle: parseAngle(read("overheadAngle")),
   best: parseBest(read("best")),
   overheadBest: parseBest(read("overheadBest")),
@@ -135,6 +142,19 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  const sensitivity = get<HTMLInputElement>("#mouseSensitivity")
+  const sensitivityValue = get("#mouseSensitivityValue")
+  function showSensitivity() {
+    const percent = `${sensitivity.value}%`
+    sensitivityValue.textContent = percent
+    sensitivity.ariaValueText = percent
+  }
+  sensitivity.value = String(preferences.mouseSensitivity)
+  showSensitivity()
+  sensitivity.oninput = () => {
+    set("mouseSensitivity", Number(sensitivity.value))
+    showSensitivity()
+  }
   const angle = get<HTMLSelectElement>("#overheadAngle")
   angle.value = String(preferences.overheadAngle)
   angle.onchange = () => set("overheadAngle", parseAngle(angle.value))

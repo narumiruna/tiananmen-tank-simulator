@@ -3,9 +3,14 @@ import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import { clearNotice, showNotice } from "./i18n"
 import type { Engine } from "./sound"
+import { preferences } from "./survival/options"
 
 const minHeight = -0.15
 const maxHeight = 0.62
+
+function mouseDelta(pixels: number) {
+  return pixels * (preferences.mouseSensitivity / 100)
+}
 
 // Normalize each side of the neutral view independently, with positive values looking up.
 export function verticalAim(view: { aiming: boolean; height: number }) {
@@ -296,7 +301,7 @@ export function controls(
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onmousemove = (e) => {
-    if (!paused() && locked() && view.aiming) aim(e.movementX, e.movementY)
+    if (!paused() && locked() && view.aiming) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
   }
   function point(e: PointerEvent) {
     view.cursor = { x: e.clientX, y: e.clientY }
@@ -378,19 +383,19 @@ export function controls(
       finger.x = e.clientX
       finger.y = e.clientY
     } else if (right && e.pointerId === right.id) {
-      if (right.dragged) orbit(e.movementX, e.movementY)
+      if (right.dragged) orbit(mouseDelta(e.movementX), mouseDelta(e.movementY))
       else {
         const dx = e.clientX - right.x
         const dy = e.clientY - right.y
         if (Math.hypot(dx, dy) > 5) {
           right.dragged = true
-          orbit(dx, dy)
+          orbit(mouseDelta(dx), mouseDelta(dy))
         }
       }
     } else if (e.pointerType === "mouse" && view.aiming) {
-      if (e.buttons & 1) aim(e.movementX, e.movementY)
+      if (e.buttons & 1) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
     } else if (e.pointerType === "mouse") {
-      if (previousX !== undefined) car.azimuth += (e.clientX - previousX) * 0.006
+      if (previousX !== undefined) car.azimuth += mouseDelta(e.clientX - previousX) * 0.006
       previousX = e.clientX
     }
   }
