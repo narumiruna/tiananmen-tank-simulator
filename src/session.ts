@@ -4,7 +4,7 @@ import { BookThrow, releaseTime } from "./book"
 import { createBookBlast } from "./book-blast"
 import { createBookCrew } from "./book-crew"
 import { createBuildingDamage } from "./building-damage"
-import { createOverheadView, positionCamera } from "./camera"
+import { chaseAngle, createOverheadView, positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
 import { observe } from "./dev/bridge"
 import { get } from "./dom"
@@ -179,9 +179,10 @@ export async function createSession(sound: Engine, menu: () => void) {
     renderer.setSize(innerWidth, innerHeight, false)
     dirty = true
   }
+  let lastViewAngle = 0
   function follow(dt: number, target?: T.Vector3) {
     if (target && !view.orbiting) {
-      // Keep the reticle and the existing center-screen hit test on the same point.
+      car.azimuth = chaseAngle(lastViewAngle, car.azimuth, dt)
       view.initial = false
       view.orbit = car.azimuth - car.heading
       view.height = 0
@@ -251,6 +252,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     overhead?.follow(car, view.zoom, view.cursor)
     const target = paused ? undefined : survival?.aim(input.aimingWithStick)
     const angle = overhead ? car.azimuth : follow(dt, target)
+    lastViewAngle = angle
     const aim = verticalAim(view)
     const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
     if (
@@ -369,7 +371,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       savedAt = performance.now()
       resize()
       if (overhead) overhead.follow(car, view.zoom, view.cursor)
-      else follow(0)
+      else lastViewAngle = follow(0)
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
       if (import.meta.hot) {

@@ -30,12 +30,14 @@ function sticks() {
   }
   const left = stick()
   const right = stick()
+  const fire = stick()
   vi.stubGlobal("HTMLSelectElement", class {})
   vi.stubGlobal("HTMLButtonElement", class {})
   vi.stubGlobal("window", Object.assign(new EventTarget(), { clearTimeout() {} }))
   vi.stubGlobal("document", {
     addEventListener() {},
     querySelector: (id: string) => {
+      if (id === "#fire") return fire.button
       if (id === "#driveStick") return left.button
       if (id === "#aimStick") return right.button
       return Object.assign(new EventTarget(), { dataset: {} })
@@ -47,7 +49,7 @@ function sticks() {
   }) as HTMLCanvasElement
   const car = new Simulation()
   const input = controls(canvas, car, new Engine(), () => {})
-  return { left, right, input, car, drive: (dt = 1 / 60) => input.drive(dt) }
+  return { left, right, fire, input, car, drive: (dt = 1 / 60) => input.drive(dt) }
 }
 
 test.each([
@@ -67,6 +69,77 @@ test.each([
     expect(drive()).toMatchObject({ forward: 0, turn: 0 })
     expect(left.button.classList.toggle).toHaveBeenLastCalledWith("active", false)
   }
+})
+
+test("sliding reverses both axes and centering or releasing brakes until stopped", () => {
+  const { left, drive, car } = sticks()
+  left.press(1, -26, -26)
+  expect(drive().forward).toBeGreaterThan(0)
+  expect(drive().turn).toBeLessThan(0)
+  left.move(1, 26, 26)
+  expect(drive().forward).toBeLessThan(0)
+  expect(drive().turn).toBeGreaterThan(0)
+  left.move(1, 0, -40)
+  car.speed = maxSpeed
+  expect(drive().brake).toBe(false)
+  left.move(1, 0, 0)
+  expect(drive().brake).toBe(true)
+  left.lift(1)
+  const { x, z } = car
+  for (let i = 0; i < 73; i++) car.step(drive(), 1 / 60, () => {})
+  expect(car.speed).toBe(0)
+  expect(Math.hypot(car.x - x, car.z - z)).toBeCloseTo(7.2)
+  expect(drive().brake).toBe(false)
+})
+
+test("keyboard throttle takes over from a released stick without auto-braking", () => {
+  const { left, drive, car } = sticks()
+  left.press(1, 0, -40)
+  car.step(drive(), 0.5, () => {})
+  left.cancel(1)
+  expect(drive().brake).toBe(true)
+  window.dispatchEvent(Object.assign(new Event("keydown"), { code: "KeyW" }))
+  expect(drive()).toMatchObject({ forward: 1, brake: false })
+  window.dispatchEvent(Object.assign(new Event("keyup"), { code: "KeyW" }))
+  expect(drive()).toMatchObject({ forward: 0, brake: false })
+})
+
+test("Fire preserves short taps and repeats only until the last finger leaves", () => {
+  const { left, fire, input, drive } = sticks()
+  left.press(1, 0, -40)
+  fire.press(2, 0, 0)
+  fire.lift(2)
+  fire.lost(2)
+  fire.button.onclick?.({ detail: 1 } as PointerEvent)
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(false)
+  fire.press(3, 0, 0)
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(true)
+  fire.press(4, 0, 0)
+  fire.lift(3)
+  expect(input.takeShot()).toBe(true)
+  fire.cancel(4)
+  expect(input.takeShot()).toBe(false)
+  expect(drive().forward).toBe(1)
+  fire.button.onclick?.({ detail: 0 } as PointerEvent)
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(false)
+})
+
+test("capture loss, blur and upgrades stop held fire and discard stale shots", () => {
+  const { fire, input } = sticks()
+  fire.press(1, 0, 0)
+  fire.lost(1)
+  expect(input.takeShot()).toBe(false)
+  fire.press(2, 0, 0)
+  window.dispatchEvent(new Event("blur"))
+  expect(input.takeShot()).toBe(false)
+  fire.press(3, 0, 0)
+  input.suspend()
+  fire.press(4, 0, 0)
+  input.resume()
+  expect(input.takeShot()).toBe(false)
 })
 
 test("sticks ignore center drift and pass control to the remaining finger", () => {
