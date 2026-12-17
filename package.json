@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "version": "0.2.0",
+  "workspaces": [
+    ".",
+    "packages/*"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/narumiruna/tiananmen-tank-simulator.git"
@@ -22,6 +26,7 @@
     "@biomejs/biome": "^2.6.10",
     "@changesets/cli": "^3.1.0",
     "@playwright/test": "^1.66.0",
+    "@tank-simulator/pi-game-bridge": "file:packages/pi-game-bridge",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",

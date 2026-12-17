@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
-import { connectGame } from "../.pi/extensions/game/connection"
-import { endpointFile } from "../dev/endpoint"
+import { connectGame } from "@tank-simulator/pi-game-bridge/connection"
+import { endpointFile } from "@tank-simulator/pi-game-bridge/endpoint"
 
 test("the agent edits the open draft without bypassing the studio's history or dialogs", async ({
   page,

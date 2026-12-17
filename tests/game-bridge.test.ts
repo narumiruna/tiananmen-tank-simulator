@@ -2,12 +2,12 @@ import { once } from "node:events"
 import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { connectGame } from "@tank-simulator/pi-game-bridge/connection"
+import { endpointFile } from "@tank-simulator/pi-game-bridge/endpoint"
 import { createServer } from "vite"
 import { expect, test } from "vitest"
 import WebSocket from "ws"
-import { connectGame } from "../.pi/extensions/game/connection"
 import { gameBridge } from "../dev/bridge"
-import { endpointFile } from "../dev/endpoint"
 
 test("only authenticated local agents can call a single game tab; disconnects invalidate calls", async () => {
   const root = mkdtempSync(join(tmpdir(), "game-bridge-"))

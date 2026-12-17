@@ -143,8 +143,8 @@ npm run dev
 
 ### 用 Pi 協助本機開發
 
-1. 在專案根目錄執行 `npm ci`、`npm run dev`。只開一個 Vite 顯示的本機遊戲分頁。
-2. 在同一個專案根目錄開啟 Pi 並信任專案。如果 Pi 已在執行，輸入 `/reload` 載入[專案擴充套件](.pi/extensions/game/index.ts)。
+1. 在專案根目錄執行 `npm ci`，一併安裝遊戲和 [`packages/pi-game-bridge`](packages/pi-game-bridge/) workspace 的相依套件。再執行 `npm run dev`，只開一個 Vite 顯示的本機遊戲分頁。
+2. 在同一個專案根目錄開啟 Pi 並信任專案。Pi 會依照 [`.pi/settings.json`](.pi/settings.json) 直接載入[擴充套件](packages/pi-game-bridge/index.ts)，不需要建置。如果 Pi 已在執行，輸入 `/reload`。
 3. 等 Pi 狀態列顯示 `Game: menu`。若顯示 `multiple tabs`，請關閉多餘的遊戲分頁。擴充套件會自動偵測 Vite 的連接埠，不需要另開服務。
 
 進入遊戲後，可以問：「目前的 FPS 和 draw calls 是多少？有執行錯誤嗎？」Pi 可以查看遊戲狀態、最近的未處理錯誤與 Three.js 統計，並擷取 3D 畫面（不含 HTML 介面）。塗裝工作室的預覽只在需要時重繪，靜止時顯示 0 FPS 是正常的。
@@ -191,7 +191,9 @@ prek run zizmor --all-files
 
 ## 發布流程
 
-本遊戲是私有 npm 套件，請勿發布至 npm。每項需要發布的變更都要新增一份 changeset，例如：
+本遊戲是私有 npm 套件，請勿發布至 npm。`workspaces` 中的 `.` 讓 Changesets 能辨識根目錄的遊戲套件。遊戲的 Git tag 格式為 `tiananmen-tank-simulator@<version>`。Pi 擴充套件不單獨發布。
+
+每項需要發布的變更都要新增一份 changeset，例如：
 
 ```sh
 npm run changeset -- --patch tiananmen-tank-simulator -m "說明這項變更對玩家的影響。"
