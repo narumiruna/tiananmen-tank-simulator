@@ -283,7 +283,7 @@ async function setupStudio(
     (next) => {
       painting?.dispose()
       design = next
-      painting = createPainting(model, design, update, preview.pick)
+      painting = createPainting(model, design, update, preview)
       use("paintModel", root.dataset.layout === "b")
       choose(ink.value)
       adjustBrush()

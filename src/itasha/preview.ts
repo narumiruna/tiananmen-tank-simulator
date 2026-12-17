@@ -312,8 +312,11 @@ function setupPreview(
   let drawing = false
   let space = false
   const pointers = new Map<number, T.Vector2>()
+  function canDraw() {
+    return drawing && !space && !pointers.size
+  }
   function cursor() {
-    canvas.classList.toggle("drawing", drawing && !space && !pointers.size)
+    canvas.classList.toggle("drawing", canDraw())
   }
   function down(event: PointerEvent) {
     const orbit = event.button === 2 || (event.button === 0 && (!drawing || space))
@@ -407,8 +410,9 @@ function setupPreview(
       drawing = enabled
       cursor()
     },
+    canDraw,
     pick(x: number, y: number): SurfacePoint | undefined {
-      if (!drawing || space || pointers.size) return
+      if (!canDraw()) return
       const point = clientPoint(x, y)
       if (point) return hit(point.x, point.y)
     },

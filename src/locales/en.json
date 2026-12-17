@@ -118,7 +118,7 @@
     "setBody": "Set body color",
     "recentColors": "Recent",
     "sticker": "Sticker",
-    "moveHint": "Drag to move, or focus the vehicle and use the arrow keys.",
+    "moveHint": "Drag or use the arrow keys on the vehicle. Sticker moves the image. Rotate turns the view.",
     "scaleSticker": "Scale",
     "rotateSticker": "Rotation",
     "done": "Done",

@@ -17,7 +17,10 @@ export function createPainting(
   canvas: HTMLCanvasElement,
   design: Design,
   changed: (face: Face | "all", dirty: boolean) => void,
-  pick: (x: number, y: number) => SurfacePoint | undefined,
+  preview: {
+    canDraw(): boolean
+    pick(x: number, y: number): SurfacePoint | undefined
+  },
 ) {
   const history = createHistory(design)
   const listeners = new AbortController()
@@ -64,7 +67,8 @@ export function createPainting(
   }
 
   function keydown(event: KeyboardEvent) {
-    if (!selection || gesture || event.ctrlKey || event.metaKey || event.altKey) return
+    if (!selection || gesture || !preview.canDraw()) return
+    if (event.ctrlKey || event.metaKey || event.altKey) return
     const { x, y } = panel().stickers[selection.index]
     const step = event.shiftKey ? 10 : 1
     switch (event.key) {
@@ -105,7 +109,7 @@ export function createPainting(
   function down(event: PointerEvent) {
     if (loading || gesture || event.button !== 0 || !event.isPrimary) return
     if (!selection && painting.opacity === 0) return
-    const start = pick(event.clientX, event.clientY)
+    const start = preview.pick(event.clientX, event.clientY)
     if (!start) return
     const stroke = selection ? undefined : createStroke(design, painting)
     canvas.setPointerCapture(event.pointerId)
@@ -131,7 +135,7 @@ export function createPainting(
     const { stroke, before } = gesture
     const samples = event.getCoalescedEvents?.()
     for (const sample of samples?.length ? samples : [event]) {
-      const next = pick(sample.clientX, sample.clientY)
+      const next = preview.pick(sample.clientX, sample.clientY)
       const { last } = gesture
       if (!next) {
         gesture.last = undefined
