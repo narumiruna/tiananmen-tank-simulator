@@ -101,6 +101,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   const pulse = createPulse(scene, (hit) => {
     impact = hit.point
     hitScenery(hit)
+    if (world.flagpole.isPole(hit.object)) car.breakFlagpole()
     sound.impact(hit.kind)
   })
   function throwBook(aim: T.Vector2) {
@@ -149,6 +150,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       props.reset()
       rails.reset()
       lights.reset()
+      world.flagpole.reset()
       flowers.reset()
       soil.reset()
       nextRustle = 0
@@ -211,6 +213,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     const heading = car.heading
     const broken = car.brokenRails.size
     const lamps = car.brokenLamps.size
+    const pole = car.flagFallAngle
     const progress = survival?.run.progress
     const drive = input.drive(dt)
     const speedScale = progress ? progress.stat("speed") / 100 : 1
@@ -225,7 +228,11 @@ export async function createSession(sound: Engine, menu: () => void) {
       sound.crush("soil")
       nextRustle = time + 0.18
     }
-    if (car.brokenRails.size > broken || car.brokenLamps.size > lamps) {
+    if (
+      car.brokenRails.size > broken ||
+      car.brokenLamps.size > lamps ||
+      car.flagFallAngle !== pole
+    ) {
       sound.impact("masonry")
       settleUntil = Math.max(settleUntil, time + 0.3)
     }
@@ -274,11 +281,13 @@ export async function createSession(sound: Engine, menu: () => void) {
     hud(car, angle, compassLabels, survival?.run, book.cooldown)
     damage.update(time, reduced.matches)
     props.update(dt, time, reduced.matches)
+    const poleMoving = world.flagpole.update(car.flagFallAngle, dt, reduced.matches)
     world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead)
     if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
       lampsMoving ||
+      poleMoving ||
       book.age <= 1 + dt ||
       !!before ||
       !!car.speed ||
@@ -343,6 +352,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       flowers.update(0, true)
       soil.update(car)
       lights.update(0, true)
+      world.flagpole.update(car.flagFallAngle, 0, true)
       rails.update(0, true)
       savedAt = performance.now()
       resize()

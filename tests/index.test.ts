@@ -4,7 +4,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { expect, test, vi } from "vitest"
 import {
   contact,
-  flagZ,
   limits,
   monumentZ,
   Simulation,
@@ -99,7 +98,6 @@ test("a burst and the tracks can each break a prop only once until reset", () =>
 test("bounds and permanent scenery block the body but allow backing away", () => {
   for (const { x, z } of [
     { x: 0, z: limits.north },
-    { x: 0, z: flagZ },
     { x: 0, z: monumentZ },
   ]) {
     const car = new Simulation()

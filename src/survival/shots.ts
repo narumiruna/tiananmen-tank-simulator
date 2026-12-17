@@ -1,5 +1,5 @@
-import type { Position } from "../game"
-import { monumentCore, monumentZ } from "../terrain"
+import type { Position, Simulation } from "../game"
+import { flagPoleRadius, flagZ, monumentCore, monumentZ } from "../terrain"
 import type { Enemy } from "./enemies"
 import { size } from "./figures"
 import { overheadRules, value } from "./rules"
@@ -13,18 +13,29 @@ export const maxShots =
 
 // Check the short path inside the vehicle too: a walker can be closer than
 // the end of the model. Only the part outside the turret is drawn.
-export function advanceShots(shots: Shot[], enemies: Enemy[], dt: number) {
+export function advanceShots(shots: Shot[], enemies: Enemy[], dt: number, car: Simulation) {
   const impacts: Position[] = []
   for (let i = shots.length - 1; i >= 0; i--) {
     const shot = shots[i]
     const travel = Math.min(dt, shotLifetime - shot.age) * shotSpeed
     const steps = Math.ceil(travel / 0.5)
+    const stride = travel / Math.max(1, steps)
     const dx = Math.sin(shot.angle)
     const dz = -Math.cos(shot.angle)
     shot.age += dt
     for (let j = 0; j < steps; j++) {
-      shot.x += (dx * travel) / steps
-      shot.z += (dz * travel) / steps
+      // The pole is thinner than a step. Test the closest point on this segment.
+      if (car.flagFallAngle === undefined) {
+        const along = (flagZ - shot.z) * dz - shot.x * dx
+        const d = Math.max(0, Math.min(stride, along))
+        if ((shot.x + dx * d) ** 2 + (shot.z + dz * d - flagZ) ** 2 <= flagPoleRadius ** 2) {
+          car.breakFlagpole(Math.atan2(dx, dz))
+          shot.age = shotLifetime
+          break
+        }
+      }
+      shot.x += dx * stride
+      shot.z += dz * stride
       if (
         Math.abs(shot.x) <= monumentCore.width / 2 &&
         Math.abs(shot.z - monumentZ) <= monumentCore.length / 2

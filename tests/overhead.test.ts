@@ -1,7 +1,7 @@
 import { OrthographicCamera, Vector3 } from "three"
 import { afterEach, expect, test, vi } from "vitest"
 import { createOverheadView } from "../src/camera"
-import { monumentZ, Simulation } from "../src/game"
+import { flagZ, monumentZ, Simulation } from "../src/game"
 import { enemyAt } from "../src/survival/enemies"
 import { Paths } from "../src/survival/paths"
 import { batchInterval } from "../src/survival/rules"
@@ -96,10 +96,28 @@ test("a shot can reach a nearby walker, pays XP only once and never pierces the 
   expect(run.kills).toBe(1)
   expect(run.progress.xp).toBe(10)
   const shots: Shot[] = [{ x: 0, z: monumentZ + 12, angle: 0, age: 0 }]
-  expect(advanceShots(shots, [], 0.1)).toEqual([])
+  expect(advanceShots(shots, [], 0.1, car)).toEqual([])
   expect(shots).toHaveLength(1) // The plaza steps are traversable.
-  expect(advanceShots(shots, [], 0.1)).toEqual([])
+  expect(advanceShots(shots, [], 0.1, car)).toEqual([])
   expect(shots).toEqual([])
+})
+
+test.each([10, 60, 144])("automatic shots hit the thin pole only once at %i FPS", (fps) => {
+  // At 10 FPS the pole falls between two consecutive projectile samples.
+  for (const x of [0.12, 0.15]) {
+    const car = Object.assign(new Simulation(), { x, z: flagZ + 7.44, azimuth: 0 })
+    const run = overhead()
+    for (let i = 0; i < Math.ceil(fps * 0.2); i++) run.step(1 / fps, car, hidden)
+    if (x === 0.15) {
+      expect(car.flagFallAngle).toBeUndefined()
+      expect(run.shots[0].z).toBeLessThan(flagZ)
+    } else {
+      expect(car.flagFallAngle).toBeCloseTo(Math.PI)
+      expect(run.shots).toHaveLength(1)
+      run.step(0.15, car, hidden)
+      expect(run.shots[0].z).toBeLessThan(flagZ)
+    }
+  }
 })
 
 test("overhead waves prefer nearby offscreen positions but can expand beyond the view", () => {
