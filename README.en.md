@@ -119,19 +119,19 @@ In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without re
 - Slide the left stick to change direction without lifting your thumb. Center or release it to brake.
 - While driving, tap **Fire** for one shot or hold it to repeat at the current firing rate. Release to stop firing. Tap **Pause** with another finger to stop play and see touch controls.
 
-| Action                                              | Keyboard and mouse                                       | Touch                               |
-| --------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
-| Drive forward / reverse                             | W / S                                                    | Left stick up / down                |
-| Turn left / right                                   | A / D; turn in place when stopped                        | Left stick left / right             |
-| Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the left stick to brake     |
-| Turn the turret independently                       | Move the mouse left or right outside aim mode            | Move the right stick left or right  |
-| Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Right stick or one-finger drag      |
-| Fire                                                | Left-click with the pointer locked or press Enter        | Tap or hold **Fire**                |
-| Throw the Red Book                                  | Right-click                                              | Not available                       |
-| Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag on the scene with two fingers  |
-| Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                       |
-| Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |
-| Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**             |
+| Action                                              | Keyboard and mouse                                       | Touch                              |
+| --------------------------------------------------- | -------------------------------------------------------- | ---------------------------------- |
+| Drive forward / reverse                             | W / S                                                    | Left stick up / down               |
+| Turn left / right                                   | A / D; turn in place when stopped                        | Left stick left / right            |
+| Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the left stick to brake    |
+| Turn the turret independently                       | Move the mouse left or right outside aim mode            | Move the right stick left or right |
+| Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Right stick or one-finger drag     |
+| Fire                                                | Left-click with the pointer locked or press Enter        | Tap or hold **Fire**               |
+| Throw the Red Book                                  | Right-click                                              | Not available                      |
+| Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag on the scene with two fingers |
+| Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                      |
+| Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                       |
+| Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**            |
 
 In all three modes, if two fingers touch the same stick, the first finger controls it. When you lift that finger, the other takes over immediately.
 
