@@ -152,6 +152,17 @@ test.each([
   expect(run.enemies).toHaveLength(3)
 })
 
+test("an overhead batch waits at 60 and schedules the longer delay only once full", () => {
+  const car = new Simulation()
+  const run = new Run(fixed, false, "overhead")
+  run.enemies = reserves(car, 59)
+  run.step(0, car, outside)
+  expect(run.checkpoint()).toMatchObject({ spawned: 1, living: 60, due: 0 })
+  run.enemies.splice(0, 5)
+  run.step(0, car, outside)
+  expect(run.checkpoint()).toMatchObject({ spawned: 6, living: 60, due: 9 })
+})
+
 test("partial final batch waits for two slots, then the boss uses its independent slot", () => {
   const { run, car, step } = game(4)
   run.enemies = reserves(car, 26)

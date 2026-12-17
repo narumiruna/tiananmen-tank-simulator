@@ -100,7 +100,7 @@ describe("survival checkpoints", () => {
     const { store, car, run, records, access } = fixture()
     store.write(car, run)
     const slot = gameSaveKey("/game/", "overhead")
-    const overhead = createSurvivalSave(slot, access)
+    const overhead = createSurvivalSave(slot, access, "overhead")
     const original = new Run(() => 0.25, false, "overhead")
     original.step(0.7, car, neverVisible)
     overhead.write(car, original)
@@ -119,6 +119,32 @@ describe("survival checkpoints", () => {
     }
     overhead.clear()
     expect(store.load()?.run).toEqual(run.checkpoint())
+  })
+
+  it("applies the larger quota only to overhead saves and resumes old boss fights", () => {
+    const { access, car, records, store } = fixture()
+    const slot = gameSaveKey("/game/", "overhead")
+    const overhead = createSurvivalSave(slot, access, "overhead")
+    const run = new Run(() => 0.25, false, "overhead")
+    run.restore({ ...run.checkpoint(), time: 24, spawned: 30, due: 30 })
+    run.step(6, car, neverVisible)
+    overhead.write(car, run)
+    expect(overhead.load()?.run).toMatchObject({ spawned: 36, due: null })
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
+
+    const state = run.checkpoint()
+    records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned: 37 } }))
+    expect(overhead.load()).toBeUndefined()
+
+    // A boss already present under the old quota must not trigger a second wave of spawns.
+    records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned: 18 } }))
+    const old = overhead.load()
+    if (!old) throw new Error("Missing old overhead save")
+    run.restore(old.run)
+    run.step(1, car, neverVisible)
+    expect(run.checkpoint().spawned).toBe(18)
+    expect(run.boss).toBeDefined()
   })
 
   it("switches limits across saves without losing progress or banking ammo", () => {
