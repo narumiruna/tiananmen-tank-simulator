@@ -172,15 +172,68 @@ svg:not(.gate) {
 }
 #locator {
   width: clamp(154px, min(14vw, 22vh), 224px);
-  left: var(--pad);
+  left: max(var(--pad), env(safe-area-inset-left));
   bottom: var(--bottom);
-  border-radius: 50%;
-  overflow: hidden;
-  box-shadow: 0 3px 15px #0b11165e;
 }
 #map {
   width: 100%;
   display: block;
+  border-radius: 50%;
+  box-shadow: 0 3px 15px #0b11165e;
+}
+#bookHud {
+  /* Put the badge centre 20px outside the map at 45 degrees. */
+  position: absolute;
+  left: calc(50% + (50% + 20px) * cos(45deg));
+  bottom: calc(50% + (50% + 20px) * sin(45deg));
+  translate: -50% 50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #101e29f0;
+  box-shadow:
+    0 1px 4px #070d1460,
+    inset 0 0 0 1px #f8e1b4cc;
+  color: #ffedc3;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+#bookState,
+#bookProgress {
+  grid-area: 1 / 1;
+}
+#bookHud[data-cooldown="0"] #bookState {
+  width: 19px;
+  height: 23px;
+  background: url("/textures/book.svg") center / contain no-repeat;
+}
+#bookProgress {
+  width: 100%;
+  height: 100%;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  --fill: transparent;
+  --track: #64727b;
+  background: conic-gradient(var(--gold) var(--charge), var(--track) 0) border-box;
+  background-clip: border-area;
+}
+@supports not (background-clip: border-area) {
+  #bookProgress {
+    border: 0;
+    mask-image: radial-gradient(closest-side, transparent 84%, black 88%);
+  }
+}
+@media (forced-colors: active) {
+  #bookProgress {
+    forced-color-adjust: none;
+    --gold: CanvasText;
+    --track: Canvas;
+  }
+}
+#bookHud[data-cooldown="0"] #bookProgress {
+  opacity: 0;
 }
 #keys {
   bottom: calc(var(--bottom) + 1px);

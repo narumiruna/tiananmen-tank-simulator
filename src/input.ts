@@ -1,4 +1,4 @@
-import { MathUtils } from "three"
+import { MathUtils, Vector2 } from "three"
 import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import { clearNotice, showNotice } from "./i18n"
@@ -18,6 +18,7 @@ export function controls(
   car: Simulation,
   sound: Engine,
   resetScene: () => void,
+  throwBook?: (aim: Vector2) => void,
 ) {
   const pause = get<HTMLDialogElement>("#pauseDialog")
   const denied = get("#lockDenied")
@@ -47,7 +48,7 @@ export function controls(
   }
   const view = { ...initialView }
   const locked = () => document.pointerLockElement === canvas
-  let orbitPointer: number | undefined
+  let right: { id: number; x: number; y: number; dragged: boolean } | undefined
   let orbitGesture = false
   let previousX: number | undefined
   let pendingShot = false
@@ -60,6 +61,7 @@ export function controls(
       view.orbit = car.azimuth - car.heading
       pendingShot = false
     }
+    right = undefined
     view.aiming = active
     view.initial = false
     previousX = undefined
@@ -132,7 +134,7 @@ export function controls(
     pendingShot = false
     clearDrive()
     touches.clear()
-    orbitPointer = previousX = undefined
+    right = previousX = undefined
   }
   function suspend() {
     restoreLock = locked()
@@ -302,10 +304,25 @@ export function controls(
   canvas.onpointerenter = (e) => {
     if (view.overhead && !paused() && e.pointerType === "mouse") point(e)
   }
+  function toss(e: PointerEvent) {
+    if (paused() || !throwBook) return
+    const aim = new Vector2()
+    if (!view.aiming || view.overhead) {
+      const rect = canvas.getBoundingClientRect()
+      aim.set(
+        (2 * (e.clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (e.clientY - rect.top)) / rect.height,
+      )
+      if (Math.abs(aim.x) > 1 || Math.abs(aim.y) > 1) return
+    }
+    sound.unlock()
+    throwBook(aim)
+  }
   canvas.onpointerdown = (e) => {
     if (paused()) return
     if (view.overhead) {
       point(e)
+      if (e.pointerType === "mouse" && e.button === 2) toss(e)
       return
     }
     if (e.pointerType === "mouse") {
@@ -314,8 +331,9 @@ export function controls(
         else void enter()
         return
       }
-      if (e.button !== 2 || view.aiming) return
-      orbitPointer = e.pointerId
+      if (e.button !== 2) return
+      if (view.aiming) return toss(e)
+      right = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false }
     } else {
       if (locked()) return
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -325,8 +343,17 @@ export function controls(
     }
     canvas.setPointerCapture(e.pointerId)
   }
-  canvas.onlostpointercapture = (e) => {
-    if (orbitPointer === e.pointerId) orbitPointer = undefined
+  function releaseRight(e: PointerEvent) {
+    if (!right || right.id !== e.pointerId) return
+    const { x, y, dragged } = right
+    right = undefined
+    if (!dragged && Math.hypot(e.clientX - x, e.clientY - y) <= 5) toss(e)
+  }
+  canvas.onpointerup = (e) => {
+    if (e.button === 2) releaseRight(e)
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    if (right?.id === e.pointerId) right = undefined
     touches.delete(e.pointerId)
     previousX = undefined
   }
@@ -334,7 +361,14 @@ export function controls(
     previousX = undefined
   }
   canvas.onpointermove = (e) => {
-    if (paused() || locked()) return
+    if (paused()) return
+    // With one mouse button held, the second press/release arrives as pointermove.
+    if (e.pointerType === "mouse") {
+      if (e.button === 2 && !(e.buttons & 2)) releaseRight(e)
+      if (e.button === 2 && e.buttons & 2 && (view.aiming || view.overhead)) toss(e)
+      if (e.button === 0 && e.buttons & 1 && locked()) fire()
+    }
+    if (locked()) return
     if (view.overhead) return point(e)
     const finger = touches.get(e.pointerId)
     if (finger) {
@@ -343,8 +377,17 @@ export function controls(
       else if (!orbitGesture) aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
       finger.x = e.clientX
       finger.y = e.clientY
-    } else if (e.pointerId === orbitPointer) orbit(e.movementX, e.movementY)
-    else if (e.pointerType === "mouse" && view.aiming) {
+    } else if (right && e.pointerId === right.id) {
+      if (right.dragged) orbit(e.movementX, e.movementY)
+      else {
+        const dx = e.clientX - right.x
+        const dy = e.clientY - right.y
+        if (Math.hypot(dx, dy) > 5) {
+          right.dragged = true
+          orbit(dx, dy)
+        }
+      }
+    } else if (e.pointerType === "mouse" && view.aiming) {
       if (e.buttons & 1) aim(e.movementX, e.movementY)
     } else if (e.pointerType === "mouse") {
       if (previousX !== undefined) car.azimuth += (e.clientX - previousX) * 0.006

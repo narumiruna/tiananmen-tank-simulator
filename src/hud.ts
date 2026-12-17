@@ -1,3 +1,4 @@
+import { bookCooldown as cooldownDuration } from "./book"
 import { context2D, get } from "./dom"
 import {
   flagZ,
@@ -10,6 +11,7 @@ import {
   monumentZ,
   type Simulation,
 } from "./game"
+import { messages } from "./i18n"
 import type { Run } from "./survival/run"
 import { bridgeLength, bridgeNorth, bridges, hallSteps } from "./terrain"
 
@@ -193,8 +195,24 @@ export function instruments() {
   const gear = get("#gear")
   const speed = get("#speed")
   const bar = get<HTMLElement>("#meter")
+  const book = get("#bookHud")
+  const progress = get<HTMLProgressElement>("#bookProgress")
+  const state = get("#bookState")
   let lastAngle = Number.NaN
-  return (car: Simulation, angle: number, labels: string[], run?: Run) => {
+  return (car: Simulation, angle: number, labels: string[], run?: Run, bookCooldown = 0) => {
+    const charge = 100 - Math.ceil((bookCooldown * 100) / cooldownDuration)
+    if (progress.value !== charge) {
+      progress.value = charge
+      progress.style.setProperty("--charge", `${charge}%`)
+    }
+    const seconds = Math.ceil(bookCooldown)
+    if (book.dataset.cooldown !== String(seconds) || lastLabels !== labels) {
+      book.dataset.cooldown = String(seconds)
+      state.textContent = seconds ? String(seconds) : ""
+      progress.ariaValueText = seconds
+        ? messages.bookSeconds.replace("{n}", String(seconds))
+        : messages.bookReady
+    }
     const kmh = Math.round(Math.abs(car.speed) * 3.6)
     const direction = !kmh ? "N" : car.speed > 0 ? "D" : "R"
     if (gear.textContent !== direction) gear.textContent = direction

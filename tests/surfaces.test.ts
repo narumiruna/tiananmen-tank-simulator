@@ -58,6 +58,25 @@ test("ground hits follow the surface, while empty sky has no contact point", () 
   expect(pickSurface(camera, [ground])).toBeUndefined()
 })
 
+test("hidden overhead structures do not absorb a throw, and a saved contact survives camera motion", () => {
+  const camera = new T.OrthographicCamera(-5, 5, 5, -5, 0.1, 60)
+  const wall = new T.Mesh(new T.PlaneGeometry(10, 10))
+  wall.position.z = -10
+  const hidden = new T.Group()
+  hidden.visible = false
+  const screen = wall.clone()
+  screen.position.z = -5
+  hidden.add(screen)
+  const hit = pickSurface(camera, [hidden, wall], new T.Vector2(0.5, 0.25))
+  if (!hit) throw new Error("Missing target")
+  expect(hit.object).toBe(wall)
+  expect(hit.point.distanceTo(new T.Vector3(2.5, 1.25, -10))).toBeLessThan(1e-9)
+  camera.position.set(50, 20, 10)
+  expect(pickSurface(camera, [wall], hit)?.object).toBe(wall)
+  wall.position.z -= 1
+  expect(pickSurface(camera, [wall], hit)).toBeUndefined()
+})
+
 test("effects face the viewer on both sides of a flag", () => {
   const camera = new T.PerspectiveCamera()
   const flag = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({ side: T.DoubleSide }))

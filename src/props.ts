@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { crateBoards } from "./crate"
 import { context2D } from "./dom"
 import { coneHalfWidth, contactHeading, type Simulation } from "./game"
-import { pickSurface, type Surface } from "./surfaces"
+import { type Aim, pickSurface, type Surface } from "./surfaces"
 import { tint } from "./tint"
 import { trails } from "./trails"
 
@@ -148,8 +148,8 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     reset,
     mud: tracks.mud,
     puff,
-    pick(camera: T.Camera, scenery: T.Group): Surface | undefined {
-      const hit = pickSurface(camera, [scenery, pieces, cones])
+    pick(camera: T.Camera, scenery: T.Group, aim?: Aim): Surface | undefined {
+      const hit = pickSurface(camera, [scenery, pieces, cones], aim)
       if (!hit) return
       const { object, instanceId: id } = hit
       let kind: Surface["kind"] = "masonry"

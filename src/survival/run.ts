@@ -1,3 +1,4 @@
+import { BookThrow, bookDamage, bookRadius } from "../book"
 import { footprint } from "../footprint"
 import { clear, contactHeading, type Position, type Simulation } from "../game"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
@@ -31,6 +32,7 @@ export class Run {
   readonly overhead: boolean
   readonly developer: boolean
   readonly progress: Progress
+  readonly book = new BookThrow()
   enemies: Enemy[] = []
   effects: Effect[] = []
   hits: Hit[] = []
@@ -90,6 +92,7 @@ export class Run {
       due: this.due === Infinity ? null : this.due,
       arrivalUntil: this.arrivalUntil,
       progress: this.progress.checkpoint(),
+      book: this.book.checkpoint(),
       shots: this.overhead ? this.shots.map((shot) => ({ ...shot })) : undefined,
       living: this.enemies.length,
       sources: sources.map((source) => ({ ...source, abilities: [...source.abilities] })),
@@ -106,6 +109,7 @@ export class Run {
     this.due = state.due ?? Infinity
     this.arrivalUntil = state.arrivalUntil
     this.progress.restore(state.progress)
+    this.book.restore(state.book)
     this.shots = this.overhead
       ? (state.shots ?? []).map(({ x, z, angle, age }) => ({ x, z, angle, age }))
       : []
@@ -143,7 +147,7 @@ export class Run {
     return this.time < this.arrivalUntil ? "arrival" : null
   }
 
-  step(dt: number, car: Simulation, visible: Visible, impact?: Position) {
+  step(dt: number, car: Simulation, visible: Visible, impact?: Position, blast?: Position) {
     if (this.over || this.progress.choices.length) return
     this.paths.follow(car)
     if (this.time === 0) this.spawnWave(car, visible)
@@ -158,8 +162,8 @@ export class Run {
         untilBatch > epsilon ? untilBatch : Infinity,
       )
       this.time += delta
-      this.tick(delta, car, visible, impact)
-      impact = undefined
+      this.tick(delta, car, visible, impact, blast)
+      impact = blast = undefined
       dt -= delta
     } while (dt > epsilon && !this.over && !this.progress.choices.length)
   }
@@ -214,7 +218,7 @@ export class Run {
     this.due = Infinity
   }
 
-  private tick(dt: number, car: Simulation, visible: Visible, impact?: Position) {
+  private tick(dt: number, car: Simulation, visible: Visible, impact?: Position, blast?: Position) {
     this.finalLevelFrom = this.progress.level
     this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
     if (this.overhead && this.progress.fire()) {
@@ -228,6 +232,7 @@ export class Run {
     for (const enemy of this.enemies) {
       // Resolve both sides of a contact before deciding who survived.
       const exploded = enemy.hp > 0 && this.attack(enemy, car, dt)
+      if (blast && distance(blast, enemy) <= bookRadius) this.hit(enemy, bookDamage)
       for (const point of impacts) {
         if (distance(point, enemy) <= this.progress.stat("radius"))
           this.hit(enemy, this.progress.stat("damage"))
