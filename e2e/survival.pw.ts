@@ -1013,7 +1013,7 @@ test("a free-mode right click throws only on release; drags, sky and cancelled g
   await page.evaluate(() => new Promise(requestAnimationFrame))
   expect(await cooldown()).toBe("0")
   await page.mouse.up({ button: "right" })
-  await expect(book).toHaveText(/^\d{1,2}$/)
+  await expect(book).toHaveText(/^\s*(?:10|[1-9])\s*$/)
   await expect(page.locator("#bookProgress")).toHaveAttribute("aria-valuetext", /^\d+ s$/)
   await expect(stage).not.toHaveAttribute("data-aiming")
   await page.keyboard.press("r")
