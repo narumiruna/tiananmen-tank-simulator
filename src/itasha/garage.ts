@@ -1,6 +1,5 @@
 import { get } from "../dom"
 import { messages, translate } from "../i18n"
-import { createDesign } from "./design"
 import markup from "./garage.html?raw"
 import { setupPicker } from "./picker"
 import { setupPosters } from "./posters"
@@ -16,7 +15,10 @@ import {
   type Summary,
   saveGarageView,
 } from "./storage"
+import { winnieId } from "./winnie"
 import "./garage.css"
+
+export type GarageItem = Summary | { id: null | typeof winnieId; name: string; builtIn: true }
 
 type Visit = { view: GarageView; selected?: string | null }
 
@@ -54,8 +56,8 @@ function mount(back: () => void, visit?: Visit) {
   const panel = get("#garageViews")
   const choices = panel.querySelectorAll<HTMLButtonElement>("[data-view-choice]")
   const tiles: HTMLButtonElement[] = []
-  let items: Summary[] = []
-  let selection = garageSelection([], null)
+  let items: GarageItem[] = []
+  let selection = garageSelection([null], null)
   let view: GarageView = visit?.view ?? "ring"
   let detail = false
   let wallTop = 0
@@ -92,9 +94,9 @@ function mount(back: () => void, visit?: Visit) {
   function labels() {
     const id = selection.selected
     const applied = id === selection.active
-    const title = items[selection.index - 1]?.name ?? messages.garageOriginal
+    const item = items[selection.index]
     const name = get("#garageName")
-    name.textContent = name.title = title
+    name.textContent = name.title = item.name
     get("#garagePosition").textContent = `${selection.index + 1} / ${tiles.length}`
     get("#garageStatus").textContent = applied ? messages.inUse : messages.garagePreview
     apply.textContent = applied
@@ -104,12 +106,12 @@ function mount(back: () => void, visit?: Visit) {
         : messages.garageApply
     spin.disabled = reset.disabled = !ready
     apply.disabled = applied || !ready || locked
-    edit.hidden = remove.hidden = id === null
+    edit.hidden = remove.hidden = "builtIn" in item
     remove.disabled = locked
     edit.disabled = !ready || locked
     for (const [i, tile] of tiles.entries()) {
       tile.ariaCurrent = String(i === selection.index)
-      get("strong", tile).hidden = (items[i - 1]?.id ?? null) !== selection.active
+      get("strong", tile).hidden = items[i].id !== selection.active
       const offset = selection.relative(i)
       tile.dataset.offset = String(offset)
       tile.hidden = detail || (view === "ring" && Math.abs(offset) !== 1)
@@ -153,9 +155,7 @@ function mount(back: () => void, visit?: Visit) {
     canvas.style.visibility = "hidden"
     labels()
     try {
-      const design = await selection.load((id) =>
-        id === null ? Promise.resolve(createDesign()) : loadDesign(id),
-      )
+      const design = await selection.load(loadDesign)
       if (!design || signal.aborted) return
       current.update(design)
       if (direction && view === "ring" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -198,7 +198,7 @@ function mount(back: () => void, visit?: Visit) {
   }
 
   function shift(step: number) {
-    if (tiles.length > 1) choose(selection.index + step)
+    choose(selection.index + step)
   }
   prev.onclick = () => shift(-1)
   next.onclick = () => shift(1)
@@ -261,8 +261,8 @@ function mount(back: () => void, visit?: Visit) {
   }
 
   remove.onclick = () => {
-    const item = items[selection.index - 1]
-    if (locked || !item) return
+    const item = items[selection.index]
+    if (locked || "builtIn" in item) return
     get("#garageDeleteName").textContent = item.name
     confirmDelete.returnValue = "cancel"
     confirmDelete.onclose = async () => {
@@ -306,7 +306,10 @@ function mount(back: () => void, visit?: Visit) {
     }
   }
   add.onclick = () => void studio()
-  edit.onclick = () => void studio(items[selection.index - 1])
+  edit.onclick = () => {
+    const item = items[selection.index]
+    if (!("builtIn" in item)) void studio(item)
+  }
   leave.onclick = () => {
     if (locked) return
     if (detail) {
@@ -351,27 +354,28 @@ function mount(back: () => void, visit?: Visit) {
       const [library, preference] = await Promise.all([gallery(), visit?.view ?? garageView()])
       if (signal.aborted) return
       view = preference
-      items = library.items
+      items = [
+        { id: null, name: messages.garageOriginal, builtIn: true },
+        { id: winnieId, name: messages.garageWinnie, builtIn: true },
+        ...library.items,
+      ]
       selection = garageSelection(
         items.map((item) => item.id),
         library.active,
         visit?.selected,
       )
       const template = get<HTMLTemplateElement>("#garageCard")
-      for (const [i, item] of [null, ...items].entries()) {
+      for (const [i, item] of items.entries()) {
         const tile = get<HTMLButtonElement>("button", template.content).cloneNode(
           true,
         ) as HTMLButtonElement
-        const name = item?.name ?? messages.garageOriginal
-        get("span", tile).textContent = tile.title = name
+        get("span", tile).textContent = tile.title = item.name
         get("strong", tile).textContent = messages.inUse
         tile.onclick = () => choose(i)
         tiles.push(tile)
         cards.append(tile)
       }
-      prev.hidden = tiles.length < 2
-      next.hidden = tiles.length < 2
-      get("#garageEmpty").hidden = items.length > 0
+      get("#garageEmpty").hidden = library.items.length > 0
       toggle.disabled = false
       browse.hidden = false
       display()

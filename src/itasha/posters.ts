@@ -1,9 +1,10 @@
-import { createDesign, type Design } from "./design"
-import { loadDesign, type Summary } from "./storage"
+import type { Design } from "./design"
+import type { GarageItem } from "./garage"
+import { loadDesign } from "./storage"
 
 // Older summaries contain flat painted panels. Upgrade visible cards in memory,
 // one at a time, without moving the player's camera or rewriting the collection.
-export function setupPosters(signal: AbortSignal, images: HTMLImageElement[], items: Summary[]) {
+export function setupPosters(signal: AbortSignal, images: HTMLImageElement[], items: GarageItem[]) {
   const pending = new Set<HTMLImageElement>()
   const urls = new Map<HTMLImageElement, string>()
   let render: ((design: Design) => Promise<Blob | null>) | undefined
@@ -21,9 +22,9 @@ export function setupPosters(signal: AbortSignal, images: HTMLImageElement[], it
     running = true
     for (const image of pending) {
       pending.delete(image)
-      const item = items[images.indexOf(image) - 1]
+      const item = items[images.indexOf(image)]
       try {
-        const design = item ? await loadDesign(item.id) : createDesign()
+        const design = await loadDesign(item.id)
         if (signal.aborted) return
         const poster = await render(design)
         if (signal.aborted) return
@@ -44,9 +45,11 @@ export function setupPosters(signal: AbortSignal, images: HTMLImageElement[], it
     void fill()
   })
   images.forEach((image, index) => {
-    const item = items[index - 1]
+    const item = items[index]
     image.loading = "lazy"
-    if (item?.poster) {
+    if ("builtIn" in item) {
+      observer.observe(image)
+    } else if (item.poster) {
       image.onerror = () => {
         image.onerror = null
         show(image, item.thumbnail)
@@ -54,7 +57,7 @@ export function setupPosters(signal: AbortSignal, images: HTMLImageElement[], it
       }
       show(image, item.poster)
     } else {
-      if (item) show(image, item.thumbnail)
+      show(image, item.thumbnail)
       observer.observe(image)
     }
   })

@@ -2,6 +2,7 @@ import { context2D } from "../dom"
 import {
   blankCanvas,
   compose,
+  createDesign,
   type Design,
   dimensions,
   type Face,
@@ -9,6 +10,7 @@ import {
   type Sticker,
 } from "./design"
 import { imageDimensions, stickerCount, stickerEdge, stickerPixels } from "./images"
+import { winnieDesign, winnieId } from "./winnie"
 
 export type GarageView = "ring" | "strip" | "wall"
 export type Summary = { id: string; name: string; thumbnail: Blob; poster?: Blob }
@@ -185,6 +187,7 @@ export async function saveDesign(
   apply: boolean,
   poster?: Blob | null,
 ) {
+  if (id === winnieId) throw new Error("Cannot overwrite a built-in design")
   const database = databaseName()
   const key = id ?? crypto.getRandomValues(new Uint32Array(4)).join("-")
   const [data, preview] = await Promise.all([mapLayers(design, png), thumbnail(design)])
@@ -230,13 +233,17 @@ export async function gallery() {
   for (const item of summaries.result) {
     if (
       typeof item?.id === "string" &&
+      item.id !== winnieId &&
       typeof item.name === "string" &&
       item.thumbnail instanceof Blob
     ) {
       items.push(summary(item.id, item.name, item.thumbnail, item.poster))
     }
   }
-  const active = items.find(({ id }) => id === selected.result)?.id ?? null
+  const active =
+    selected.result === winnieId
+      ? winnieId
+      : (items.find(({ id }) => id === selected.result)?.id ?? null)
   return { items, active }
 }
 
@@ -249,6 +256,10 @@ export async function activate(id: string | null) {
       settings.delete("active")
       return
     }
+    if (id === winnieId) {
+      settings.put(id, "active")
+      return
+    }
     const key = tx.objectStore("designs").getKey(id)
     key.onsuccess = () => {
       if (key.result === undefined) tx.abort()
@@ -258,6 +269,7 @@ export async function activate(id: string | null) {
 }
 
 export async function deleteDesign(id: string) {
+  if (id === winnieId) throw new Error("Cannot delete a built-in design")
   await transaction(["designs", "summaries", "settings"], "readwrite", (tx) => {
     tx.objectStore("designs").delete(id)
     tx.objectStore("summaries").delete(id)
@@ -297,7 +309,9 @@ async function decode(data: Layers<Blob>): Promise<Design> {
   return mapLayers(data, decodeImage, () => blankCanvas(...dimensions.upper))
 }
 
-export async function loadDesign(id: string): Promise<Design> {
+export async function loadDesign(id: string | null): Promise<Design> {
+  if (id === null) return createDesign()
+  if (id === winnieId) return winnieDesign()
   const data = await transaction(["designs"], "readonly", (tx) => tx.objectStore("designs").get(id))
   return decode(data.result)
 }
@@ -306,14 +320,16 @@ export async function activeDesign(): Promise<Design | null> {
   try {
     // Resolve the selected ID and its payload in one snapshot, even across tabs.
     let request: IDBRequest<Layers<Blob>> | undefined
-    await transaction(["settings", "designs"], "readonly", (tx) => {
+    const active = await transaction(["settings", "designs"], "readonly", (tx) => {
       const selected = tx.objectStore("settings").get("active")
       selected.onsuccess = () => {
-        if (typeof selected.result === "string") {
+        if (typeof selected.result === "string" && selected.result !== winnieId) {
           request = tx.objectStore("designs").get(selected.result)
         }
       }
+      return selected
     })
+    if (active.result === winnieId) return await winnieDesign()
     const saved = request?.result
     return saved ? await decode(saved) : null
   } catch {

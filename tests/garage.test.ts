@@ -1,16 +1,14 @@
 import { expect, test, vi } from "vitest"
 import { garageSelection } from "../src/itasha/selection"
 
-test("the original is always available and only one neighbor appears for two looks", () => {
-  const empty = garageSelection([], null)
-  empty.select(-1)
-  expect(empty.selected).toBeNull()
-  expect(empty.relative(0)).toBe(0)
-  const pair = garageSelection(["a"], "a")
+test("the two built-in looks wrap with only one neighbor", () => {
+  const pair = garageSelection([null, "winnie"], "winnie")
   expect(pair.relative(0)).toBe(1)
   pair.select(2)
   expect(pair.selected).toBeNull()
-  expect(pair.active).toBe("a")
+  expect(pair.active).toBe("winnie")
+  pair.select(-1)
+  expect(pair.selected).toBe("winnie")
 })
 
 test("returning to a saved ID prefers it over the active one, falling back after deletion", () => {
@@ -18,21 +16,17 @@ test("returning to a saved ID prefers it over the active one, falling back after
     { id: "a", name: "same" },
     { id: "b", name: "same" },
   ]
-  const picks = garageSelection(
-    works.map((item) => item.id),
-    "a",
-    "b",
-  )
+  const picks = garageSelection([null, ...works.map((item) => item.id)], "a", "b")
   expect(picks.selected).toBe("b")
   expect(picks.relative(0)).toBe(1)
   expect(picks.relative(1)).toBe(-1)
-  expect(garageSelection(["a"], "a", "b").selected).toBe("a")
-  expect(garageSelection(["a"], null, "b").selected).toBeNull()
-  expect(garageSelection(["a"], "a", null).selected).toBeNull()
+  expect(garageSelection([null, "a"], "a", "b").selected).toBe("a")
+  expect(garageSelection([null, "a"], null, "b").selected).toBeNull()
+  expect(garageSelection([null, "a"], "a", null).selected).toBeNull()
 })
 
 test("changing the preview never applies it and a failed write keeps the previous look", async () => {
-  const picks = garageSelection(["a", "b"], "a")
+  const picks = garageSelection([null, "a", "b"], "a")
   picks.select(2)
   const save = vi.fn().mockRejectedValueOnce(new Error("blocked")).mockResolvedValue(undefined)
   await expect(picks.apply(save)).rejects.toThrow("blocked")
@@ -47,7 +41,7 @@ test("changing the preview never applies it and a failed write keeps the previou
 })
 
 test("only the latest preview can be shown, even after returning to the same item", async () => {
-  const picks = garageSelection(["a", "b"], "a")
+  const picks = garageSelection([null, "a", "b"], "a")
   const slow = Promise.withResolvers<string>()
   const first = picks.load(() => slow.promise)
   picks.select(2)

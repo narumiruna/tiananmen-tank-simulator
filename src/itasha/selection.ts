@@ -1,7 +1,6 @@
 // A selection is a preview, not a write to the active design.
 type Id = string | null
-export function garageSelection(ids: string[], active: Id, preferred?: Id) {
-  const order = [null, ...ids]
+export function garageSelection(order: Id[], active: Id, preferred?: Id) {
   let index = order.indexOf(preferred === undefined ? active : preferred)
   if (index < 0) index = Math.max(0, order.indexOf(active))
   let revision = 0

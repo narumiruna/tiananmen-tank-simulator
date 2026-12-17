@@ -237,7 +237,7 @@ test("canceling a save keeps the draft; editing and copying preserve garage sele
   await expect(dialog).toBeHidden()
   await page.click("#leaveStudio")
   await expect(page.locator("#garageName")).toHaveText("Renamed")
-  await expect(page.locator("#garageCards button")).toHaveCount(2) // Stock and the renamed design.
+  await expect(page.locator("#garageCards button")).toHaveCount(3) // Built-ins and the renamed design.
   await page.click("#garageEdit")
   // Give the same-name copy a different base to identify it after abandoning a blank draft.
   await page.click("#paintModel")
@@ -363,7 +363,7 @@ test("paint, paste and edit independent stickers, save copies and discard only u
   await page.click("#garageDelete")
   await expect(page.locator("#garageDeleteName")).toHaveText("A")
   await page.click('[value="cancel"]')
-  await expect(page.locator("#garageCards button")).toHaveCount(3)
+  await expect(page.locator("#garageCards button")).toHaveCount(4)
   await page.click("#garageEdit")
   await layout(page, "a")
   await expect(stickers).toHaveCount(2)

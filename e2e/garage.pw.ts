@@ -38,16 +38,17 @@ test.beforeEach(async ({ page }) => {
   await page.selectOption("#language", "en")
 })
 
-test("a clean garage offers stock and the three unnumbered choices without creating designs", async ({
+test("a clean garage offers both built-ins and three browse modes without creating designs", async ({
   page,
 }) => {
   await page.selectOption("#language", "zh-TW")
   const garage = page.getByRole("button", { name: "車庫", exact: true })
   await garage.press("Enter")
   await expect(page.locator("#garageEmpty")).toBeVisible()
-  await expect(
-    page.locator("#garageEdit, #garageDelete, #garageNext, #garagePrev").filter({ visible: true }),
-  ).toHaveCount(0)
+  await expect(page.locator("#garageEdit, #garageDelete").filter({ visible: true })).toHaveCount(0)
+  await expect(page.locator("#garageNext")).toBeVisible()
+  await expect(page.locator("#garagePrev")).toBeVisible()
+  await expect(page.locator("#garageCards button:visible")).toContainText("維尼")
   await expect(page.locator("#garageApply")).toBeDisabled()
   await expect(page.locator("#garageNew")).toBeEnabled()
   const picker = page.getByRole("button", { name: "瀏覽模式" })
@@ -64,15 +65,76 @@ test("a clean garage offers stock and the three unnumbered choices without creat
   await page.keyboard.press("ArrowLeft")
   await page.keyboard.press("Space")
   await expect(picker).toBeFocused()
-  await expect(page.locator("#garageCards button")).toHaveCount(1)
-  await expect(page.locator("#garageCards button")).toContainText("原廠塗裝")
-  await expect(page.locator("#garageCards img")).toHaveJSProperty("naturalWidth", 384)
+  await expect(page.locator("#garageCards span")).toHaveText(["原廠塗裝", "維尼"])
+  for (const img of await page.locator("#garageCards img").all()) {
+    await expect(img).toHaveJSProperty("naturalWidth", 384)
+  }
   await page.click("#leaveGarage")
   await expect(garage).toBeFocused()
   await page.reload()
   await page.click("#itasha")
   await expect(page.locator("#garage")).toHaveAttribute("data-view", "wall")
   expect(await seed(page, 0)).toEqual([])
+})
+
+test("Winnie survives reload and stays separate from a saved design with the same name", async ({
+  page,
+}) => {
+  await page.evaluate(async (url) => {
+    const db: Storage = await import(url)
+    await db.saveDesign(null, "Winnie", await db.loadDesign(null), false)
+  }, storage)
+  await page.click("#itasha")
+  await expect(page.locator("#garageCards span")).toHaveText(["Original paint", "Winnie", "Winnie"])
+  await page.click("#garageNext")
+  await expect(page.locator("#garagePosition")).toHaveText("2 / 3")
+  await expect(page.locator("#garageEdit")).toBeHidden()
+  await expect(page.locator("#garageDelete")).toBeHidden()
+  const apply = page.locator("#garageApply")
+  await expect(apply).toBeEnabled()
+  expect(await active(page)).toBeNull()
+  await apply.click()
+  await expect(apply).toHaveText("In use")
+  await page.reload()
+  const look = await page.evaluate(async (url) => {
+    const db: Storage = await import(url)
+    const design = await db.activeDesign()
+    if (!design) throw new Error("Missing built-in design")
+    const { top, upper } = design.panels
+    return {
+      color: design.color,
+      stickers: [top, upper].map(({ stickers: [{ image, x, y, scale, angle }] }) => [
+        image.width,
+        image.height,
+        x,
+        y,
+        scale,
+        angle,
+      ]),
+    }
+  }, storage)
+  expect(look).toEqual({
+    color: "#ffbb3d",
+    stickers: [
+      [1024, 992, 512, 304, 1, 0],
+      [768, 768, 384, 384, 1, 0],
+    ],
+  })
+  await page.click("#itasha")
+  await expect(page.locator("#garagePosition")).toHaveText("2 / 3")
+  await expect(apply).toHaveText("In use")
+  await page.click("#garageNext")
+  await expect(page.locator("#garageEdit")).toBeEnabled()
+  await page.click("#garageDelete")
+  await page.click('#garageDeleteDialog [value="delete"]')
+  await expect(page.locator("#garagePosition")).toHaveText("2 / 2")
+  await expect(apply).toHaveText("In use")
+  expect(await seed(page, 0)).toEqual([])
+  await page.click("#garagePrev")
+  await expect(apply).toHaveText("Restore original")
+  await apply.click()
+  await expect(apply).toHaveText("In use")
+  expect(await active(page)).toBeNull()
 })
 
 test("changing views preserves orbit, zoom and preview without applying, and wall detail returns focus", async ({
@@ -84,6 +146,7 @@ test("changing views preserves orbit, zoom and preview without applying, and wal
   const name = page.locator("#garageName")
   const model = page.locator("#garageModel")
   const apply = page.locator("#garageApply")
+  await page.click("#garageNext")
   await page.click("#garageNext")
   await expect(name).toHaveText(a.name)
   await page.click("#garageViewToggle")
@@ -112,9 +175,10 @@ test("changing views preserves orbit, zoom and preview without applying, and wal
   const pose = await frame()
   await view(page, "strip")
   await expect(page.locator("#garageCards [aria-current=true]")).toContainText(b.name)
-  await expect(page.locator("#garageCards button").nth(1).locator("strong")).toBeVisible()
+  const cards = page.locator("#garageCards button")
+  await expect(cards.filter({ hasText: a.name }).locator("strong")).toBeVisible()
   await view(page, "wall")
-  const card = page.locator("#garageCards button").nth(2)
+  const card = cards.filter({ hasText: b.name })
   await card.click()
   await expect(model).toBeVisible()
   await page.click("#leaveGarage")
@@ -136,6 +200,7 @@ test("changing views preserves orbit, zoom and preview without applying, and wal
   await page.click("#leaveGarage")
   await page.click("#itasha")
   await expect(name).toHaveText(a.name)
+  await page.click("#garagePrev")
   await page.click("#garagePrev")
   await expect(apply).toHaveText("Restore original")
   await apply.click()
@@ -164,6 +229,13 @@ test("only visible legacy cards request layers; one canvas survives rapid change
   await expect(side).toHaveCount(2)
   await expect(side.first()).toHaveJSProperty("naturalWidth", 384)
   await expect(side.last()).toHaveJSProperty("naturalWidth", 384)
+  expect(reads).toEqual([items.at(-1)?.id])
+  await page.click("#garageNext")
+  await expect(page.locator("#garageApply")).toBeEnabled()
+  await expect(page.locator("#garageCards [data-offset='1'] img")).toHaveJSProperty(
+    "naturalWidth",
+    384,
+  )
   expect(new Set(reads)).toEqual(new Set([items[0].id, items.at(-1)?.id]))
   const canvas = await page.locator("#garageModel").elementHandle()
   await page.evaluate(() => {
@@ -258,6 +330,7 @@ test("deleting a preview requires confirmation and only deleting the active desi
   const [a, b] = await seed(page, 2)
   await page.click("#itasha")
   await page.click("#garageNext")
+  await page.click("#garageNext")
   await page.click("#garageApply")
   await expect(page.locator("#garageApply")).toHaveText("In use")
   await page.click("#garageNext")
@@ -269,7 +342,7 @@ test("deleting a preview requires confirmation and only deleting the active desi
   await expect(dialog.locator('[value="cancel"]')).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(remove).toBeFocused()
-  await expect(page.locator("#garageCards button")).toHaveCount(3)
+  await expect(page.locator("#garageCards button")).toHaveCount(4)
   await page.evaluate(() => {
     const original = IDBObjectStore.prototype.delete
     IDBObjectStore.prototype.delete = function (key) {
@@ -288,7 +361,7 @@ test("deleting a preview requires confirmation and only deleting the active desi
   await confirm.click()
   await expect(page.locator("#garageName")).toHaveText(a.name)
   expect(await active(page)).toBe(a.id)
-  await expect(page.locator("#garageCards button")).toHaveCount(2)
+  await expect(page.locator("#garageCards button")).toHaveCount(3)
   await view(page, "wall")
   await page.locator("#garageCards button").last().click()
   await remove.click()
@@ -296,31 +369,26 @@ test("deleting a preview requires confirmation and only deleting the active desi
   await confirm.click()
   await expect(page.locator("#garage")).toHaveAttribute("data-view", "wall")
   await expect(page.locator("#garageEmpty")).toBeVisible()
-  await expect(page.locator("#garageCards button")).toHaveCount(1)
+  await expect(page.locator("#garageCards span")).toHaveText(["Original paint", "Winnie"])
   expect(await active(page)).toBeNull()
 })
 
 test.describe("touch garage", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
-  test("one saved look has one neighbor; dragging the model stops auto-rotation, swiping outside cycles", async ({
+  test("one saved look joins both built-ins; dragging stops auto-rotation, swiping outside cycles", async ({
     page,
   }) => {
     const [a] = await seed(page, 1)
     await page.route("**/models/kestrel.glb", (route) => route.abort(), { times: 1 })
     await page.tap("#itasha")
     await expect(page.locator("#garageError")).toBeVisible()
-    await expect(page.locator("#garageCards button:visible img")).toHaveJSProperty(
-      "naturalWidth",
-      256,
-    )
-    await page.tap("#retryGarage")
-    await expect(page.locator("#garageCards button:visible img")).toHaveJSProperty(
-      "naturalWidth",
-      384,
-    )
     const side = page.locator("#garageCards button:visible")
-    await expect(side).toHaveCount(1)
-    await side.tap()
+    const saved = side.filter({ hasText: a.name })
+    await expect(side).toHaveCount(2)
+    await expect(saved.locator("img")).toHaveJSProperty("naturalWidth", 256)
+    await page.tap("#retryGarage")
+    await expect(saved.locator("img")).toHaveJSProperty("naturalWidth", 384)
+    await saved.tap()
     await expect(page.locator("#garageName")).toHaveText(a.name)
     await expect(page.locator("#garageEdit")).toBeEnabled()
     await page.tap("#garageSpin")
@@ -345,6 +413,8 @@ test.describe("touch garage", () => {
     await page.tap("#garageViewToggle")
     await page.tap("#garageNext")
     await expect(page.locator("#garageName")).toHaveText("Original paint")
+    await page.tap("#garageNext")
+    await expect(page.locator("#garageName")).toHaveText("Winnie")
     await page.tap("#garageNext")
     await expect(page.locator("#garageName")).toHaveText(a.name)
   })
