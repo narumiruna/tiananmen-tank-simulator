@@ -365,9 +365,6 @@ progress::-moz-progress-bar {
 }
 
 /* Pause, upgrade and results dialogs. */
-#game[data-survival] .pauseActions {
-  grid-template-columns: 1fr;
-}
 #pauseStats,
 .legend {
   display: flex;

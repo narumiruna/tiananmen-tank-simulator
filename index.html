@@ -245,9 +245,18 @@
           </div>
           <div class="pauseActions">
             <button type="button" class="freeOnly" id="restart" data-i18n="resetScene"></button>
+            <button type="button" class="survival" id="restartRun" data-i18n="restartRun" aria-haspopup="dialog"></button>
             <button type="button" class="primary" id="resume" data-i18n="resume"></button>
           </div>
           <button type="button" id="backToMenu" data-i18n="backToMenu"></button>
+        </dialog>
+        <dialog id="restartDialog" aria-labelledby="restartTitle" aria-describedby="restartWarning">
+          <h2 id="restartTitle" data-i18n="restartTitle">Restart this run?</h2>
+          <p id="restartWarning" data-i18n="restartWarning"></p>
+          <form method="dialog" class="optionActions" aria-labelledby="restartTitle">
+            <button type="submit" id="cancelRestart" class="primary" data-i18n="cancel" autofocus></button>
+            <button type="button" id="confirmRestart" data-i18n="restartRun"></button>
+          </form>
         </dialog>
         <dialog id="upgradeDialog" aria-labelledby="upgradeTitle" closedby="none">
           <h2 id="upgradeTitle" data-i18n="upgrade" tabindex="-1" autofocus>Choose an upgrade</h2>

@@ -144,6 +144,7 @@ type Actions = {
 export function createSurvivalUI(run: Run, actions: Actions) {
   const hud = createHud(run)
   const { progress } = run
+  const restart = get<HTMLDialogElement>("#restartDialog")
   const upgrade = get<HTMLDialogElement>("#upgradeDialog")
   const results = get<HTMLDialogElement>("#resultsDialog")
   const choices = get("#choices")
@@ -247,6 +248,8 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   )
   window.addEventListener("blur", release, { signal })
   save.addEventListener("click", () => choose(null), { signal })
+  get("#restartRun").addEventListener("click", () => restart.showModal(), { signal })
+  get("#confirmRestart").addEventListener("click", actions.retry, { signal })
   get("#retry").addEventListener("click", actions.retry, { signal })
   get("#resultsMenu").addEventListener("click", actions.menu, { signal })
   get("#stage").setAttribute(
@@ -274,6 +277,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
     dispose() {
       events.abort()
       window.clearTimeout(timer)
+      restart.close()
       results.close()
       upgrade.close()
       choices.replaceChildren()
