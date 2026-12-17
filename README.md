@@ -130,7 +130,7 @@ npm run dev
 
 - 車庫使用為本專案生成的原創[機庫靜態背景](public/garage.webp)。主選單與工作室仍共用[遊戲場景的靜態背景](public/menu.webp)。車庫與工作室只載入車輛的 3D 模型，不載入 3D 廣場。首次選擇「生存模式」、「俯視生存」或「自由模式」時才載入共用 3D 場景，返回主選單後停止更新與繪製。
 - [Blender 原始檔](art/kestrel.blend)保留可編輯的零件與共用網格。[遊戲用 GLB](public/models/kestrel.glb)合併靜態網格並烘焙頂點遮蔭。車身 `Hull`、砲塔 `Turret`、砲管 `Barrel`、履帶 `PadL` / `PadR` 和車輪 `WheelL` / `WheelR` 由 [vehicle.ts](src/vehicle.ts) 分別更新。砲管保留拆分前的貼圖座標，子節點 `FlashOrigin` 標示閃光位置。
-- [gate.ts](src/gate.ts) 建立城樓、金水橋、華表與旗幟；[world.ts](src/world.ts) 建立廣場與周邊地標。[貼圖](public/textures/)隨遊戲載入，遊玩時不必連線到參考網站。
+- [gate.ts](src/gate.ts) 建立城樓、金水橋、華表與旗幟；[world.ts](src/world.ts) 建立廣場與周邊地標。廣場主旗與城樓兩側的八面旗共用一張五星紅旗貼圖，正反兩面都能看見五星隨旗面飄動。[貼圖](public/textures/)隨遊戲載入，遊玩時不必連線到參考網站。
 - 城樓正中央的[毛澤東肖像](public/textures/gate-portrait.png)使用提供的原始照片，未作放大或調色。
 - [虛構殭屍](src/survival/figures.ts)的服裝取材自 1949 年至今中國的日常生活，從中山裝式工作服、復古運動服、工廠吊帶褲和反光背心，到現代外送員的保溫箱。頭目沿用對應服裝，另有突變特徵。
 - 自由模式的[路人](src/pedestrians.ts)沿橋口兩側的河岸與花壇外側的廣場步道行走，避開上橋通道。暫停時路人會停下，重置後回到出發位置。系統啟用「減少動態效果」時，路人保持靜止。
