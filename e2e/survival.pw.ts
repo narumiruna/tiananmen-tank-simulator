@@ -1020,11 +1020,14 @@ for (const mode of ["survival", "overhead"] as const) {
     await expect(page.locator("#wave")).toHaveText("1")
     await expect(page.locator("#ammoRow")).toBeVisible({ visible: !overhead })
     expect(await page.evaluate(() => window.run.overhead)).toBe(overhead)
-    await page.evaluate(() => window.run.progress.earn(13))
+    // Unlike XP, the parked position cannot change when overhead auto-fire scores a kill.
+    await page.evaluate(() => {
+      window.car.x = -6
+    })
     await page.reload()
     await observeRun(page)
     await entry.click()
-    await expect(page.locator("#xp")).toHaveText("13/80 XP")
+    await expect.poll(() => page.evaluate(() => window.car?.x)).toBe(-6)
     await expect(page.locator("#wave")).toHaveText("1")
     expect(await stored(page, other)).toBe(otherRun)
     const best = overhead ? "tiananmen-tank-simulator.survival.overheadBest" : bestKey
