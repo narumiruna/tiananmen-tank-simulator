@@ -1,5 +1,8 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { BookThrow, releaseTime } from "./book"
+import { createBookBlast } from "./book-blast"
+import { createBookCrew } from "./book-crew"
 import { createBuildingDamage } from "./building-damage"
 import { createOverheadView, positionCamera } from "./camera"
 import { damageTexture } from "./damage-texture"
@@ -20,6 +23,7 @@ import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
+import type { Surface } from "./surfaces"
 import type { CreateSurvival } from "./survival/mode"
 import { preferences } from "./survival/options"
 import { inFlowerBed } from "./terrain"
@@ -43,13 +47,21 @@ export async function createSession(sound: Engine, menu: () => void) {
     if (freeDriving) driveSave.write(car)
     else survival?.save()
   }
-  const [world, model] = await Promise.all([
+  const [world, model, cover] = await Promise.all([
     createWorld(scene),
     new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kestrel.glb`),
+    new T.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/quotations.webp`),
   ])
   const vehicle = createVehicle(model.scene, world.patina)
   const livery = createLivery(model.scene)
   scene.add(model.scene)
+  const turret = model.scene.getObjectByName("Turret")
+  if (!turret) throw new Error("Missing turret")
+  const crew = createBookCrew(scene, turret, cover)
+  const blast = createBookBlast(scene)
+  const freeBook = new BookThrow()
+  const airborne = new T.Vector3()
+  let blastAt = -Infinity
   const props = createProps(scene, car, world.wood)
   const rails = createRailMeshes(world.scenery, car)
   const lights = createLampMeshes(world.scenery, car)
@@ -72,10 +84,8 @@ export async function createSession(sound: Engine, menu: () => void) {
   let dirty = true
   let settleUntil = 0
   let nextRustle = 0
-  const pulse = createPulse(scene, (hit) => {
-    impact = hit.point
+  function hitScenery(hit: Surface) {
     damage.hit(hit, time, reduced.matches)
-    sound.impact(hit.kind)
     if (
       hit.object.userData.flowers ||
       (hit.kind === "masonry" && inFlowerBed(hit.point.x, hit.point.z))
@@ -87,25 +97,76 @@ export async function createSession(sound: Engine, menu: () => void) {
       props.crush(hit.index, false)
       settleUntil = time + 1.15
     }
+  }
+  const pulse = createPulse(scene, (hit) => {
+    impact = hit.point
+    hitScenery(hit)
+    sound.impact(hit.kind)
   })
+  function throwBook(aim: T.Vector2) {
+    const book = survival?.run.book ?? freeBook
+    if (book.cooldown) return
+    const active = overhead?.camera ?? camera
+    const surface = props.pick(active, world.scenery, aim)
+    const hit = survival ? survival.horde.pick(survival.run, active, surface, aim) : surface
+    if (hit) book.start(hit.point, hit === surface ? hit.normal : undefined)
+  }
+  const release = () => crew.pose(releaseTime, reduced.matches)
+  function updateBook(book: BookThrow, dt: number) {
+    const hit = book.advance(dt, release)
+    crew.pose(book.age, reduced.matches, overhead?.camera ?? camera)
+    const flight = book.flight(airborne)
+    if (flight)
+      crew.fly(
+        airborne,
+        flight.progress,
+        reduced.matches,
+        flight.origin,
+        flight.target,
+        flight.height,
+      )
+    if (hit) {
+      const { point, normal } = hit
+      if (normal) {
+        const surface = props.pick(overhead?.camera ?? camera, world.scenery, { point, normal })
+        if (surface) hitScenery(surface)
+      }
+      blastAt = time
+      blast.start(point)
+      sound.bookBlast()
+      if (!reduced.matches) world.react(time)
+    }
+    if (blastAt !== -Infinity) blast.update(time - blastAt, reduced.matches, !!overhead)
+    return hit?.point
+  }
   let lastAzimuth = Number.NaN
   let lastAim = 0
-  const input = controls(canvas, car, sound, () => {
-    props.reset()
-    rails.reset()
-    lights.reset()
-    flowers.reset()
-    soil.reset()
-    nextRustle = 0
-    pulse.reset()
-    impact = undefined
-    damage.reset()
-    sound.stop()
-    world.resetWalkers()
-    time = last = pitch = settleUntil = 0
-    saveProgress()
-    dirty = true
-  })
+  const input = controls(
+    canvas,
+    car,
+    sound,
+    () => {
+      props.reset()
+      rails.reset()
+      lights.reset()
+      flowers.reset()
+      soil.reset()
+      nextRustle = 0
+      pulse.reset()
+      freeBook.restore()
+      blast.reset()
+      blastAt = -Infinity
+      crew.pose(freeBook.age, reduced.matches)
+      impact = undefined
+      damage.reset()
+      sound.stop()
+      world.resetWalkers()
+      time = last = pitch = settleUntil = 0
+      saveProgress()
+      dirty = true
+    },
+    throwBook,
+  )
   const view = input.view
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -188,6 +249,8 @@ export async function createSession(sound: Engine, menu: () => void) {
       if (!reduced.matches) world.react(time)
       pulse.start(time, origin, hit)
     }
+    const book = survival?.run.book ?? freeBook
+    const blastPoint = updateBook(book, dt)
     const kick = pulse.update(time, reduced.matches)
     const lampsMoving = lights.update(dt, reduced.matches)
     flowers.update(dt, reduced.matches)
@@ -198,7 +261,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     if (survival) {
       if (!paused) {
         const previousShot = survival.run.lastShot
-        survival.step(dt, impact)
+        survival.step(dt, impact, blastPoint)
         if (survival.run.lastShot !== previousShot && !input.paused()) sound.autoBurst()
       }
       survival.horde.update(survival.run, activeCamera, reduced.matches)
@@ -208,7 +271,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       savedAt = now
     }
     impact = undefined
-    hud(car, angle, compassLabels, survival?.run)
+    hud(car, angle, compassLabels, survival?.run, book.cooldown)
     damage.update(time, reduced.matches)
     props.update(dt, time, reduced.matches)
     world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead)
@@ -216,6 +279,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     renderer.shadowMap.needsUpdate =
       dirty ||
       lampsMoving ||
+      book.age <= 1 + dt ||
       !!before ||
       !!car.speed ||
       heading !== car.heading ||
@@ -282,6 +346,8 @@ export async function createSession(sound: Engine, menu: () => void) {
       rails.update(0, true)
       savedAt = performance.now()
       resize()
+      if (overhead) overhead.follow(car, view.zoom, view.cursor)
+      else follow(0)
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
       if (import.meta.hot) {

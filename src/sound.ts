@@ -97,6 +97,12 @@ export class Engine {
     this.playNoise(2700, 1.4, 1)
     this.playNoise(360, 0.31, 1.55, 0.027)
   }
+  bookBlast() {
+    // A sharp crack, then a rolling low rumble that outlasts the fireball.
+    this.playNoise(4200, 1.8, 0.84)
+    this.playNoise(920, 0.48, 1.65, 0.018)
+    this.playNoise(225, 0.14, 2.35, 0.06)
+  }
   crush(kind: "wood" | "soil") {
     if (kind === "wood") {
       this.playNoise(320, 0.64, 0.78)

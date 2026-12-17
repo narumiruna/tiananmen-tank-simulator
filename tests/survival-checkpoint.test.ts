@@ -1,3 +1,4 @@
+import { Vector3 } from "three"
 import { describe, expect, it, vi } from "vitest"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { Simulation } from "../src/game"
@@ -45,6 +46,55 @@ describe("survival checkpoints", () => {
     expect(restored.time).toBe(run.time)
     expect(restored.progress.points).toBe(1)
   })
+
+  it.each([false, true])(
+    "resumes windup, flight and spent throws without reapplying a blast (overhead: %s)",
+    (overhead) => {
+      const { store, car, records } = fixture()
+      const fresh = () => new Run(() => 0, false, overhead ? "overhead" : undefined)
+      const original = fresh()
+      const target = new Vector3(35, 0, 0)
+      const normal = new Vector3(0, 1, 0)
+      const hand = () => new Vector3(0, 3, 0)
+      function resume(run: Run) {
+        store.write(car, run)
+        const state = store.load()?.run
+        if (!state) throw new Error("Missing throw checkpoint")
+        const next = fresh()
+        next.restore(state)
+        expect(next.book.checkpoint()).toEqual(run.book.checkpoint())
+        return next
+      }
+      original.book.start(target, normal)
+      original.book.advance(0.25, hand)
+      const windup = resume(original)
+      windup.book.advance(0.5, hand)
+      const flying = resume(windup)
+      const state = flying.checkpoint()
+      const moved = vi.fn(() => new Vector3(30, 0, 0))
+      expect(flying.book.advance(0.75, moved)).toEqual({ point: target, normal })
+      expect(moved).not.toHaveBeenCalled()
+      const spent = resume(flying)
+      expect(spent.book.advance(2, hand)).toBeUndefined()
+      expect(spent.book.cooldown).toBeCloseTo(6.5)
+
+      for (const book of [
+        { ...state.book, cooldown: 11 },
+        { ...state.book, origin: undefined },
+        { ...state.book, target: { x: 5, y: null, z: 1 } },
+        { ...state.book, normal: { x: 0, y: 0, z: 0 } },
+        { ...state.book, cooldown: 8 },
+      ]) {
+        records.set(key, JSON.stringify({ pose: car, run: { ...state, book } }))
+        expect(store.load()).toBeUndefined()
+      }
+      records.set(key, JSON.stringify({ pose: car, run: { ...state, book: undefined } }))
+      const old = store.load()
+      if (!old) throw new Error("Old save was rejected")
+      spent.restore(old.run)
+      expect(spent.book.cooldown).toBe(0)
+    },
+  )
 
   it("isolates overhead saves and validates shots in flight", () => {
     const { store, car, run, records, access } = fixture()

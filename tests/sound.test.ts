@@ -37,6 +37,7 @@ test("unavailable audio output does not block play or change the mute preference
   sound.unlock()
   expect(sound.enabled).toBe(true)
   sound.update(10)
+  sound.bookBlast()
   sound.stop()
   sound.toggle()
   sound.unlock()
@@ -47,7 +48,7 @@ test("unavailable audio output does not block play or change the mute preference
   expect(attempts).toBe(2)
 })
 
-test("stop cancels playing and scheduled effects, but not the motor or finished effects", () => {
+function fixture() {
   const sources: Source[] = []
   function source() {
     const node = new Source()
@@ -75,6 +76,32 @@ test("stop cancels playing and scheduled effects, but not the motor or finished 
   vi.stubGlobal("AudioContext", AudioContext)
   const sound = new Engine()
   sound.unlock()
+  return { sound, sources }
+}
+
+test("book explosions overlap cannon fire and respect stop and mute", () => {
+  const { sound, sources } = fixture()
+  sound.burst()
+  const cannon = sources.slice(1)
+  sound.bookBlast()
+  const blast = sources.slice(1 + cannon.length)
+  expect(blast).toHaveLength(3)
+  expect(blast[0].start).toHaveBeenCalledWith(0)
+  expect(blast[2].start).toHaveBeenCalledWith(0.06)
+  expect(blast[2].playbackRate.value).toBeLessThan(cannon[2].playbackRate.value)
+  for (const node of cannon.slice(1)) expect(node.stop).not.toHaveBeenCalled()
+  sound.stop()
+  for (const node of blast) expect(node.stop).toHaveBeenCalledOnce()
+  sound.bookBlast()
+  sound.toggle()
+  for (const node of sources.slice(-3)) expect(node.stop).toHaveBeenCalledOnce()
+  const before = sources.length
+  sound.bookBlast()
+  expect(sources).toHaveLength(before)
+})
+
+test("stop cancels playing and scheduled effects, but not the motor or finished effects", () => {
+  const { sound, sources } = fixture()
   sound.burst()
   expect(sources).toHaveLength(4)
   const [motor, tone, attack, tail] = sources

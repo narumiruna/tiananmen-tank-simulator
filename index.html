@@ -137,7 +137,13 @@
           </div>
         </header>
         <canvas id="compass" aria-hidden="true" width="900" height="104"></canvas>
-        <div id="locator"><canvas id="map" width="420" height="420" data-label="map"></canvas></div>
+        <div id="locator">
+          <canvas id="map" width="420" height="420" data-label="map"></canvas>
+          <div id="bookHud" data-cooldown="0">
+            <progress id="bookProgress" max="100" value="100" data-label="bookName"></progress>
+            <b id="bookState" aria-hidden="true"></b>
+          </div>
+        </div>
         <div id="keys">
           <span><kbd>W</kbd><kbd>S</kbd><span data-i18n="drive"></span></span>
           <span><kbd>A</kbd><kbd>D</kbd><span data-i18n="turn"></span></span>
@@ -207,6 +213,7 @@
               <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
               <dt data-i18n="aim"></dt><dd data-i18n="aimInput"></dd>
               <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
+              <dt data-i18n="throwBook"></dt><dd data-i18n="bookInput"></dd>
               <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
               <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>
               <dt class="freeOnly" data-i18n="resetScene"></dt><dd class="freeOnly">R</dd>
@@ -216,9 +223,11 @@
               <dt data-i18n="screenHorizontal"></dt><dd>A / D</dd>
               <dt data-i18n="aim"></dt><dd data-i18n="overheadAim"></dd>
               <dt data-i18n="fire"></dt><dd data-i18n="overheadFire"></dd>
+              <dt data-i18n="throwBook"></dt><dd data-i18n="overheadBookInput"></dd>
               <dt data-i18n="zoomOnly"></dt><dd data-i18n="mouseWheel"></dd>
               <dt data-i18n="pause"></dt><dd>Esc</dd>
             </dl>
+            <p data-i18n="bookTip"></p>
             <p class="freeOnly" data-i18n="tip"></p>
             <p class="survival" id="survivalTip" data-i18n="survivalTip"></p>
             <div class="survival legend">

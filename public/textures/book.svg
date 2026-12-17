@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 28">
+  <title>Red Book</title>
+  <defs>
+    <linearGradient id="red" x2="1" y2="1">
+      <stop stop-color="#ff5260"/>
+      <stop offset=".52" stop-color="#da2335"/>
+      <stop offset="1" stop-color="#a80d22"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-10 12 14)" stroke-linejoin="round">
+    <path fill="#7f1020" stroke="#4b0b16" stroke-width="1.5" d="M6 2H20V26H5Q3 26 3 24V5Q3 2 6 2Z"/>
+    <path fill="#ffebbc" d="M5 21H19V25H5C3 25 3 21 5 21"/>
+    <path fill="url(#red)" stroke="#ff7970" stroke-width=".8" d="M5 2H20V22H5Q3 22 3 24V5Q3 2 5 2Z"/>
+    <path stroke="#a60b1e" stroke-width="1.6" d="M6 2.6V22"/>
+    <path fill="#ffe18e" d="M13 5.6l1.1 2.9 3.1.2-2.4 2 .8 3-2.6-1.6-2.6 1.6.8-3-2.4-2 3.1-.2Z"/>
+    <path stroke="#ffe18e" stroke-width="1.2" stroke-linecap="round" d="M10 16H16"/>
+  </g>
+</svg>

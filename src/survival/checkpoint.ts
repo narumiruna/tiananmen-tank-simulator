@@ -1,3 +1,4 @@
+import { type BookPoint, bookCooldown, flightTime, releaseTime } from "../book"
 import { type DrivePose, validPose } from "../drive-save"
 import { isAbility, isBoss, isKind } from "./enemies"
 import {
@@ -31,6 +32,26 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
 
 function point(value: unknown) {
   return record(value) && number(value.x, -1000, 1000) && number(value.z, -1000, 1000)
+}
+
+function vector(value: unknown): value is BookPoint {
+  return record(value) && point(value) && number(value.y, -1000, 1000)
+}
+
+function validBook(value: unknown) {
+  if (!record(value) || !number(value.cooldown, Number.MIN_VALUE, bookCooldown)) return false
+  const { target, origin, normal } = value
+  const age = bookCooldown - value.cooldown + 1e-9
+  if (target === undefined)
+    return age >= releaseTime + 0.45 && origin === undefined && normal === undefined
+  if (!vector(target)) return false
+  if (
+    normal !== undefined &&
+    (!vector(normal) || Math.abs(Math.hypot(normal.x, normal.y, normal.z) - 1) > 1e-5)
+  )
+    return false
+  if (age < releaseTime) return origin === undefined
+  return vector(origin) && age < releaseTime + flightTime(origin, target)
 }
 
 function deadline(value: unknown) {
@@ -137,6 +158,7 @@ function isRun(value: unknown, tuning: Tuning): value is State {
         number(effect.end, effect.active) &&
         deadline(effect.next),
     ) &&
+    (value.book === undefined || validBook(value.book)) &&
     (value.shots === undefined ||
       (Array.isArray(value.shots) &&
         value.shots.length <= maxShots &&

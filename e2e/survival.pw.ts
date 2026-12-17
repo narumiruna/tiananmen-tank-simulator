@@ -977,7 +977,130 @@ test("free mode shows the left-click hint only while the pointer is locked", asy
   await expect(keyboard).toBeHidden()
 })
 
-test("only a left click after pointer lock fires", async ({ page }) => {
+test("a free-mode right click throws only on release; drags, sky and cancelled gestures do not", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 600 })
+  await page.locator("#free").click()
+  const stage = page.locator("#stage")
+  await expect(stage).toBeFocused()
+  const book = page.locator("#bookHud")
+  await expect(book).toBeVisible()
+  await expect(book).toHaveText("")
+  await expect(book).toHaveCSS("width", "34px")
+  await expect(book).toHaveCSS("height", "34px")
+  await expect(page.locator("#bookProgress")).toHaveAttribute("aria-valuetext", "Ready")
+  const cooldown = () => book.getAttribute("data-cooldown")
+  await page.evaluate(() => {
+    document.addEventListener("contextmenu", (e) =>
+      document.body.toggleAttribute("data-blocked", e.defaultPrevented),
+    )
+  })
+  await page.mouse.click(480, 35, { button: "right" })
+  await expect(page.locator("body")).toHaveAttribute("data-blocked", "")
+  await page.mouse.move(630, 410)
+  await page.mouse.down({ button: "right" })
+  await page.mouse.move(636, 410)
+  await page.mouse.move(630, 410)
+  await page.mouse.up({ button: "right" })
+  await page.mouse.down({ button: "right" })
+  await page.keyboard.press("Escape")
+  await page.mouse.up({ button: "right" })
+  await page.locator("#resume").click()
+  await page.mouse.move(630, 410)
+  await page.mouse.down({ button: "right" })
+  await page.mouse.move(633, 414)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(await cooldown()).toBe("0")
+  await page.mouse.up({ button: "right" })
+  await expect(book).toHaveText(/^\d{1,2}$/)
+  await expect(page.locator("#bookProgress")).toHaveAttribute("aria-valuetext", /^\d+ s$/)
+  await expect(stage).not.toHaveAttribute("data-aiming")
+  await page.keyboard.press("r")
+  await expect(book).toHaveAttribute("data-cooldown", "0")
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error("denied"))
+  })
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-aiming", "")
+  await expect(stage).not.toHaveAttribute("data-locked")
+  // Even when the free cursor is over the sky, the fallback reticle aims at the ground.
+  await page.mouse.move(480, 35)
+  await page.mouse.down({ button: "right" })
+  await expect(book).not.toHaveAttribute("data-cooldown", "0")
+  await page.mouse.up({ button: "right" })
+})
+
+for (const angle of [45, 60, 90]) {
+  test(`overhead ${angle}°: right click locks a landing point and keeps firing through the throw`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 960, height: 600 })
+    await page.click("#options")
+    await page.selectOption("#overheadAngle", String(angle))
+    await page.click("#back")
+    await page.click("#overhead")
+    await page.waitForFunction(() => window.run?.shots.length > 0)
+    await page.mouse.move(660, 300)
+    await page.mouse.down({ button: "right" })
+    const target = await page.evaluate(() => window.run.book.checkpoint()?.target)
+    expect(target).toBeDefined()
+    const before = await page.evaluate(() => window.run.lastShot)
+    await page.mouse.up({ button: "right" })
+    await page.mouse.move(360, 300)
+    await page.evaluate(() => {
+      const { run, car } = window
+      const point = run.book.checkpoint()?.target
+      if (!point || point.x <= car.x) throw new Error("Expected a target to the right of the tank")
+      const enemy = run.enemies[0]
+      // Keep the target inside the blast but off the incoming and outgoing lines of fire.
+      Object.assign(enemy, { x: point.x, z: point.z + 10, speed: 0, hp: 600, maxHp: 600 })
+      run.enemies = [enemy]
+    })
+    await page.waitForFunction(
+      () => window.run.book.cooldown > 0 && !window.run.book.checkpoint()?.target,
+    )
+    expect(await page.evaluate(() => window.run.enemies[0].hp)).toBe(100)
+    expect(await page.evaluate(() => window.run.lastShot)).toBeGreaterThan(before)
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#pauseDialog")).toBeVisible()
+    const frozen = await page.evaluate(() => window.run.book.cooldown)
+    await page.click("#backToMenu")
+    await page.click("#overhead")
+    await page.waitForFunction((value) => window.run.book.cooldown < value, frozen)
+    expect(await page.evaluate(() => window.run.book.cooldown)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => window.run.enemies[0].hp)).toBe(100)
+  })
+}
+
+test("an empty cannon still allows a throw; upgrades freeze it and retry clears it", async ({
+  page,
+}) => {
+  await setAmmoLimit(page, true)
+  await start(page)
+  await page.evaluate(() => {
+    window.run.progress.ammo = 0
+  })
+  await page.locator("#stage").click({ button: "right" })
+  await levelUp(page)
+  const frozen = await page.evaluate(() => window.run.book.checkpoint())
+  expect(frozen?.target).toBeDefined()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(await page.evaluate(() => window.run.book.checkpoint())).toEqual(frozen)
+  await page.locator("#savePoints").click()
+  await page.waitForFunction(() => !window.run.book.checkpoint()?.target)
+  expect(await page.evaluate(() => window.run.book.cooldown)).toBeGreaterThan(0)
+  await page.evaluate(() => {
+    window.run.progress.armor = 0
+  })
+  await page.locator("#retry").click()
+  await expect(page.locator("#bookHud")).toHaveAttribute("data-cooldown", "0")
+  expect(await page.evaluate(() => window.run.book.checkpoint())).toBeUndefined()
+})
+
+test("a locked right click throws without consuming ammunition or blocking cannon fire", async ({
+  page,
+}) => {
   await setAmmoLimit(page, true)
   await start(page)
   const stage = page.locator("#stage")
@@ -985,8 +1108,7 @@ test("only a left click after pointer lock fires", async ({ page }) => {
   await stage.click()
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id)).toBe("stage")
   await stage.click({ button: "right" })
-  // Let the game consume both inputs before checking that neither spent ammo.
-  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect(page.locator("#bookHud")).not.toHaveAttribute("data-cooldown", "0")
   expect(await ammo.textContent()).toBe("10/10")
   await stage.click()
   await expect(ammo).toHaveText("9/10")
@@ -1306,6 +1428,7 @@ async function checkHud(page: Page) {
       "#warning",
       "#resources",
       "#locator",
+      "#bookHud",
       ".instruments",
       "nav",
       "#reticle",
@@ -1332,6 +1455,14 @@ async function checkHud(page: Page) {
       }
       for (let i = 0; i < index; i++) {
         const other = boxes[i]
+        // The badge sits in the transparent corner of the circular minimap.
+        if (selectors[index] === "#bookHud" && selectors[i] === "#locator") {
+          const dx = box.x + box.width / 2 - (other.x + other.width / 2)
+          const dy = box.y + box.height / 2 - (other.y + other.height / 2)
+          const gap = Math.hypot(dx, dy) - (box.width + other.width) / 2
+          if (dx <= 0 || dy >= 0 || gap < 2 || gap > 4) issues.push("Misplaced book badge")
+          continue
+        }
         if (
           box.x < other.right &&
           box.right > other.x &&

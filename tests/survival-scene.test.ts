@@ -59,6 +59,29 @@ test("the crosshair returns the nearest live figure or obstruction, even before 
   expect(horde.pick(run, camera)).toBeUndefined()
 })
 
+test.each([45, 60, 90] as const)(
+  "book picks the visible figure's feet at %i degrees, not the next frame's pose",
+  (angle) => {
+    const { horde, run, spawn } = fixture("overhead")
+    const view = createOverheadView(angle)
+    view.resize(16 / 9)
+    const car = new Simulation()
+    view.follow(car, 1)
+    spawn("walker").z = car.z
+    const enemy = spawn("brute", "titan")
+    enemy.x = car.x + 6
+    enemy.z = car.z - 3
+    const target = new T.Vector3(enemy.x, 0, enemy.z)
+    view.camera.updateMatrixWorld()
+    const at = target.clone().setY(2.1).project(view.camera)
+    const aim = new T.Vector2(at.x, at.y)
+    const hit = horde.pick(run, view.camera, undefined, aim)
+    enemy.x += 5
+    expect(hit?.point).toEqual(target)
+    horde.dispose()
+  },
+)
+
 test.each(["chase", "overhead"])("%s crush falls follow travel and game time", (mode) => {
   const overhead = mode === "overhead"
   const { run, camera, horde, spawn, mesh } = fixture(overhead ? "overhead" : rules)

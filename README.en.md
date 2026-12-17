@@ -21,6 +21,8 @@ If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` a
 
 **Language:** Select the globe next to the sound button in the upper right and choose English, 日本語, or 正體中文. Switching languages does not reload the page or reset the scene. On first launch, the game uses the first supported language in your browser’s preference list, or English if none match. The browser saves your choice in `localStorage`. If storage is blocked, the choice lasts only until you leave or reload the page.
 
+**Red Book (all three modes):** Right-click a target to throw _Quotations from Chairman Mao Tse-tung_. Aim with the reticle in aim mode or with the cursor otherwise. In Free Mode and Survival Mode, leave aim mode and right-drag to orbit instead. A click on the sky won’t throw the book or start the cooldown. The book explodes on impact without interrupting the cannon or using ammo. During the 10-second cooldown, a countdown and a gold ring replace the book at the upper right of the minimap. When the book reappears, you can throw again.
+
 ## Endless Survival
 
 In both modes, you drive the Kestrel 27 with your active design through the same 3D model of Tiananmen Square. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
@@ -28,11 +30,12 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - In both survival modes, zombies killed by driving into them fall in the direction of impact. Kills count immediately. Reduced motion skips the fall.
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
+- Each book explosion deals 500 damage to every zombie and boss within 15 m. Aim at an enemy to target the ground at its feet. The book does not track moving enemies.
 - **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. **Limit ammo** in **Game Options** applies only to **Survival Mode**. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
 - Survival Mode uses the current ammo setting when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume Survival Mode, select **Resume** and aim by dragging or using the arrow keys.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and game options locally. If storage is blocked, they last only for the current page.
-- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades and active encounters. After reloading or returning to the menu, select the same mode to resume. Time away does not count. Finishing the run clears its checkpoint but keeps your best score.
+- **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades, active encounters, any throw in progress and its remaining cooldown. After reloading or returning to the menu, select the same mode to resume. Time away does not count. Finishing the run clears its checkpoint but keeps your best score.
 
 ### Overhead Survival
 
@@ -40,6 +43,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
 - Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed. On touchscreens, use the direction buttons.
 - Aim independently of movement by pointing with the mouse or touching the scene. The pointer stays unlocked. Auto-fire is continuous, and ammo is always unlimited.
+- Right-click to throw the Red Book at the cursor without stopping auto-fire.
 
 ### Developer mode
 
@@ -108,6 +112,7 @@ In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without re
 | Turn the turret independently                       | Move the mouse left or right outside aim mode            | Swipe left or right with one finger |
 | Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Swipe with one finger               |
 | Fire                                                | Left-click with the pointer locked or press Enter        | Tap **Fire**                        |
+| Throw the Red Book                                  | Right-click                                              | Not available                       |
 | Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag with two fingers               |
 | Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                       |
 | Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                        |

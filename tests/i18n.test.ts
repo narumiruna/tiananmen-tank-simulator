@@ -42,9 +42,21 @@ test("expiring a temporary notice does not clear a newer status", () => {
 
 test("each locale preserves the numeric placeholders in survival rules and countdowns", () => {
   for (const { messages } of [en, ja, zhTW]) {
-    for (const key of ["major", "medium", "random", "nextWave"] as const) {
+    for (const key of ["major", "medium", "random", "nextWave", "bookSeconds"] as const) {
       expect(messages[key].match(/\{[^}]+\}/g)).toEqual(["{n}"])
     }
+  }
+})
+
+test("each pause menu explains how to throw the book in both camera modes", () => {
+  for (const [messages, action] of [
+    [en.messages, "Right-click"],
+    [ja.messages, "右クリック"],
+    [zhTW.messages, "右鍵"],
+  ] as const) {
+    expect(messages.bookInput).toContain(action)
+    expect(messages.overheadBookInput).toContain(action)
+    expect(messages.throwBook).toContain(messages.bookName)
   }
 })
 

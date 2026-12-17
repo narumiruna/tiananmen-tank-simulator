@@ -9,6 +9,9 @@ afterEach(() => {
 })
 
 function setupHud() {
+  const book = { dataset: { cooldown: "0" } }
+  const progress = { value: 100, style: { setProperty: vi.fn() }, ariaValueText: "" }
+  const state = { textContent: "" }
   const gear = { textContent: "N" }
   const speed = { textContent: "0" }
   const meter = { style: { width: "5%" } }
@@ -19,6 +22,9 @@ function setupHud() {
   )
   const canvas = { getContext: () => context }
   const elements = new Map<string, object>([
+    ["#bookHud", book],
+    ["#bookProgress", progress],
+    ["#bookState", state],
     ["#gear", gear],
     ["#speed", speed],
     ["#meter", meter],
@@ -31,12 +37,35 @@ function setupHud() {
   })
   const hud = instruments()
   const labels = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-  const draw = (car: Simulation, run?: Run) => {
-    hud(car, 0, labels, run)
+  const draw = (car: Simulation, run?: Run, cooldown?: number) => {
+    hud(car, 0, labels, run, cooldown)
     return [gear.textContent, speed.textContent, meter.style.width]
   }
-  return { draw, arc }
+  return { draw, arc, book, progress, state }
 }
+
+test("the book ring refills while the countdown rounds up until the throw is ready", () => {
+  const { draw, book, progress, state } = setupHud()
+  const car = new Simulation()
+  const run = new Run()
+  draw(car)
+  expect(state.textContent).toBe("")
+  expect(progress.ariaValueText).toBe("Ready")
+  for (const [cooldown, seconds, charge] of [
+    [10, 10, 0],
+    [9.01, 10, 9],
+    [9, 9, 10],
+    [0.001, 1, 99],
+    [0, 0, 100],
+  ]) {
+    draw(car, run, cooldown)
+    expect(book.dataset.cooldown).toBe(String(seconds))
+    expect(state.textContent).toBe(seconds ? String(seconds) : "")
+    expect(progress.ariaValueText).toBe(seconds ? `${seconds} s` : "Ready")
+    expect(progress.value).toBe(charge)
+    expect(progress.style.setProperty).toHaveBeenLastCalledWith("--charge", `${charge}%`)
+  }
+})
 
 test("the minimap removes only the fallen streetlight and restores it on reset", () => {
   const { draw, arc } = setupHud()

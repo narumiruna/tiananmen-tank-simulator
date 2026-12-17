@@ -12,12 +12,30 @@ export type Surface = {
   index: number
 }
 
-export function pickSurface(camera: T.Camera, surfaces: T.Object3D[]) {
+export type Aim = T.Vector2 | { point: T.Vector3; normal: T.Vector3 }
+
+function visible(object: T.Object3D | null): boolean {
+  return !object || (object.visible && visible(object.parent))
+}
+
+export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim: Aim = new T.Vector2()) {
   camera.updateMatrixWorld()
   for (const root of surfaces) root.updateWorldMatrix(true, true)
   const ray = new T.Raycaster()
-  ray.setFromCamera(new T.Vector2(), camera)
-  const hit = ray.intersectObjects(surfaces)[0]
+  if ("point" in aim) {
+    // Resuming a throw must not depend on scene object IDs or the current camera.
+    ray.camera = camera
+    ray.ray.origin.copy(aim.point).addScaledVector(aim.normal, 0.01)
+    ray.ray.direction.copy(aim.normal).negate()
+    ray.far = 0.02
+  } else {
+    ray.setFromCamera(aim, camera)
+    ray.far =
+      camera instanceof T.PerspectiveCamera || camera instanceof T.OrthographicCamera
+        ? camera.far
+        : Infinity
+  }
+  const hit = ray.intersectObjects(surfaces).find(({ object }) => visible(object))
   if (!hit) return
   const { point, distance, object, instanceId, face } = hit
   const normal = ray.ray.direction.clone().negate()

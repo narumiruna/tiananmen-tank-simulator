@@ -225,8 +225,8 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     "Health & damage",
     new T.PlaneGeometry(),
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
-    // One bar, impacts and up to three contacts per second, three digits each.
-    crowd * (2 + (shots + 3) * (1 + 3 * 7)),
+    // One bar, cannon hits, one book and up to three contacts per second.
+    crowd * (2 + (shots + 4) * (1 + 3 * 7)),
   )
 
   const frustum = new T.Frustum()
@@ -241,7 +241,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     frame.updateMatrix()
   }
 
-  function figures(run: Run, camera: GameCamera) {
+  function figures(run: Run, camera: GameCamera, feet?: Map<T.Object3D, T.Vector3[]>) {
     camera.updateMatrixWorld()
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projection)
@@ -260,6 +260,15 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       }
       place(x, height, z, scale, Math.PI - enemy.heading)
       drawEnemy(enemy, still ? 0 : run.time, offset, solid, panel, spike, light)
+      if (feet) {
+        // A ray can hit any limb. Map each batch's instance IDs to the same fixed landing point.
+        const point = new T.Vector3(x, height, z)
+        for (const mesh of targets) {
+          const positions = feet.get(mesh) ?? []
+          while (positions.length < mesh.count) positions.push(point)
+          feet.set(mesh, positions)
+        }
+      }
     }
   }
 
@@ -490,14 +499,20 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         }
       }
     },
-    pick(run: Run, camera: T.PerspectiveCamera, hit?: Surface): Surface | undefined {
+    pick(run: Run, camera: GameCamera, hit?: Surface, bookAim?: T.Vector2): Surface | undefined {
       // Input can precede the first render. Raycast only live, currently posed
       // bodies, not labels, floor markings, pickups or airborne effects.
-      figures(run, camera)
-      for (const mesh of targets) mesh.computeBoundingSphere()
-      const body = pickSurface(camera, targets)
+      const feet = bookAim && new Map<T.Object3D, T.Vector3[]>()
+      figures(run, camera, feet)
+      for (const mesh of targets) {
+        mesh.visible = mesh.count > 0
+        mesh.computeBoundingSphere()
+      }
+      const body = pickSurface(camera, targets, bookAim)
       if (!body || (hit && hit.distance <= body.distance)) return hit
-      return { ...body, kind: "pavement", index: -1 }
+      const point =
+        body.instanceId === undefined ? undefined : feet?.get(body.object)?.[body.instanceId]
+      return { ...body, point: point ?? body.point, kind: "pavement", index: -1 }
     },
     dispose() {
       root.removeFromParent()

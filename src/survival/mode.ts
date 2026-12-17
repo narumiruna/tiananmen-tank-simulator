@@ -62,11 +62,11 @@ function attachSurvival(
     run,
     horde,
     save,
-    step(dt: number, impact?: Position) {
+    step(dt: number, impact?: Position, blast?: Position) {
       camera.updateMatrixWorld()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(projection)
-      run.step(dt, car, visible, impact)
+      run.step(dt, car, visible, impact, blast)
       ui.update()
       if (run.over) save()
     },
