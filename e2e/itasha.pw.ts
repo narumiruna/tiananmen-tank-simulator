@@ -479,6 +479,22 @@ test("wheel stickers and barrel paint stay separate through save, garage preview
   await expect(page.locator("#rotateSticker")).toHaveValue("1")
 })
 
+test("the painted wheel turns with its batch and picks up mud", async ({ page }) => {
+  await page.goto("/")
+  const [clean, muddy, turned, restored] = await page.evaluate(async (url) => {
+    const { wheelSamples }: typeof import("./wheel-paint") = await import(url)
+    return wheelSamples()
+  }, "/e2e/wheel-paint.ts")
+  for (const sample of [clean, muddy, turned]) {
+    expect(sample.count).toBeGreaterThan(400)
+    expect(sample.calls).toBe(clean.calls)
+  }
+  expect(clean.x).toBeGreaterThan(70)
+  expect(turned.x).toBeLessThan(58)
+  expect(muddy.brightness).toBeLessThan(clean.brightness * 0.85)
+  expect(restored).toEqual(clean)
+})
+
 test("the applied barrel and one wheel render on the playable model", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto("/")

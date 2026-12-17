@@ -74,7 +74,8 @@ function wrap(mesh: PaintedMesh, texture: T.CanvasTexture, column: number) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.livery = { value: texture }
     shader.uniforms.paintOffset = { value: column / wheelsPerSide }
-    if (mesh instanceof T.InstancedMesh) shader.uniforms.mudTint = { value: mesh.userData.mudTint }
+    // Three.js defines USE_INSTANCING only in the vertex shader.
+    shader.uniforms.mudTint = { value: mesh.userData.mudTint ?? new T.Vector4(0, 0, 0, 0) }
     shader.vertexShader = `
       #ifndef USE_UV1
         attribute vec2 uv1;
@@ -93,17 +94,13 @@ function wrap(mesh: PaintedMesh, texture: T.CanvasTexture, column: number) {
       )}`
     shader.fragmentShader = `
       uniform sampler2D livery;
-      #ifdef USE_INSTANCING
-        uniform vec4 mudTint;
-      #endif
+      uniform vec4 mudTint;
       varying vec2 paintUV;
       ${shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
         vec4 ink = texture2D(livery, paintUV);
-        #ifdef USE_INSTANCING
-          ink.rgb = mix(ink.rgb, mudTint.rgb, mudTint.a);
-        #endif
+        ink.rgb = mix(ink.rgb, mudTint.rgb, mudTint.a);
         if (paintUV.x >= 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
         #include <map_fragment>
       `,
