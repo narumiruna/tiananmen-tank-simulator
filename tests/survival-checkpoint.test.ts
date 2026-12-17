@@ -1,7 +1,7 @@
 import { Vector3 } from "three"
 import { describe, expect, it, vi } from "vitest"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
-import { Simulation } from "../src/game"
+import { flagZ, monumentZ, Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
 import { enemyAt } from "../src/survival/enemies"
 import { rules } from "../src/survival/rules"
@@ -266,13 +266,24 @@ describe("survival checkpoints", () => {
     expect(restored.checkpoint().due).toBeNull()
   })
 
+  it("resumes on the flag platform and restores the contact under the vehicle", () => {
+    const { store, car, run } = fixture()
+    Object.assign(car, { x: 0, z: flagZ, heading: 0 })
+    store.write(car, run)
+    const pose = store.load()?.pose
+    expect(pose).toEqual({ x: 0, z: flagZ, heading: 0 })
+    const restored = Object.assign(new Simulation(), pose)
+    restored.collideWithScenery()
+    expect(restored.flagFallAngle).toBeDefined()
+  })
+
   it("discards malformed, impossible, or completed checkpoints", () => {
     const { records, store, car, run } = fixture()
     records.set(key, "{not JSON")
     expect(store.load()).toBeUndefined()
     for (const pose of [
       { x: 999, z: 10, heading: 0 },
-      { x: 0, z: 34, heading: 0 },
+      { x: 0, z: monumentZ, heading: 0 },
     ]) {
       records.set(key, JSON.stringify({ pose, run: run.checkpoint() }))
       expect(store.load()).toBeUndefined()

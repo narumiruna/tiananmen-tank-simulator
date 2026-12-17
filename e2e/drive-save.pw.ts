@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import { driveSaveKey } from "../src/drive-save"
-import { type Simulation, startHeading, startZ } from "../src/game"
+import { flagZ, type Simulation, startHeading, startZ } from "../src/game"
 
 const key = driveSaveKey("/")
 type DriveWindow = Window & { driveCar?: Simulation }
@@ -36,6 +36,26 @@ function pose(page: Page) {
 function saved(page: Page) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), key)
 }
+
+test("a cannon hit knocks down the central pole again after R", async ({ page }) => {
+  await page.goto("/")
+  await observeDrive(page)
+  await freeDrive(page)
+  const fallen = () =>
+    page.evaluate(() => (window as DriveWindow).driveCar?.flagFallAngle !== undefined)
+  for (let i = 0; i < 2; i++) {
+    // The initial camera looks due north. Put the pole in the center of the reticle.
+    await page.evaluate((z) => {
+      const car = (window as DriveWindow).driveCar as Simulation
+      car.z = z
+    }, flagZ + 10)
+    expect(await fallen()).toBe(false)
+    await page.keyboard.press("Enter")
+    await expect.poll(fallen).toBe(true)
+    await page.keyboard.press("r")
+    await expect.poll(fallen).toBe(false)
+  }
+})
 
 test("free drive remembers position and heading across the menu and reload, and saves reset", async ({
   page,

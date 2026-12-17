@@ -225,7 +225,7 @@ export class Run {
       this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
       this.lastShot = this.time - dt
     }
-    const impacts = this.overhead ? advanceShots(this.shots, this.enemies, dt) : []
+    const impacts = this.overhead ? advanceShots(this.shots, this.enemies, dt, car) : []
     if (impact) impacts.push(impact)
     const body = Math.abs(car.speed) > 0.5 ? footprint(car.heading) : undefined
     let xp = 0

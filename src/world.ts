@@ -49,6 +49,10 @@ function skyDome(map: T.Texture) {
   return dome
 }
 
+const platformHeight = flagSteps.count * flagSteps.rise
+const finialHeight = 23.55 - platformHeight
+const finialRadius = 0.215
+
 function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const transform = new T.Object3D()
   const box = new T.BoxGeometry()
@@ -128,9 +132,11 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   }
   drawParts(scene)
   const mast = new T.Group()
+  mast.position.set(0, platformHeight, flagZ)
   scene.add(mast)
-  part(post, 0, 12.2, flagZ, flagPoleRadius, 22.5, flagPoleRadius, 0xcfc6b7)
-  part(globe, 0, 23.55, flagZ, 0.215, 0.215, 0.215, 0xcfa149)
+  const height = 23.45 - platformHeight
+  part(post, 0, height / 2, 0, flagPoleRadius, height, flagPoleRadius, 0xcfc6b7)
+  part(globe, 0, finialHeight, 0, finialRadius, finialRadius, finialRadius, 0xcfa149)
   drawParts(mast)
 
   // Southern colonnade beyond the monument.
@@ -349,21 +355,52 @@ function flagMaterial() {
   return new T.MeshLambertMaterial({ map, side: T.DoubleSide })
 }
 
-function makeFlag(scene: T.Object3D, material: T.Material) {
+function createFlagpole(mast: T.Group, material: T.Material) {
   const geo = new T.PlaneGeometry(1, 1, 26, 8)
   const flag = new T.Mesh(geo, material)
-  flag.position.set(0, 19.7, flagZ)
-  scene.add(flag)
+  flag.position.y = 19.7 - platformHeight
+  mast.add(flag)
   const { uv, position } = geo.attributes
-  return (time: number) => {
-    for (let i = 0; i < uv.count; i++) {
-      const u = uv.getX(i)
-      const v = uv.getY(i)
-      const fold = u * Math.sin(11 * u + v * 2 - time * 4)
-      position.setXYZ(i, 5 * u + 0.1 * fold, v * 3.4 - 0.85 * u + 0.14 * fold, 0.49 * fold)
-    }
-    position.needsUpdate = true
-    geo.computeVertexNormals()
+  // The pole rests across the edge of the platform with its tip on the paving.
+  const restHeight = platformHeight + 2 * flagPoleRadius
+  const slope = (restHeight - finialRadius) / finialHeight
+  let progress = 0
+  let side = 1
+  return {
+    isPole(object: T.Object3D) {
+      return object.parent === mast && object !== flag
+    },
+    reset() {
+      progress = 0
+      mast.position.y = platformHeight
+      mast.rotation.set(0, 0, 0)
+      flag.rotation.y = 0
+    },
+    update(angle: number | undefined, dt: number, reduced: boolean) {
+      if (angle === undefined || progress === 1) return false
+      progress = reduced ? 1 : Math.min(1, progress + dt / 0.65)
+      // Turn the cloth at most a quarter turn so it lands flat in either direction.
+      side = Math.cos(angle) < 0 ? -1 : 1
+      const yaw = side < 0 ? angle - Math.sign(angle) * Math.PI : angle
+      const tilt = progress ** 1.5 * (Math.PI / 2 + Math.asin(slope))
+      mast.position.y = T.MathUtils.lerp(platformHeight, restHeight, progress)
+      mast.rotation.set(side * tilt, yaw, 0, "YXZ")
+      flag.rotation.y = -yaw * (1 - progress)
+      return true
+    },
+    wave(time: number) {
+      for (let i = 0; i < uv.count; i++) {
+        const u = uv.getX(i)
+        const v = uv.getY(i)
+        const fold = (1 - progress) * u * Math.sin(11 * u + v * 2 - time * 4)
+        const y = v * 3.4 - 0.85 * u + 0.14 * fold
+        const drape = (restHeight - (flag.position.y + y) * slope - 0.04) * Math.min(1, 5 * u)
+        const z = 0.49 * fold + progress * side * drape
+        position.setXYZ(i, 5 * u + 0.1 * fold, y, z)
+      }
+      position.needsUpdate = true
+      geo.computeVertexNormals()
+    },
   }
 }
 
@@ -456,7 +493,7 @@ export async function createWorld(scene: T.Scene) {
   const { tower, mast } = landscape(scenery, buildings, trees)
   const fabric = flagMaterial()
   const flags = createGate(scenery, buildings, portrait, fabric)
-  const flag = makeFlag(mast, fabric)
+  const flagpole = createFlagpole(mast, fabric)
   const pedestrians = new T.Group()
   scene.add(pedestrians)
   const walk = createPedestrians(pedestrians)
@@ -471,6 +508,7 @@ export async function createWorld(scene: T.Scene) {
     leaves,
     scenery,
     buildings,
+    flagpole,
     pedestrians,
     react(time: number) {
       holdUntil = time + 0.55
@@ -480,14 +518,14 @@ export async function createWorld(scene: T.Scene) {
       walk(0)
     },
     update(car: Position, camera: T.Camera, time: number, overhead = false) {
-      // Project tall landmarks north onto the ground. Keep both bases and
-      // their collisions intact when the player passes behind a landmark.
+      // Hide only standing landmarks that would obscure the vehicle.
       const reach = overhead ? Math.tan(Math.PI / 2 + camera.rotation.x) : 0
       const column = monumentZ - car.z
       const pole = flagZ - car.z
       tower.visible = !(overhead && Math.abs(car.x) < 7 && column > 0 && column < 34 * reach + 6)
       mast.visible = !(
         overhead &&
+        mast.rotation.x === 0 &&
         pole > 0 &&
         pole < 24 * reach + 3 &&
         (Math.abs(car.x) < 3.5 || (car.x > 0 && car.x < 9 && pole > 16 * reach - 3))
@@ -496,7 +534,7 @@ export async function createWorld(scene: T.Scene) {
       sun.position.set(car.x - 65, 60, car.z + 40)
       dome.position.copy(camera.position)
       flags(time)
-      flag(time)
+      flagpole.wave(time)
       if (!pedestrians.visible) return
       if (time < lastWalk) walkClock = holdUntil = 0
       walkClock += Math.max(0, time - Math.max(lastWalk, holdUntil))

@@ -6,7 +6,6 @@ import {
   bridgeNorth,
   bridgeSouth,
   bridges,
-  flagBaseSize,
   flagPoleRadius,
   flagZ,
   gardenBed,
@@ -143,7 +142,6 @@ export function clear(x: number, z: number, heading: number) {
     Math.abs(z - hallSteps.z) + body.halfZ > hallSteps.length / 2
   )
     return false
-  if (body.touchesCircle(-x, flagZ - z, flagPoleRadius)) return false
   return !body.touches(-x, monumentZ - z, monumentCore.width / 2, monumentCore.length / 2)
 }
 
@@ -190,6 +188,7 @@ export class Simulation {
   props = createProps()
   brokenRails = new Map<Rail, number>()
   brokenLamps = new Map<number, number>()
+  flagFallAngle: number | undefined
   crushedFlowers = new Map<number, { heading: number; pressed: boolean }>()
   readonly changedFlowers = new Set<number>()
 
@@ -207,6 +206,10 @@ export class Simulation {
     Object.assign(this, new Simulation())
   }
 
+  breakFlagpole(angle = Math.atan2(-this.x, flagZ - this.z)) {
+    this.flagFallAngle ??= angle
+  }
+
   breakLamp(index: number) {
     const lamp = lamps[index]
     if (!lamp || this.brokenLamps.has(index)) return false
@@ -221,6 +224,7 @@ export class Simulation {
 
   collideWithScenery() {
     const body = footprint(this.heading)
+    if (body.touchesCircle(-this.x, flagZ - this.z, flagPoleRadius)) this.breakFlagpole()
     lamps.forEach((lamp, index) => {
       if (body.touchesCircle(lamp.x - this.x, lamp.z - this.z, lampBaseRadius))
         this.breakLamp(index)
@@ -305,20 +309,9 @@ export class Simulation {
       const turned = heading !== this.heading && clear(this.x, this.z, heading)
       if (turned) this.heading = heading
 
-      let x: number
-      let z: number
-      if (dx && dz && Math.max(Math.abs(this.x), Math.abs(this.z - flagZ)) <= flagBaseSize / 2) {
-        // The platform covers every pole contact. Axis steps can sidestep the pole at low FPS.
-        const distance = limitTravel(stride, (d) =>
-          clear(this.x + dx * d, this.z + dz * d, this.heading),
-        )
-        x = dx * distance
-        z = dz * distance
-      } else {
-        // Keep sliding along walls and bridge edges.
-        x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
-        z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
-      }
+      // Keep sliding along walls and bridge edges.
+      const x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
+      const z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
       this.speed = speed * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
       if (!x && !z && !turned) return
       this.x += x

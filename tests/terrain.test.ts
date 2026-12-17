@@ -1,5 +1,5 @@
 import * as T from "three"
-import { expect, test, vi } from "vitest"
+import { assert, expect, test, vi } from "vitest"
 import { positionCamera } from "../src/camera"
 import { createFlowerMesh } from "../src/flower-mesh"
 import { flowers } from "../src/flowers"
@@ -369,40 +369,71 @@ test.each([false, true])(
   },
 )
 
-for (const [z, half, core] of [
-  [flagZ, 4.5, 0.136],
-  [monumentZ, 10, 4.62],
-]) {
-  test.each(rates)(
-    `climb the steps at z=${z}, stop at the center obstacle and reverse at %i FPS`,
-    (fps) => {
-      for (const heading of [0, Math.PI / 6]) {
-        const car = start(-18 * Math.sin(heading), z + 18 * Math.cos(heading), heading)
-        let climbed = false
-        for (let i = 0; i < 4 * fps; i++) {
-          drive(car, 1 / fps)
-          if (car.speed && car.ground.height > 0 && car.ground.tilt > 0) climbed = true
-        }
-        expect(climbed).toBe(true)
-        expect(car.z - z).toBeLessThan(half + 3.05)
-        if (!heading) expect(car.z - z).toBeCloseTo(core + 3.05, 5)
-        if (z === monumentZ) {
-          const fallen = [...car.brokenRails.keys()]
-          expect(fallen.length).toBeGreaterThan(0)
-          expect(fallen.every((r) => r.kind === "monument" && r.z > monumentZ)).toBe(true)
-        }
-        expect(car.speed).toBe(0)
-        expect(car.ground.height).toBeGreaterThan(0)
-        const stopped = car.z
-        drive(car, 0.5)
-        expect(car.z).toBe(stopped)
-        drive(car, 3, -1)
-        expect(car.z).toBeGreaterThan(stopped)
-        expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
-      }
-    },
-  )
+test.each(rates)("climb the monument steps, stop at the core and reverse at %i FPS", (fps) => {
+  for (const heading of [0, Math.PI / 6]) {
+    const car = start(-18 * Math.sin(heading), monumentZ + 18 * Math.cos(heading), heading)
+    let climbed = false
+    for (let i = 0; i < 4 * fps; i++) {
+      drive(car, 1 / fps)
+      if (car.speed && car.ground.height > 0 && car.ground.tilt > 0) climbed = true
+    }
+    expect(climbed).toBe(true)
+    expect(car.z - monumentZ).toBeLessThan(10 + 3.05)
+    if (!heading) expect(car.z - monumentZ).toBeCloseTo(4.62 + 3.05, 5)
+    const fallen = [...car.brokenRails.keys()]
+    expect(fallen.length).toBeGreaterThan(0)
+    expect(fallen.every((r) => r.kind === "monument" && r.z > monumentZ)).toBe(true)
+    expect(car.speed).toBe(0)
+    expect(car.ground.height).toBeGreaterThan(0)
+    const stopped = car.z
+    drive(car, 0.5)
+    expect(car.z).toBe(stopped)
+    drive(car, 3, -1)
+    expect(car.z).toBeGreaterThan(stopped)
+    expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+  }
+})
 
+test.each(rates)("cross the center of the flag platform without stopping at %i FPS", (fps) => {
+  for (const heading of [0, Math.PI / 6]) {
+    for (const forward of [-1, 1]) {
+      const s = Math.sin(heading)
+      const c = Math.cos(heading)
+      const car = start(-10 * s * forward, flagZ + 10 * c * forward, heading)
+      let climbed = false
+      for (let i = 0; i < 4 * fps; i++) {
+        drive(car, 1 / fps, forward)
+        if (car.ground.height > 1 && car.ground.tilt * forward > 0) climbed = true
+      }
+      expect(climbed).toBe(true)
+      expect(forward * (flagZ - car.z)).toBeGreaterThan(7)
+      expect(car.ground.height).toBe(0)
+      expect(car.speed).toBe(forward === 1 ? maxSpeed : -6)
+      const angle = car.flagFallAngle
+      assert.isDefined(angle)
+      expect(Math.cos(angle)).toBeCloseTo(-forward * c)
+      expect(Math.sin(angle)).toBeCloseTo(forward * s)
+      car.breakFlagpole()
+      expect(car.flagFallAngle).toBe(angle)
+      car.reset()
+      expect(car.flagFallAngle).toBeUndefined()
+    }
+  }
+})
+
+test("pivoting into the pole knocks it down without blocking rotation", () => {
+  const car = start(3.4, flagZ)
+  car.collideWithScenery()
+  expect(car.flagFallAngle).toBeUndefined()
+  drive(car, 2, 0, 1)
+  expect(car.flagFallAngle).toBeCloseTo(-Math.PI / 2)
+  expect(car.heading).toBeGreaterThan(Math.PI / 2)
+})
+
+for (const [z, half] of [
+  [flagZ, 4.5],
+  [monumentZ, 10],
+]) {
   test(`a pivot at the outer edge of the steps at z=${z} rolls onto the slope`, () => {
     const car = start(half + 1.8, z)
     expect(car.ground.height).toBe(0)
@@ -428,6 +459,7 @@ test("drive across the flag platform beside the pole and descend on the opposite
   drive(car, 2.1)
   expect(car.ground.height).toBeCloseTo(1.2)
   drive(car, 1)
+  expect(car.flagFallAngle).toBeUndefined()
   expect(car.z).toBeLessThan(flagZ - 8)
   expect(car.ground.height).toBe(0)
   expect(car.speed).toBe(maxSpeed)

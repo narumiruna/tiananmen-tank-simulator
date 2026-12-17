@@ -1,7 +1,8 @@
 import Std
 
 /-!
-Diagonal motion by the flagpole in src/game.ts, in exact rational map units.
+Historical model of diagonal motion against the fixed flagpole in src/game.ts
+at bdd8994, before it became destructible. Units are exact rationals.
 The half-extent along either axis is at most the body's half-diagonal.
 A substep is at most 12/90 units because the step count scales with speed.
 -/
