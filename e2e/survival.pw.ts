@@ -250,14 +250,14 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
   await page.locator("#ammoLimited").check()
   await page.locator("#back").click()
   await open()
-  // Leave just one walker, outside the initial stream, until the test aims at it.
+  // Leave one walker from the fourth batch, beyond standard Survival's wave 1 quota.
   await page.evaluate(async (url) => {
     const { enemyAt } = await import(url)
     const { run, car } = window
     const walker = enemyAt({ x: car.x + 6, z: car.z + 10 }, car, 1, run.time, Math.random, "walker")
     walker.speed = 0
     run.enemies = [walker]
-    run.restore({ ...run.checkpoint(), kills: 0, due: run.time + 120 })
+    run.restore({ ...run.checkpoint(), spawned: 24, kills: 0, due: run.time + 120 })
   }, "/src/survival/enemies.ts")
   await page.mouse.move(800, 300)
   await page.waitForFunction(() => window.run.shots.some((s) => s.angle === Math.PI / 2))
@@ -295,6 +295,7 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
     await expect(angle).toHaveValue(value)
     await open()
     expect(await page.evaluate(() => window.car.x)).toBeCloseTo(x)
+    expect(await page.evaluate(() => window.run.checkpoint().spawned)).toBe(24)
     await expect(page.locator("#kills")).toHaveText("1")
     await page.mouse.move(640, 140)
     const expected = Math.atan(Math.sin((Number(value) * Math.PI) / 180))

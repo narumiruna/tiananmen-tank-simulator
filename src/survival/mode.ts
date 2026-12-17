@@ -11,7 +11,7 @@ import { createSurvivalUI } from "./ui"
 type Actions = Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">
 
 export function prepareSurvival(overhead = false) {
-  const settings = overhead ? undefined : developerSettings
+  const settings = overhead ? "overhead" : developerSettings
   const { ammoLimited } = preferences
   const key = gameSaveKey(
     location.pathname,
@@ -22,7 +22,7 @@ export function prepareSurvival(overhead = false) {
   return {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
-      const run = new Run(Math.random, ammoLimited, overhead ? "overhead" : settings)
+      const run = new Run(Math.random, ammoLimited, settings)
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)

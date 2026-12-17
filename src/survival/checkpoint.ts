@@ -2,6 +2,7 @@ import { type BookPoint, bookCooldown, flightTime, releaseTime } from "../book"
 import { type DrivePose, validPose } from "../drive-save"
 import { isAbility, isBoss, isKind } from "./enemies"
 import {
+  overheadRules,
   parseTuning,
   rules,
   sameTuning,
@@ -176,8 +177,10 @@ function isRun(value: unknown, tuning: Tuning): value is State {
 export function createSurvivalSave(
   key: string,
   storage: StorageAccess,
-  developerSettings?: Tuning,
+  settings?: Tuning | "overhead",
 ) {
+  const developerSettings = typeof settings === "object" ? settings : undefined
+  const defaults = settings === "overhead" ? overheadRules : rules
   let previous: string | null = null
   let replacing = false
   return {
@@ -192,7 +195,7 @@ export function createSurvivalSave(
         if (raw === null || raw.length > 1_000_000) return
         const value: unknown = JSON.parse(raw)
         if (!record(value) || !validPose(value.pose)) return
-        const tuning = developerSettings ? parseTuning(value.tuning) : rules
+        const tuning = developerSettings ? parseTuning(value.tuning) : defaults
         if (!tuning || (!developerSettings && "tuning" in value) || !isRun(value.run, tuning))
           return
         if (developerSettings && !sameTuning(tuning, developerSettings)) {

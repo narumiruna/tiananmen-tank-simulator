@@ -88,6 +88,9 @@ export const overheadRules: Tuning = Object.freeze({
   rateStep: 1,
   radius: 1.5,
   radiusStep: 0.25,
+  waveBase: 36,
+  waveStep: 12,
+  batch: 6,
 })
 
 export function isAmmoField(key: Field) {

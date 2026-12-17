@@ -3,6 +3,8 @@ import { afterEach, expect, test, vi } from "vitest"
 import { createOverheadView } from "../src/camera"
 import { monumentZ, Simulation } from "../src/game"
 import { enemyAt } from "../src/survival/enemies"
+import { Paths } from "../src/survival/paths"
+import { batchInterval } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
 import { advanceShots, maxShots, type Shot } from "../src/survival/shots"
 
@@ -102,16 +104,45 @@ test("a shot can reach a nearby walker, pays XP only once and never pierces the 
 
 test("overhead waves prefer nearby offscreen positions but can expand beyond the view", () => {
   const car = new Simulation()
+  const paths = new Paths()
+  paths.follow(car)
   for (const edge of [20, 40]) {
     const run = overhead()
+    run.step(0, car, () => true)
+    expect(run.enemies).toHaveLength(0)
     run.step(0, car, (p) => Math.hypot(p.x - car.x, p.z - car.z) <= edge)
-    expect(run.enemies).toHaveLength(3)
+    expect(run.enemies).toHaveLength(6)
     for (const enemy of run.enemies) {
       const distance = Math.hypot(enemy.x - car.x, enemy.z - car.z)
       expect(distance).toBeGreaterThan(edge)
       expect(distance).toBeLessThanOrEqual(edge === 20 ? 30 : 85)
+      paths.move(enemy, car, 200, false)
+      expect(Math.hypot(enemy.x - car.x, enemy.z - car.z)).toBeLessThanOrEqual(enemy.range)
     }
   }
+})
+
+test.each([
+  [1, 36],
+  [2, 48],
+  [5, 84],
+])("overhead wave %i spawns %i regulars without changing the batch schedule", (wave, total) => {
+  const car = new Simulation()
+  const run = overhead()
+  run.wave = wave
+  run.cleared = wave - 1
+  const delay = batchInterval(wave, 0)
+  run.step(0, car, hidden)
+  for (let spawned = 6; spawned < total; spawned += 6) {
+    expect(run.enemies).toHaveLength(6)
+    expect(run.boss).toBeUndefined()
+    expect(run.checkpoint().due).toBeCloseTo(run.time + delay)
+    run.enemies = []
+    run.step(delay, car, hidden)
+  }
+  expect(run.checkpoint().spawned).toBe(total)
+  expect(run.enemies).toHaveLength(7)
+  expect(run.boss).toBeDefined()
 })
 
 test("clearing a boss with auto-fire awards one level before the next wave", () => {
