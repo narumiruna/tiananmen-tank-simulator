@@ -338,8 +338,11 @@ export async function createSession(sound: Engine, menu: () => void) {
       resume: input.resume,
       menu,
       retry() {
+        const fromPause = !survival?.run.over
         clearRun()
         begin(create)
+        // Unlike game over, pausing leaves a live checkpoint until the next autosave.
+        if (fromPause) saveProgress()
         savedAt = performance.now()
         canvas.focus()
       },

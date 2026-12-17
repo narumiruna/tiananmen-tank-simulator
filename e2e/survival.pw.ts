@@ -167,6 +167,10 @@ test("the playable model changes paint across modes, retry, reload and factory r
   await exit()
   await page.click("#overhead")
   await expect.poll(color).toEqual({ pink: true, green: false })
+  await page.click("#pause")
+  await page.click("#restartRun")
+  await page.click("#confirmRestart")
+  await expect.poll(color).toEqual({ pink: true, green: false })
   await exit()
   await apply("#00ff00")
   await start(page)
@@ -1013,6 +1017,7 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#speed")).toHaveText("0")
     await page.keyboard.press("Escape")
     await expect(page.locator("#restart")).toBeVisible()
+    await expect(page.locator("#restartRun")).toBeHidden()
     await page.locator("#backToMenu").click()
     await expect(page.locator("#free")).toBeFocused()
     await page.locator("#options").click()
@@ -1028,6 +1033,110 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#available")).toHaveText("1")
   })
 }
+
+for (const mode of ["survival", "overhead"] as const) {
+  test(`${mode}: restart from pause replaces only the confirmed run`, async ({ page }) => {
+    const overhead = mode === "overhead"
+    const entry = page.locator(overhead ? "#overhead" : "#start")
+    const key = gameSaveKey("/", mode)
+    const other = gameSaveKey("/", overhead ? "survival" : "overhead")
+    await setAmmoLimit(page, true)
+    await page.locator(overhead ? "#start" : "#overhead").click()
+    await page.locator("#pause").click()
+    await page.locator("#backToMenu").click()
+    const otherRun = await stored(page, other)
+    expect(otherRun).not.toBeNull()
+
+    await entry.click()
+    await page.waitForFunction(
+      (topDown) => window.run?.overhead === topDown && window.run.time > 0,
+      overhead,
+    )
+    await page.evaluate(() => {
+      Object.assign(window.run, { wave: 4, cleared: 3, kills: 12 })
+      window.run.progress.armor = 50
+      window.run.progress.earn(80)
+    })
+    await page.locator("#savePoints").click()
+    await page.locator("#pause").click()
+    const checkpoint = () => page.evaluate(() => window.run.checkpoint())
+    const before = await checkpoint()
+    const saved = await stored(page, key)
+    expect(saved).not.toBeNull()
+    const restart = page.locator("#restartRun")
+    await expect(restart).toBeVisible()
+    await expect(page.locator("#restart")).toBeHidden()
+    for (const cancel of ["button", "Escape"]) {
+      await restart.click()
+      await expect(page.locator("#restartWarning")).toContainText("lose")
+      await expect(page.locator("#cancelRestart")).toBeFocused()
+      if (cancel === "button") await page.locator("#cancelRestart").click()
+      else await page.keyboard.press("Escape")
+      await expect(restart).toBeFocused()
+      expect(await checkpoint()).toEqual(before)
+      expect(await stored(page, key)).toBe(saved)
+    }
+    await page.locator("#resume").click()
+    await page.waitForFunction((time) => window.run.time > time, before.time)
+    await page.keyboard.press("Escape")
+    await restart.press("Enter")
+    await page.keyboard.press("Tab")
+    const confirm = page.locator("#confirmRestart")
+    await expect(confirm).toBeFocused()
+    // Read in the same task, before a periodic or pagehide save can mask a delayed replacement.
+    const fresh = await confirm.evaluate((button: HTMLButtonElement, key) => {
+      button.click()
+      return JSON.parse(localStorage.getItem(key) ?? "null")
+    }, key)
+    expect(fresh).toMatchObject({
+      run: {
+        wave: 1,
+        cleared: 0,
+        kills: 0,
+        time: 0,
+        progress: { level: 1, points: 0, armor: 100 },
+      },
+    })
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(page.locator("#wave")).toHaveText("1")
+    await expect(page.locator("#ammoRow")).toBeVisible({ visible: !overhead })
+    expect(await page.evaluate(() => window.run.overhead)).toBe(overhead)
+    // Unlike XP, the parked position cannot change when overhead auto-fire scores a kill.
+    await page.evaluate(() => {
+      window.car.x = -6
+    })
+    await page.reload()
+    await observeRun(page)
+    await entry.click()
+    await expect.poll(() => page.evaluate(() => window.car?.x)).toBe(-6)
+    await expect(page.locator("#wave")).toHaveText("1")
+    expect(await stored(page, other)).toBe(otherRun)
+    const best = overhead ? "tiananmen-tank-simulator.survival.overheadBest" : bestKey
+    expect(await stored(page, best)).toBe("3")
+    await expect(page.locator("#ammoLimited")).toBeChecked()
+  })
+}
+
+test("a restart still works in memory if the browser refuses the new save", async ({ page }) => {
+  await configureDeveloper(page, { xpBase: 40 })
+  await start(page)
+  await levelUp(page, { base: 40 })
+  await page.locator("#savePoints").click()
+  await page.locator("#pause").click()
+  const saved = await stored(page, developerSave)
+  expect(saved).not.toBeNull()
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Storage full", "QuotaExceededError")
+    }
+  })
+  await page.locator("#restartRun").click()
+  await page.locator("#confirmRestart").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#xp")).toHaveText("0/40 XP")
+  expect(await stored(page, developerSave)).toBe(saved)
+  expect(await stored(page, survivalSave)).toBeNull()
+})
 
 test("holding Escape keeps survival paused until a fresh press", async ({ page }) => {
   await start(page)
@@ -1864,6 +1973,10 @@ test.describe("touch", () => {
         await expect(page.locator("#ammoLegend")).toBeVisible({ visible: limited })
         await expect(page.locator("#pauseKills")).toHaveText("42")
         await expect(page.locator("#pauseTime")).toHaveText(/\d+:\d{2}/)
+        await expect(page.locator("#restartRun")).toBeInViewport({ ratio: 1 })
+        await page.locator("#restartRun").tap()
+        await expect(page.locator("#confirmRestart")).toBeInViewport({ ratio: 1 })
+        await page.locator("#cancelRestart").tap()
         await page.locator("#resume").tap()
         await levelUp(page)
         await expect(page.locator("#choices")).toHaveCSS(
