@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest"
 import { footprint } from "../src/footprint"
 import {
   clear,
+  flagZ,
   lamps,
   limits,
   maxSpeed,
@@ -10,7 +11,7 @@ import {
   startZ,
   trackOffset,
 } from "../src/game"
-import { bridgeSouth, deckHeight, monumentCore } from "../src/terrain"
+import { bridgeSouth, deckHeight, flagPoleRadius, monumentCore } from "../src/terrain"
 
 const north = { forward: 1, turn: 0, brake: false }
 const east = { forward: 0, turn: 1, brake: false }
@@ -57,6 +58,61 @@ test("a long strafe crushes only props under a track and only once", () => {
   expect(car.right).toBeCloseTo(maxSpeed)
   car.stepOverhead({ ...east, turn: -1 }, 1, crush)
   expect(crush.mock.calls).toEqual([[1]])
+})
+
+test.each([10, 30, 60, 144, 240])(
+  "a diagonal flagpole hit stops on the input line at %i FPS",
+  (fps) => {
+    // In body coordinates the pole is just beyond the front corner, not the flat front.
+    const gap = 2.5 / Math.SQRT2 - footprint(0).halfX
+    const stop = 5.5 / Math.SQRT2 - footprint(0).halfZ - Math.sqrt(flagPoleRadius ** 2 - gap ** 2)
+    for (const turn of [-1, 1]) {
+      const car = Object.assign(new Simulation(), { x: -1.5 * turn, z: flagZ + 4 })
+      const input = { ...north, turn }
+      const crush = vi.fn()
+      for (let i = 0; i < fps; i++) car.stepOverhead(input, 1 / fps, crush)
+      expect(car.speed).toBe(0)
+      expect(car.x * turn).toBeCloseTo(-1.5 + stop / Math.SQRT2, 5)
+      expect(car.z).toBeCloseTo(flagZ + 4 - stop / Math.SQRT2, 5)
+      expect(car.left).toBeCloseTo(stop, 5)
+      expect(car.right).toBe(car.left)
+      expect(clear(car.x, car.z, car.heading)).toBe(true)
+      const { x, z } = car
+      car.stepOverhead(input, 0.1, crush)
+      expect(car).toMatchObject({ x, z, speed: 0 })
+      car.stepOverhead({ ...input, turn: -turn, forward: -1 }, 0.1, crush)
+      expect(car.z).toBeGreaterThan(z)
+      car.reset()
+      expect(car).toMatchObject({ x: 0, z: startZ, speed: 0, left: 0, right: 0 })
+    }
+  },
+)
+
+test.each([10, 60, 144])(
+  "a glancing hit cannot slide through the rounded corner at %i FPS",
+  (fps) => {
+    const offset = 1.81
+    const car = Object.assign(new Simulation(), {
+      x: (offset - 5) / Math.SQRT2,
+      z: flagZ + (offset + 5) / Math.SQRT2,
+    })
+    const input = { ...north, turn: 1 }
+    const crush = vi.fn()
+    for (let i = 0; i < fps; i++) car.stepOverhead(input, 1 / fps, crush, 1.25)
+    expect(car.speed).toBe(0)
+    expect((car.x + car.z - flagZ) / Math.SQRT2).toBeCloseTo(offset, 9)
+    expect(clear(car.x, car.z, car.heading)).toBe(true)
+  },
+)
+
+test.each([10, 60, 144])("a clear diagonal past the pole does not drift at %i FPS", (fps) => {
+  const car = Object.assign(new Simulation(), { x: -6.7, z: flagZ + 4 })
+  const input = { ...north, turn: 1 }
+  const crush = vi.fn()
+  for (let i = 0; i < fps; i++) car.stepOverhead(input, 1 / fps, crush)
+  expect(car.x).toBeCloseTo(-6.7 + maxSpeed / Math.SQRT2, 9)
+  expect(car.z).toBeCloseTo(flagZ + 4 - maxSpeed / Math.SQRT2, 9)
+  expect(car.left).toBeCloseTo(maxSpeed, 9)
 })
 
 test("diagonal input slides along the map border and can turn away", () => {

@@ -6,6 +6,7 @@ import {
   bridgeNorth,
   bridgeSouth,
   bridges,
+  flagBaseSize,
   flagPoleRadius,
   flagZ,
   gardenBed,
@@ -304,9 +305,20 @@ export class Simulation {
       const turned = heading !== this.heading && clear(this.x, this.z, heading)
       if (turned) this.heading = heading
 
-      // Resolve each axis separately so diagonals can slide along an obstacle.
-      const x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
-      const z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
+      let x: number
+      let z: number
+      if (dx && dz && Math.max(Math.abs(this.x), Math.abs(this.z - flagZ)) <= flagBaseSize / 2) {
+        // The platform covers every pole contact. Axis steps can sidestep the pole at low FPS.
+        const distance = limitTravel(stride, (d) =>
+          clear(this.x + dx * d, this.z + dz * d, this.heading),
+        )
+        x = dx * distance
+        z = dz * distance
+      } else {
+        // Keep sliding along walls and bridge edges.
+        x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
+        z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
+      }
       this.speed = speed * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
       if (!x && !z && !turned) return
       this.x += x
