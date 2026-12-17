@@ -526,7 +526,7 @@ function huabiao({ box, post, bead, surface }: Builder) {
   }
 }
 
-function flags(scene: THREE.Object3D, { post, bead }: Builder) {
+function flags(scene: THREE.Object3D, { post, bead }: Builder, material: THREE.Material) {
   const poles = [-52, -46, -40, -34, 34, 40, 46, 52]
   const z = -99.7
   const cloth = mergeGeometries(
@@ -538,11 +538,18 @@ function flags(scene: THREE.Object3D, { post, bead }: Builder) {
   )
   const { position, uv } = cloth.attributes
   if (position instanceof THREE.BufferAttribute) position.setUsage(THREE.DynamicDrawUsage)
-  const material = new THREE.MeshLambertMaterial({
-    color: 0xf40e08,
-    emissive: 0x620300,
-    side: THREE.DoubleSide,
-  })
+  const width = 1.95
+  const height = 3.12
+  const sag = 1.23
+  // Fit the 3:2 design to the tall cloth, keeping the stars a quarter of the way down.
+  // Only the texture compensates for the droop; the wind still uses the original UVs.
+  const designHeight = (width * 2) / 3
+  const pattern = uv.clone()
+  for (let i = 0; i < uv.count; i++) {
+    const y = (uv.getY(i) - 0.75) * height - uv.getX(i) * sag
+    pattern.setY(i, 0.75 + y / designHeight)
+  }
+  cloth.setAttribute("uv", pattern)
   scene.add(new THREE.Mesh(cloth, material))
   function update(time: number) {
     for (let i = 0; i < position.count; i++) {
@@ -551,11 +558,11 @@ function flags(scene: THREE.Object3D, { post, bead }: Builder) {
       const v = uv.getY(i)
       const phase = u * 9 - time * 3.9 + x * 0.63 - v * 1.4
       const fold = sin(phase) + 0.27 * sin(phase * 2.1 + time)
-      const drop = 1.23 + 0.31 * sin(x + time * 1.6)
+      const drop = sag + 0.31 * sin(x + time * 1.6)
       position.setXYZ(
         i,
-        x + u * (1.95 + fold * 0.25 - 0.57 * (1 - v)),
-        16.53 + v * 3.12 - u * (drop + 0.25 * fold),
+        x + u * (width + fold * 0.25 - 0.57 * (1 - v)),
+        16.53 + v * height - u * (drop + 0.25 * fold),
         z + u * 0.53 * fold,
       )
     }
@@ -566,7 +573,12 @@ function flags(scene: THREE.Object3D, { post, bead }: Builder) {
   return update
 }
 
-export function createGate(scene: THREE.Group, buildings: THREE.Group, portrait: THREE.Texture) {
+export function createGate(
+  scene: THREE.Group,
+  buildings: THREE.Group,
+  portrait: THREE.Texture,
+  flagMaterial: THREE.Material,
+) {
   const builder = build(buildings)
   const wall = new THREE.Group()
   wall.scale.set(1.26, 0.84, 1)
@@ -595,7 +607,7 @@ export function createGate(scene: THREE.Group, buildings: THREE.Group, portrait:
   builder.draw()
   const decorations = build(scene)
   flowerbeds(decorations)
-  const update = flags(scene, decorations)
+  const update = flags(scene, decorations, flagMaterial)
   decorations.draw()
   return update
 }

@@ -321,7 +321,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   return { tower, mast }
 }
 
-function makeFlag(scene: T.Object3D) {
+function flagMaterial() {
   const fabric = document.createElement("canvas")
   fabric.width = 384
   fabric.height = 256
@@ -346,8 +346,12 @@ function makeFlag(scene: T.Object3D) {
   }
   const map = new T.CanvasTexture(fabric)
   map.colorSpace = T.SRGBColorSpace
+  return new T.MeshLambertMaterial({ map, side: T.DoubleSide })
+}
+
+function makeFlag(scene: T.Object3D, material: T.Material) {
   const geo = new T.PlaneGeometry(1, 1, 26, 8)
-  const flag = new T.Mesh(geo, new T.MeshLambertMaterial({ map, side: T.DoubleSide }))
+  const flag = new T.Mesh(geo, material)
   flag.position.set(0, 19.7, flagZ)
   scene.add(flag)
   const { uv, position } = geo.attributes
@@ -450,8 +454,9 @@ export async function createWorld(scene: T.Scene) {
   const buildings = new T.Group()
   scenery.add(ground, buildings)
   const { tower, mast } = landscape(scenery, buildings, trees)
-  const flags = createGate(scenery, buildings, portrait)
-  const flag = makeFlag(mast)
+  const fabric = flagMaterial()
+  const flags = createGate(scenery, buildings, portrait, fabric)
+  const flag = makeFlag(mast, fabric)
   const pedestrians = new T.Group()
   scene.add(pedestrians)
   const walk = createPedestrians(pedestrians)
