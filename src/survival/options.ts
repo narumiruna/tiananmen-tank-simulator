@@ -10,6 +10,7 @@ export type OverheadAngle = 60 | 90 | 45
 type Preferences = {
   numbers: "off" | "all" | "boss"
   bars: boolean
+  autoAim: boolean
   ammoLimited: boolean
   mouseSensitivity: number
   overheadAngle: OverheadAngle
@@ -36,6 +37,11 @@ function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   }
 }
 
+function parseAutoAim(raw: string | null) {
+  if (raw === "true" || raw === "false") return raw === "true"
+  return globalThis.matchMedia?.("(pointer: coarse)").matches ?? false
+}
+
 function parseSensitivity(raw: string | null) {
   const percent = Number(raw)
   return percent >= 25 && percent <= 200 && percent % 5 === 0 ? percent : 100
@@ -56,6 +62,7 @@ const numbers = read("numbers")
 export const preferences: Preferences = {
   numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
   bars: read("bars") === "true",
+  autoAim: parseAutoAim(read("autoAim")),
   ammoLimited: read("ammoLimited") === "true",
   mouseSensitivity: parseSensitivity(read("mouseSensitivity")),
   overheadAngle: parseAngle(read("overheadAngle")),
@@ -142,6 +149,9 @@ export function setupOptions() {
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
+  const autoAim = get<HTMLInputElement>("#autoAim")
+  autoAim.checked = preferences.autoAim
+  autoAim.onchange = () => set("autoAim", autoAim.checked)
   const sensitivity = get<HTMLInputElement>("#mouseSensitivity")
   const sensitivityValue = get("#mouseSensitivityValue")
   function showSensitivity() {

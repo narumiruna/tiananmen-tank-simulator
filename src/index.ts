@@ -3,7 +3,7 @@ import { get } from "./dom"
 import { setupLanguage, translate } from "./i18n"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
-import { setupOptions } from "./survival/options"
+import { preferences, setupOptions } from "./survival/options"
 
 if (import.meta.hot) connectBridge()
 
@@ -96,6 +96,9 @@ async function play(button: HTMLButtonElement) {
     const design = await activeDesign()
     for (const { element, label } of modeLabels) {
       element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
+    }
+    for (const id of ["aimInput", "overheadAim"]) {
+      get(`#${id}`).dataset.i18n = survival && preferences.autoAim ? "autoAimInput" : id
     }
     translate(game)
     session.start(survival?.create, design, button === overhead)

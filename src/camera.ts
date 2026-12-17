@@ -1,7 +1,7 @@
-import { MathUtils, OrthographicCamera, PerspectiveCamera } from "three"
+import { MathUtils, OrthographicCamera, PerspectiveCamera, type Vector3 } from "three"
 import { monumentZ, type Simulation } from "./game"
 import type { OverheadAngle } from "./survival/options"
-import { bridgeNorth, hallSteps } from "./terrain"
+import { bridgeNorth, flagZ, hallSteps } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera
 
@@ -53,24 +53,39 @@ export function createOverheadView(angle: OverheadAngle) {
 
 export function positionCamera(
   camera: PerspectiveCamera,
-  car: Pick<Simulation, "x" | "z" | "ground">,
+  car: Pick<Simulation, "x" | "z" | "ground" | "flagFallAngle">,
   angle: number,
   view: { high: boolean; height: number; zoom: number },
+  target?: Vector3,
 ) {
-  const tilt = (view.high ? 0.76 : 0.073) + view.height
-  const distance =
-    (view.high ? 14 + 14 * view.zoom : 13.85 * view.zoom) * Math.max(1, 0.62 / camera.aspect)
-  // Keep the center of the high view clear of the model, including at maximum zoom.
-  const offset = view.high ? Math.asin(6.4 / distance) : 0.164 * Math.min(1, view.zoom)
-  // Lift the camera over the vehicle instead of backing through a building.
   const dx = -Math.sin(angle)
   const dz = Math.cos(angle)
+  let distance =
+    (view.high ? 14 + 14 * view.zoom : 13.85 * view.zoom) * Math.max(1, 0.62 / camera.aspect)
+  if (target && car.flagFallAngle === undefined) {
+    // Pull in before the flagpole if it would block the reticle from behind the vehicle.
+    const pole = -car.x * dx + (flagZ - car.z) * dz
+    const gap = Math.abs(car.x * dz + (flagZ - car.z) * dx)
+    if (pole > 0 && pole < distance + 0.5 && gap < 2) {
+      const weight = MathUtils.smoothstep(pole, 0, 10) * (1 - MathUtils.smoothstep(gap, 0.5, 2))
+      distance = MathUtils.lerp(distance, Math.max(10, pole - 0.5), weight)
+    }
+  }
+  // Keep the center of the high view clear of the model, including at maximum zoom.
+  const offset = view.high ? Math.asin(6.4 / distance) : 0.164 * Math.min(1, view.zoom)
+  // Raise the sight line above the turret for close targets and lower it for
+  // distant ones so the vehicle stays in the high view.
+  const liftAngle = target
+    ? Math.atan2(3.8, Math.hypot(target.x - car.x, target.z - car.z)) +
+      Math.asin(Math.min(0.32, (view.high ? 7 : 3.2) / distance))
+    : (view.high ? 0.76 : 0.073) + view.height + offset
+  // Lift the camera over the vehicle instead of backing through a building.
   const sideRoom = (hallSteps.start + hallSteps.depth - car.x * Math.sign(dx)) / Math.abs(dx)
   const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
   const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
   const behind = -car.x * dx + (monumentZ - car.z) * dz
   let lift = Math.max(
-    Math.min(Math.PI / 2, tilt + offset),
+    Math.min(Math.PI / 2, liftAngle),
     Math.acos(Math.min(1, sideRoom / distance, endRoom / distance)),
   )
   // The square steps look wider on a diagonal. Fade only the extra lift
@@ -88,5 +103,6 @@ export function positionCamera(
     1.05 + car.ground.height + distance * Math.sin(lift),
     car.z + radius * Math.cos(angle),
   )
-  camera.rotation.set(offset - lift, -angle, 0, "YXZ")
+  if (target) camera.lookAt(target)
+  else camera.rotation.set(offset - lift, -angle, 0, "YXZ")
 }

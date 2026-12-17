@@ -96,6 +96,7 @@ test.each([1, 2])("orbit survives releasing finger %i first and adding a replace
   const angle = car.azimuth
   for (const x of [31, 44, 100]) canvas.onpointermove?.(point(remaining, x))
   expect(view.aiming).toBe(false)
+  expect(view.orbiting).toBe(true)
   expect(view.orbit).toBe(orbit)
   expect(car.azimuth).toBe(angle)
 
@@ -107,4 +108,5 @@ test.each([1, 2])("orbit survives releasing finger %i first and adding a replace
   canvas.onpointerdown?.(point(1))
   canvas.onpointermove?.(point(1, 1))
   expect(view.aiming).toBe(true)
+  expect(view.orbiting).toBe(false)
 })

@@ -2,7 +2,9 @@ import * as T from "three"
 import type { GameCamera } from "../camera"
 import type { Position, Simulation } from "../game"
 import { gameSaveKey } from "../save-key"
+import { groundAt } from "../terrain"
 import { createSurvivalSave } from "./checkpoint"
+import { size } from "./figures"
 import { developerSettings, preferences } from "./options"
 import { Run } from "./run"
 import { createHorde } from "./scene"
@@ -23,6 +25,7 @@ export function prepareSurvival(overhead = false) {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
       const run = new Run(Math.random, ammoLimited, settings)
+      run.autoAim = preferences.autoAim
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)
@@ -53,6 +56,7 @@ function attachSurvival(
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
   const bounds = new T.Sphere()
+  const aimPoint = new T.Vector3()
   function visible(pos: Position, radius = 3) {
     bounds.center.set(pos.x, radius / 2, pos.z)
     bounds.radius = radius
@@ -62,6 +66,12 @@ function attachSurvival(
     run,
     horde,
     save,
+    aim() {
+      const enemy = run.aim(car)
+      if (!enemy || run.overhead) return
+      const { x, z } = enemy
+      return aimPoint.set(x, groundAt(x, z, 0.3).height + 1.25 * size(enemy), z)
+    },
     step(dt: number, impact?: Position, blast?: Position) {
       camera.updateMatrixWorld()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

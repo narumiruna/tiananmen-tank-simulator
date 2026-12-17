@@ -773,6 +773,44 @@ test("ammo limits apply to the next resume without resetting the run", async ({ 
   await expect(page.locator("#ammo")).toHaveText("0/10")
 })
 
+test("desktop auto-aim survives reload, tracks the next enemy and still requires firing", async ({
+  page,
+}) => {
+  const option = page.locator("#autoAim")
+  await page.locator("#options").click()
+  await expect(option).not.toBeChecked()
+  await option.press("Space")
+  await page.reload()
+  await observeRun(page)
+  await page.locator("#options").click()
+  await expect(option).toBeChecked()
+  await page.locator("#back").click()
+  await start(page)
+  await page.evaluate(() => {
+    const { enemies } = window.run
+    Object.assign(enemies[0], { x: -25, z: 12, speed: 0 })
+    Object.assign(enemies[1], { x: 18, z: 12, speed: 0 })
+  })
+  await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+  await page.keyboard.press("c")
+  await expect(page.locator("#kills")).toHaveText("0")
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(() => window.run.kills === 1 && window.car.azimuth === -Math.PI / 2)
+  await page.locator("#pause").click()
+  await expect(page.locator("#aimInput")).toHaveText("Automatically aim at the nearest enemy")
+  await page.locator("#backToMenu").click()
+  await page.locator("#options").click()
+  await option.uncheck()
+  await page.locator("#back").click()
+  await page.locator("#start").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await expect(page.locator("#kills")).toHaveText("1")
+  await page.keyboard.press("ArrowRight")
+  await page.waitForFunction(() => window.car.azimuth > 0 && window.car.azimuth < 0.5)
+  await page.locator("#pause").click()
+  await expect(page.locator("#aimInput")).toHaveText("Mouse, arrow keys or one-finger drag")
+})
+
 test("mouse sensitivity survives reload and updates the shared session in both modes", async ({
   page,
 }) => {
@@ -847,6 +885,9 @@ for (const [i, locale] of locales.entries()) {
     await page.locator("#sound").click()
     await page.locator("#options").click()
     await expect(page.locator("#numbersOff")).toBeChecked()
+    await expect(page.locator("#autoAim")).toHaveAccessibleName(
+      ["Auto-aim", "自動照準", "自動瞄準"][i],
+    )
     await expect(page.locator("#mouseSensitivity")).toHaveAccessibleName(
       ["Mouse sensitivity", "マウス感度", "滑鼠靈敏度"][i],
     )
@@ -1567,7 +1608,32 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("overhead auto-aim fires at enemies without a touch on the scene", async ({ page }) => {
+    await page.locator("#options").tap()
+    await expect(page.locator("#autoAim")).toBeChecked()
+    await page.locator("#back").tap()
+    await page.locator("#overhead").tap()
+    await page.waitForFunction(() => window.run?.overhead && window.run.enemies.length > 0)
+    await page.evaluate(() => {
+      const { run, car } = window
+      run.shots = []
+      run.enemies.length = 1
+      Object.assign(run.enemies[0], { x: car.x + 12, z: car.z, speed: 0, hp: 400, maxHp: 400 })
+      car.azimuth = 0
+    })
+    await page.waitForFunction(() => window.run.shots.some((shot) => shot.angle === Math.PI / 2))
+    await page.waitForFunction(() => window.run.kills > 0)
+    await expect(page.locator("#speed")).toHaveText("0")
+  })
+
   test("overhead: aim and move independently with two fingers", async ({ page }) => {
+    await page.locator("#options").tap()
+    await page.locator("#autoAim").tap()
+    await page.reload()
+    await observeRun(page)
+    await page.locator("#options").tap()
+    await expect(page.locator("#autoAim")).not.toBeChecked()
+    await page.locator("#back").tap()
     await page.locator("#overhead").tap()
     await expect(page.locator("#stage")).toBeFocused()
     await expect(page.locator("#fire")).toBeHidden()
@@ -1675,6 +1741,9 @@ test.describe("touch", () => {
   test("lifting one finger after orbit does not start a new one-finger gesture", async ({
     page,
   }) => {
+    await page.locator("#options").tap()
+    await page.locator("#autoAim").uncheck()
+    await page.locator("#back").tap()
     await start(page)
     const cdp = await page.context().newCDPSession(page)
     const first = { x: 130, y: 200, id: 1 }
