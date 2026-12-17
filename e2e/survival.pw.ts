@@ -1669,8 +1669,8 @@ async function checkHud(page: Page) {
       "nav",
       "#reticle",
       "#fire",
-      ".touch div:first-child",
-      ".touch div:last-child",
+      "#driveStick",
+      "#aimStick",
     ]
     const issues: string[] = []
     const boxes = selectors.map((selector) => {
@@ -1717,6 +1717,115 @@ async function checkHud(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  async function stick(page: Page, id: "driveStick" | "aimStick", x: number, y: number) {
+    const box = await page.locator(`#${id}`).boundingBox()
+    if (!box) throw new Error(`Missing ${id}`)
+    return {
+      x: box.x + box.width * (0.5 + x * 0.38),
+      y: box.y + box.height * (0.5 + y * 0.38),
+      id: id === "driveStick" ? 1 : 2,
+    }
+  }
+
+  test("chase holds near ties and turns gradually when targets switch sides", async ({ page }) => {
+    await start(page)
+    await page.evaluate(() => {
+      // Start with fresh targets so neither inherits the lock from a random spawn.
+      const { run, car } = window
+      run.enemies = [18, -18.1].map((x, i) => ({ ...run.enemies[i], x, z: car.z, speed: 0 }))
+    })
+    await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+    const [held, turning, heading] = await page.evaluate(async () => {
+      const { car, run } = window
+      const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      run.enemies[1].x = -17.9
+      await nextFrame()
+      await nextFrame()
+      const held = car.azimuth
+      run.enemies[1].x = -15
+      await nextFrame()
+      return [held, car.azimuth, car.heading]
+    })
+    expect(held).toBe(Math.PI / 2)
+    expect(turning).toBeLessThan(held)
+    expect(turning).toBeGreaterThan(0)
+    await page.waitForFunction(() => window.car.azimuth === -Math.PI / 2)
+    expect(await page.evaluate(() => window.car.heading)).toBe(heading)
+  })
+
+  test("hold Fire and pause without releasing the drive stick", async ({ page }) => {
+    await setAmmoLimit(page, true)
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const drive = await stick(page, "driveStick", 0.5, -0.8)
+    const point = async (selector: string, id: number) => {
+      const box = await page.locator(selector).boundingBox()
+      if (!box) throw new Error(`Missing ${selector}`)
+      return { id, x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    const fire = await point("#fire", 2)
+    const pause = await point("#pause", 3)
+    const ammo = await page.evaluate(() => window.run.progress.ammo)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, fire] })
+    await page.waitForFunction((before) => window.run.progress.ammo <= before - 2, ammo)
+    expect(await page.evaluate(() => window.car.speed > 0 && window.car.turnRate > 0)).toBe(true)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [fire] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, pause] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [pause] })
+    await expect(page.locator("#pauseDialog")).toBeVisible()
+    await expect(page.locator(".stick.active")).toHaveCount(0)
+    await expect(page.locator('[data-i18n="touchFire"]')).toBeVisible()
+    await expect(page.locator("#aimInput")).toBeHidden()
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    const [remaining, time] = await page.evaluate(() => [window.run.progress.ammo, window.run.time])
+    await page.locator("#resume").tap()
+    await page.waitForFunction((then) => window.run.time > then + 1.2, time)
+    expect(await page.evaluate(() => window.run.progress.ammo)).toBeGreaterThanOrEqual(remaining)
+    await expect(page.locator("#speed")).toHaveText("0")
+  })
+
+  test("right stick overrides auto-aim only while held in both survival modes", async ({
+    page,
+  }) => {
+    const cdp = await page.context().newCDPSession(page)
+    for (const mode of ["#start", "#overhead"]) {
+      await page.locator(mode).tap()
+      await expect(page.locator("#stage")).toBeFocused()
+      await page.waitForFunction(
+        (overhead) => window.run?.overhead === overhead && window.run.enemies.length > 0,
+        mode === "#overhead",
+      )
+      await page.evaluate(() => {
+        const { run, car } = window
+        run.enemies.length = 1
+        Object.assign(run.enemies[0], {
+          x: car.x + 10,
+          z: car.z,
+          speed: 0,
+          hp: 100000,
+          maxHp: 100000,
+        })
+      })
+      await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+      const aim = await stick(page, "aimStick", -1, 0)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [aim] })
+      if (mode === "#overhead") {
+        await page.waitForFunction(() =>
+          window.run.shots.some((s) => Math.abs(s.angle + Math.PI / 2) < 0.01),
+        )
+      } else {
+        await page.waitForFunction(() => window.car.azimuth < 1.4)
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+      await page.locator("#pause").tap()
+      await page.locator("#backToMenu").tap()
+    }
+    await page.locator("#options").tap()
+    await expect(page.locator("#autoAim")).toBeChecked()
+  })
+
   test("overhead auto-aim fires at enemies without a touch on the scene", async ({ page }) => {
     await page.locator("#options").tap()
     await expect(page.locator("#autoAim")).toBeChecked()
@@ -1747,15 +1856,13 @@ test.describe("touch", () => {
     await expect(page.locator("#stage")).toBeFocused()
     await expect(page.locator("#fire")).toBeHidden()
     await page.waitForFunction(() => window.run?.overhead)
-    const button = page.locator('[data-code="KeyD"]')
-    const box = await button.boundingBox()
-    if (!box) throw new Error("Missing right button")
-    const drive = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
-    const aim = { x: 195, y: 200, id: 2 }
+    const button = page.locator("#driveStick")
+    const drive = await stick(page, "driveStick", 1, 0)
+    const aim = await stick(page, "aimStick", 0, -1)
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, aim] })
     await page.waitForFunction(() => window.car.x > 0 && Math.abs(window.car.azimuth) < 0.01)
-    Object.assign(aim, { x: 65, y: 422 })
+    Object.assign(aim, await stick(page, "aimStick", -1, 0))
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [drive, aim] })
     await page.waitForFunction(() =>
       window.run.shots.some((s) => Math.abs(s.angle + Math.PI / 2) < 0.01),
@@ -1765,6 +1872,8 @@ test.describe("touch", () => {
     await expect(button).not.toHaveClass(/active/)
     expect(await page.evaluate(() => window.car.heading)).toBeCloseTo(Math.PI / 2)
     expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(-Math.PI / 2)
+    await page.touchscreen.tap(195, 200)
+    await page.waitForFunction(() => Math.abs(window.car.azimuth) < 0.01)
   })
 
   test("all locales: developer upgrades reach the last card by touch in both orientations", async ({
@@ -1827,16 +1936,62 @@ test.describe("touch", () => {
     }
   })
 
-  test("switching fingers on Forward keeps the button and drive active", async ({ page }) => {
+  test("free mode sticks: drive in high view and clear both sticks on pause", async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 })
+    await page.locator("#free").tap()
+    await expect(page.locator("#stage")).toBeFocused()
+    await page.locator("#camera").tap()
+    await expect(page.locator("#reticle")).toBeHidden()
+    const cdp = await page.context().newCDPSession(page)
+    const drive = await stick(page, "driveStick", 0, -1)
+    const aim = await stick(page, "aimStick", 0.5, 0.5)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, aim] })
+    await expect(page.locator("#reticle")).toBeVisible()
+    await expect(page.locator("#speed")).not.toHaveText("0")
+    await expect(page.locator(".stick.active")).toHaveCount(2)
+    await page.locator("#pause").click()
+    await expect(page.locator("#pauseDialog")).toBeVisible()
+    await expect(page.locator(".stick.active")).toHaveCount(0)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await page.locator("#resume").tap()
+    await expect(page.locator("#speed")).toHaveText("0")
+    await expect(page.locator("#reticle")).toBeHidden()
+  })
+
+  test("manual sticks: keep driving while aiming, releasing and tapping Fire", async ({ page }) => {
+    await page.locator("#options").tap()
+    await page.locator("#ammoLimited").check()
+    await page.locator("#autoAim").uncheck()
+    await page.locator("#back").tap()
     await start(page)
     const cdp = await page.context().newCDPSession(page)
-    const button = page.locator('[data-code="KeyW"]')
-    const box = await button.boundingBox()
-    if (!box) throw new Error("Missing forward button")
-    const x = box.x + box.width / 2
-    const y = box.y + box.height / 2
-    const first = { x: x - 10, y, id: 1 }
-    const second = { x: x + 10, y, id: 2 }
+    const drive = await stick(page, "driveStick", 0, -1)
+    const aim = await stick(page, "aimStick", 0.6, -0.4)
+    const ammo = await page.evaluate(() => window.run.progress.ammo)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, aim] })
+    await page.waitForFunction(() => window.car.speed > 0 && window.car.azimuth > 0.2)
+    await expect(page.locator("#stage")).toHaveAttribute("data-aiming", "")
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [aim] })
+    await expect(page.locator("#aimStick")).not.toHaveClass(/active/)
+    const angle = await page.evaluate(() => window.car.azimuth)
+    expect(await page.evaluate(() => window.run.progress.ammo)).toBe(ammo)
+    const box = await page.locator("#fire").boundingBox()
+    if (!box) throw new Error("Missing fire button")
+    const fire = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [drive, fire] })
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [fire] })
+    await page.waitForFunction((before) => window.run.progress.ammo < before, ammo)
+    await expect(page.locator("#driveStick")).toHaveClass(/active/)
+    expect(await page.evaluate(() => window.car.azimuth)).toBe(angle)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  })
+
+  test("switching fingers on the drive stick keeps driving", async ({ page }) => {
+    await start(page)
+    const cdp = await page.context().newCDPSession(page)
+    const button = page.locator("#driveStick")
+    const first = await stick(page, "driveStick", 0, -1)
+    const second = { ...first, y: first.y + 5, id: 2 }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first, second] })
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [first] })
     expect(await button.evaluate((b) => b.classList.contains("active"))).toBe(true)

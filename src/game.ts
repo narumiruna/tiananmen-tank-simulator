@@ -297,7 +297,7 @@ export class Simulation {
     }
 
     const heading = Math.atan2(input.turn, input.forward)
-    const speed = maxSpeed * speedScale
+    const speed = maxSpeed * speedScale * Math.min(length, 1)
     const steps = Math.ceil(seconds * stepsPerSecond * speedScale)
     const stride = (speed * seconds) / steps
     const dx = input.turn / length

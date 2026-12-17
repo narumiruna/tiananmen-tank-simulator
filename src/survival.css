@@ -271,18 +271,9 @@ progress::-moz-progress-bar {
     height: 40px;
   }
 }
-@media (pointer: coarse) and (min-width: 821px) and (min-height: 541px) {
-  #game[data-survival] #fire {
-    bottom: calc(100% + 130px);
-  }
-}
 @media (pointer: coarse) {
   #game[data-survival] {
-    --baseline: calc(var(--bottom) + clamp(67px, 10vw, 90px));
-  }
-  #game[data-survival] .touch {
-    left: var(--edge);
-    right: var(--edge);
+    --baseline: var(--above-sticks);
   }
 }
 @media (max-width: 690px) {
@@ -311,9 +302,6 @@ progress::-moz-progress-bar {
   #game[data-survival] #locator {
     width: 98px;
   }
-  #game[data-survival] #fire {
-    bottom: calc(100% + 71px);
-  }
   #game[data-survival] #notice:not(:empty) {
     top: max(26%, 186px);
   }
@@ -334,28 +322,17 @@ progress::-moz-progress-bar {
 }
 @media (max-width: 540px) and (orientation: portrait) and (max-height: 565px) {
   #resources {
-    margin-bottom: 80px;
+    justify-self: end;
+    width: min(var(--resource-width), 100% - 102px);
+    margin-bottom: 60px;
   }
   #game[data-survival] #locator {
     width: 74px;
-  }
-  #game[data-survival] #fire {
-    right: 50%;
-    transform: translateX(50%);
-    bottom: 0;
-  }
-}
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
-  #survivalHud {
-    bottom: calc(var(--bottom) + clamp(53px, 8vw, 74px) + 6px);
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   #events {
     line-height: 1.25;
-  }
-  #game[data-survival] #fire {
-    bottom: calc(100% + 78px);
   }
   #game[data-survival] #notice:not(:empty) {
     top: auto;

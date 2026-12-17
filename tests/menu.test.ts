@@ -25,7 +25,7 @@ afterEach(() => {
 async function openMenu() {
   const menu = { hidden: false }
   const stage = { dataset: { label: "stage", overheadLabel: "overheadStage" }, focus: vi.fn() }
-  const left = { dataset: { label: "left", overheadLabel: "moveLeft" } }
+  const left = { dataset: { label: "driveStick", overheadLabel: "moveStick" } }
   const game = { hidden: true, querySelectorAll: () => [stage, left] }
   const free = { disabled: false, onclick: async () => {}, focus: vi.fn() }
   const start = { ...free, focus: vi.fn() }
@@ -191,13 +191,13 @@ test("overhead survival uses the active design and restores labels and focus on 
   expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, design, true)
   expect(stage.focus).toHaveBeenCalledOnce()
   expect(stage.dataset.label).toBe("overheadStage")
-  expect(left.dataset.label).toBe("moveLeft")
+  expect(left.dataset.label).toBe("moveStick")
   back.onclick()
   expect(overhead.focus).toHaveBeenCalledOnce()
   await start.onclick()
   expect(session.start).toHaveBeenLastCalledWith(createSurvival, null, false)
   expect(stage.dataset.label).toBe("stage")
-  expect(left.dataset.label).toBe("left")
+  expect(left.dataset.label).toBe("driveStick")
   expect(createSession).toHaveBeenCalledOnce()
 })
 

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from "three"
 import { expect, test } from "vitest"
-import { positionCamera } from "../src/camera"
+import { chaseAngle, positionCamera } from "../src/camera"
 import { flagZ, monumentZ, Simulation } from "../src/game"
 import { aimAtNearest } from "../src/survival/aim"
 import { enemyAt } from "../src/survival/enemies"
@@ -37,6 +37,56 @@ test("auto-aim tracks the nearest living target without steering or retaining a 
   expect(car.azimuth).toBe(1.2)
   expect(car.heading).toBe(heading)
 })
+
+test("chase holds a near tie, but releases on a clear advantage, removal or manual override", () => {
+  const car = new Simulation()
+  const run = new Run()
+  const left = walker(car, -18.1, car.z)
+  const right = walker(car, 18, car.z)
+  run.autoAim = true
+  run.enemies = [left, right]
+  expect(run.aim(car)).toBe(right)
+  left.x = -17.9
+  expect(run.aim(car)).toBe(right)
+  left.x = -16
+  expect(run.aim(car)).toBe(left)
+  run.enemies.shift()
+  expect(run.aim(car)).toBe(right)
+  run.autoAim = false
+  expect(run.aim(car)).toBeUndefined()
+  left.x = -17.9
+  run.enemies.push(left)
+  run.autoAim = true
+  expect(run.aim(car)).toBe(left)
+  const overhead = new Run(Math.random, false, "overhead")
+  overhead.autoAim = true
+  overhead.enemies = run.enemies
+  expect(overhead.aim(car)).toBe(left)
+  left.x = -18.1
+  expect(overhead.aim(car)).toBe(right)
+})
+
+test.each([10, 60, 120])(
+  "chase turns on the short arc and keeps shots centered at %i fps",
+  (fps) => {
+    const car = new Simulation()
+    const camera = new PerspectiveCamera(47, 16 / 9)
+    const target = new Vector3(-18, 1.25, car.z)
+    let angle = Math.PI / 2
+    for (let i = 0; i < fps / 2; i++) {
+      const next = chaseAngle(angle, -Math.PI / 2, 1 / fps)
+      expect(Math.abs(next - angle)).toBeLessThanOrEqual((2 * Math.PI) / fps + 1e-9)
+      angle = next
+      positionCamera(camera, car, angle, { high: false, zoom: 1, height: 0 }, target)
+      const ray = camera.getWorldDirection(new Vector3())
+      expect(Math.atan2(ray.x, -ray.z)).toBeCloseTo(angle)
+    }
+    expect(angle).toBeCloseTo(-Math.PI / 2)
+    expect(target.clone().project(camera).x).toBeCloseTo(0)
+    expect(chaseAngle(3, -3, 0.01)).toBeGreaterThan(3)
+    expect(chaseAngle(1, 2, 0)).toBe(1)
+  },
+)
 
 test("auto-aim skips targets behind the monument but can aim past its corners", () => {
   const car = Object.assign(new Simulation(), { z: monumentZ + 10 })

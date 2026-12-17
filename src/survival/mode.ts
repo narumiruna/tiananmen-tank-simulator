@@ -25,7 +25,6 @@ export function prepareSurvival(overhead = false) {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
       const run = new Run(Math.random, ammoLimited, settings)
-      run.autoAim = preferences.autoAim
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)
@@ -66,7 +65,9 @@ function attachSurvival(
     run,
     horde,
     save,
-    aim() {
+    aim(manual: boolean) {
+      // The overhead shot also checks this flag later in the same frame.
+      run.autoAim = preferences.autoAim && !manual
       const enemy = run.aim(car)
       if (!enemy || run.overhead) return
       const { x, z } = enemy

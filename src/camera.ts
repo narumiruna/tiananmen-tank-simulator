@@ -4,6 +4,7 @@ import type { OverheadAngle } from "./survival/options"
 import { bridgeNorth, flagZ, hallSteps } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera
+export type OverheadAim = { x: number; y: number } | { dx: number; dy: number }
 
 export function createOverheadView(angle: OverheadAngle) {
   const tilt = MathUtils.degToRad(angle)
@@ -30,7 +31,7 @@ export function createOverheadView(angle: OverheadAngle) {
       }
       camera.updateProjectionMatrix()
     },
-    follow(car: Simulation, zoom: number, cursor?: { x: number; y: number }) {
+    follow(car: Simulation, zoom: number, cursor?: OverheadAim) {
       if (camera.zoom !== 1 / zoom) {
         camera.zoom = 1 / zoom
         camera.updateProjectionMatrix()
@@ -43,12 +44,18 @@ export function createOverheadView(angle: OverheadAngle) {
       // On the horizontal plane through screen center, tilt foreshortens Z
       // by sin(tilt). Perspective and zoom scale both axes equally.
       if (cursor) {
-        const dx = cursor.x - innerWidth / 2
-        const dy = cursor.y - innerHeight / 2
+        const dx = "dx" in cursor ? cursor.dx : cursor.x - innerWidth / 2
+        const dy = "dy" in cursor ? cursor.dy : cursor.y - innerHeight / 2
         if (dx || dy) car.azimuth = Math.atan2(dx * Math.sin(tilt), -dy)
       }
     },
   }
+}
+
+export function chaseAngle(from: number, to: number, dt: number) {
+  const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from))
+  const step = 2 * Math.PI * dt
+  return Math.abs(delta) <= step ? to : from + Math.sign(delta) * step
 }
 
 export function positionCamera(
@@ -75,9 +82,9 @@ export function positionCamera(
   const offset = view.high ? Math.asin(6.4 / distance) : 0.164 * Math.min(1, view.zoom)
   // Raise the sight line above the turret for close targets and lower it for
   // distant ones so the vehicle stays in the high view.
+  const range = target ? Math.hypot(target.x - car.x, target.z - car.z) : 0
   const liftAngle = target
-    ? Math.atan2(3.8, Math.hypot(target.x - car.x, target.z - car.z)) +
-      Math.asin(Math.min(0.32, (view.high ? 7 : 3.2) / distance))
+    ? Math.atan2(3.8, range) + Math.asin(Math.min(0.32, (view.high ? 7 : 3.2) / distance))
     : (view.high ? 0.76 : 0.073) + view.height + offset
   // Lift the camera over the vehicle instead of backing through a building.
   const sideRoom = (hallSteps.start + hallSteps.depth - car.x * Math.sign(dx)) / Math.abs(dx)
@@ -103,6 +110,7 @@ export function positionCamera(
     1.05 + car.ground.height + distance * Math.sin(lift),
     car.z + radius * Math.cos(angle),
   )
-  if (target) camera.lookAt(target)
+  // While turning, the reticle and the center-ray hit test must follow the turret, not lead it.
+  if (target) camera.lookAt(car.x - dx * range, target.y, car.z - dz * range)
   else camera.rotation.set(offset - lift, -angle, 0, "YXZ")
 }

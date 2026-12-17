@@ -1,12 +1,18 @@
 import { MathUtils, Vector2 } from "three"
+import type { OverheadAim } from "./camera"
 import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import { clearNotice, showNotice } from "./i18n"
 import type { Engine } from "./sound"
+import { bindStick } from "./stick"
 import { preferences } from "./survival/options"
 
 const minHeight = -0.15
 const maxHeight = 0.62
+
+function stickRate(axis: number) {
+  return axis * (0.32 + 0.68 * Math.abs(axis))
+}
 
 function mouseDelta(pixels: number) {
   return pixels * (preferences.mouseSensitivity / 100)
@@ -32,18 +38,15 @@ export function controls(
   let restoreLock = false
   let restoring = false
   let contextLost = false
-  const inactive = () => game.hidden || pause.open || suspended || document.hidden
+  const inactive = () => !!game.hidden || pause.open || suspended || document.hidden
   const paused = () => inactive() || contextLost
   const screen = get<HTMLButtonElement>("#screen")
   const camera = get<HTMLButtonElement>("#camera")
   const touches = new Map<number, { x: number; y: number }>()
   const keys = new Set<string>()
-  const drivePointers = new Map<string, Set<number>>()
-  const held = (code: string) => keys.has(code) || !!drivePointers.get(code)?.size
-  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-code]")
   const initialView = {
     overhead: false,
-    cursor: undefined as { x: number; y: number } | undefined,
+    cursor: undefined as OverheadAim | undefined,
     orbit: -startHeading,
     orbiting: false,
     height: 0,
@@ -53,11 +56,17 @@ export function controls(
     aiming: false,
   }
   const view = { ...initialView }
+  const driveStick = bindStick(get("#driveStick"), paused)
+  const aimStick = bindStick(get("#aimStick"), paused, ({ x, y }) => {
+    if (view.overhead) view.cursor = { dx: x, dy: y }
+  })
   const locked = () => document.pointerLockElement === canvas
   let right: { id: number; x: number; y: number; dragged: boolean } | undefined
   let orbitGesture = false
   let previousX: number | undefined
+  const firePointers = new Set<number>()
   let pendingShot = false
+  let stickDriving = false
   let noticeTimer = 0
   function setAim(active: boolean) {
     if (view.aiming === active) return
@@ -68,6 +77,7 @@ export function controls(
     } else {
       view.orbit = car.azimuth - car.heading
       pendingShot = false
+      firePointers.clear()
     }
     right = undefined
     view.aiming = active
@@ -91,7 +101,24 @@ export function controls(
     setAim(true)
     pendingShot = true
   }
-  get("#fire").onclick = fire
+  const fireButton = get<HTMLButtonElement>("#fire")
+  // Secondary touches don't generate clicks while the other thumb is driving.
+  fireButton.onpointerdown = (e) => {
+    if (e.button !== 0 || paused() || view.overhead) return
+    fireButton.setPointerCapture(e.pointerId)
+    firePointers.add(e.pointerId)
+    fire()
+  }
+  fireButton.onpointerup = (e) => {
+    // A quick tap can end before the next frame consumes the first shot.
+    firePointers.delete(e.pointerId)
+  }
+  fireButton.onpointercancel = fireButton.onlostpointercapture = (e) => {
+    if (firePointers.delete(e.pointerId) && !firePointers.size) pendingShot = false
+  }
+  fireButton.onclick = (e) => {
+    if (e.detail === 0) fire()
+  }
   function hideFallback() {
     clearNotice("pointerLockError")
   }
@@ -131,8 +158,9 @@ export function controls(
   })
   function clearDrive() {
     keys.clear()
-    for (const pointers of drivePointers.values()) pointers.clear()
-    for (const b of buttons) b.classList.remove("active")
+    firePointers.clear()
+    driveStick.clear()
+    aimStick.clear()
   }
   function clear() {
     if (locked()) document.exitPointerLock()
@@ -165,6 +193,7 @@ export function controls(
     restoring = suspended = restoreLock = false
     denied.hidden = true
     clear()
+    stickDriving = false
     Object.assign(view, initialView)
     car.reset()
     resetScene()
@@ -188,7 +217,17 @@ export function controls(
     view.initial = false
     view.zoom = 1
   }
-  get("#pause").addEventListener("click", showPause)
+  const pauseButton = get<HTMLButtonElement>("#pause")
+  pauseButton.addEventListener("click", showPause)
+  pauseButton.addEventListener("pointerup", (e) => {
+    // Let a single tap finish its native click before opening the dialog.
+    if (
+      e.pointerType === "touch" &&
+      !e.isPrimary &&
+      pauseButton.contains(document.elementFromPoint(e.clientX, e.clientY))
+    )
+      showPause()
+  })
   pause.addEventListener("keydown", (event) => {
     // Don't let the same press that opened the dialog dismiss it.
     if (event.key === "Escape" && event.repeat) event.preventDefault()
@@ -284,20 +323,6 @@ export function controls(
       sound.stop()
     }
   })
-  for (const button of buttons) {
-    const pointers = new Set<number>()
-    drivePointers.set(button.dataset.code as string, pointers)
-    button.onpointerdown = (e) => {
-      if (paused()) return
-      button.setPointerCapture(e.pointerId)
-      pointers.add(e.pointerId)
-      button.classList.add("active")
-    }
-    button.onlostpointercapture = (e) => {
-      pointers.delete(e.pointerId)
-      if (!pointers.size) button.classList.remove("active")
-    }
-  }
   function orbit(dx: number, dy: number) {
     view.orbiting = true
     view.initial = false
@@ -309,7 +334,7 @@ export function controls(
     if (!paused() && locked() && view.aiming) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
   }
   function point(e: PointerEvent) {
-    view.cursor = { x: e.clientX, y: e.clientY }
+    if (!aimStick.value.lengthSq()) view.cursor = { x: e.clientX, y: e.clientY }
   }
   canvas.onpointerenter = (e) => {
     if (view.overhead && !paused() && e.pointerType === "mouse") point(e)
@@ -410,21 +435,32 @@ export function controls(
   }
   return {
     view,
+    get aimingWithStick() {
+      return aimStick.value.lengthSq() > 0
+    },
     paused,
     reset,
     suspend,
     resume,
     takeShot() {
-      const shot = pendingShot
+      const shot = pendingShot || firePointers.size > 0
       pendingShot = false
       return shot
     },
     drive(dt: number) {
       aimKeys(dt)
+      const { x, y } = aimStick.value
+      if (!view.overhead && (x || y)) aim(stickRate(x) * 625 * dt, stickRate(y) * 390 * dt)
+      const throttle = Number(keys.has("KeyW")) - Number(keys.has("KeyS"))
+      // Keep braking to a stop after the stick centers, without changing keyboard coasting.
+      if (driveStick.value.y) stickDriving = true
+      else if (throttle || !car.speed) stickDriving = false
+      const forward = throttle - driveStick.value.y
+      const turn = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + driveStick.value.x
       return {
-        forward: Number(held("KeyW")) - Number(held("KeyS")),
-        turn: Number(held("KeyD")) - Number(held("KeyA")),
-        brake: keys.has("Space"),
+        forward: MathUtils.clamp(forward, -1, 1),
+        turn: MathUtils.clamp(turn, -1, 1),
+        brake: keys.has("Space") || (stickDriving && !forward && !view.overhead),
       }
     },
   }
