@@ -46,6 +46,7 @@ export class Run {
   kills = 0
   finalLevelFrom = 1
 
+  private tracked?: Enemy
   private paths = new Paths()
   private random: () => number
   private spawned = 0
@@ -127,11 +128,16 @@ export class Run {
     }))
     // Rebuild path caches and discard transient hit labels and falls.
     this.paths = new Paths()
+    this.tracked = undefined
     this.hits = []
   }
 
   aim(car: Simulation) {
-    if (this.autoAim) return aimAtNearest(car, this.enemies, this.overhead)
+    const target = this.autoAim
+      ? aimAtNearest(car, this.enemies, this.overhead, this.tracked)
+      : undefined
+    this.tracked = this.overhead ? undefined : target
+    return target
   }
 
   get over() {
