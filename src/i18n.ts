@@ -73,6 +73,11 @@ export function setupLanguage(onChange: () => void) {
     // Browser privacy settings can block storage access.
   }
   const initial = resolveLocale(saved, navigator.languages)
+  function change(locale: Locale) {
+    for (const select of selectors) select.value = locale
+    applyLocale(locale)
+    onChange()
+  }
   for (const select of selectors) {
     for (const locale of locales) {
       const option = new Option(catalogs[locale].name, locale)
@@ -82,9 +87,7 @@ export function setupLanguage(onChange: () => void) {
     select.value = initial
     select.onchange = () => {
       const locale = select.value as Locale
-      for (const other of selectors) other.value = locale
-      applyLocale(locale)
-      onChange()
+      change(locale)
       if (select.id === "language" && !select.matches(":focus-visible")) select.blur()
       try {
         localStorage.setItem(storageKey, locale)
@@ -94,4 +97,12 @@ export function setupLanguage(onChange: () => void) {
     }
   }
   applyLocale(initial)
+  return () => {
+    change(resolveLocale(null, navigator.languages))
+    try {
+      localStorage.removeItem(storageKey)
+    } catch {
+      // Revert to the browser language for this page.
+    }
+  }
 }

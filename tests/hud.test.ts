@@ -1,11 +1,36 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { lamps, Simulation } from "../src/game"
-import { instruments } from "../src/hud"
+import { frameRate, instruments } from "../src/hud"
+import { defaults, preferences } from "../src/preferences"
 import { enemyAt } from "../src/survival/enemies"
 import { Run } from "../src/survival/run"
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  preferences.shared.showFps = defaults.shared.showFps
+})
+
+test("FPS samples playing frames only and resets across pauses and option changes", () => {
+  const label = { hidden: true, textContent: "" }
+  vi.stubGlobal("document", { querySelector: (id: string) => (id === "#fps" ? label : null) })
+  const fps = frameRate()
+  fps(0)
+  fps(500)
+  expect(label.hidden).toBe(true)
+  preferences.shared.showFps = true
+  for (let i = 0; i <= 30; i++) fps(1000 + (i * 500) / 30)
+  expect(label).toEqual({ hidden: false, textContent: "60 FPS" })
+
+  fps(1510)
+  fps()
+  expect(label.hidden).toBe(true)
+  fps(10000)
+  expect(label.hidden).toBe(true)
+  fps(10500)
+  expect(label).toEqual({ hidden: false, textContent: "2 FPS" })
+  preferences.shared.showFps = false
+  fps(10520)
+  expect(label.hidden).toBe(true)
 })
 
 function setupHud() {

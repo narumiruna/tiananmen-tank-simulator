@@ -1271,6 +1271,16 @@ for (const mode of ["survival", "overhead"] as const) {
     await options.press("Enter")
     const tab = page.locator(`#tab-${mode}`)
     await expect(tab).toBeFocused()
+    await page.uncheck("#screenShake")
+    await page.click("#previewFire")
+    await expect(page.locator("#previewShots")).toHaveText("1")
+    await page.click("#resetTab")
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#optionsDialog")).toBeVisible()
+    await expect(page.locator("#screenShake")).not.toBeChecked()
+    await page.click("#resetTab")
+    await page.click("#confirmReset")
+    await expect(page.locator("#screenShake")).toBeChecked()
     await expect(page.locator("#numbersOff")).toBeChecked()
     await page.locator("#numbersAll").check()
     await page.locator("#bars").check()
@@ -1281,6 +1291,9 @@ for (const mode of ["survival", "overhead"] as const) {
     await page.locator("#practiceAim").press("ArrowLeft")
     await expect(page.locator("#practiceAim")).toHaveValue("49")
     await page.click("#tab-shared")
+    await page.click("#testSound")
+    await page.check("#showFps")
+    await expect(page.locator("#fps")).toBeHidden()
     await page.selectOption("#sharedLanguage", "ja")
     await expect(page.locator("#back")).toHaveText("一時停止メニューに戻る")
     await page.selectOption("#optionsLanguage", "en")
@@ -1315,6 +1328,8 @@ for (const mode of ["survival", "overhead"] as const) {
       run: { wave: 3, progress: { level: 2, points: 1 } },
     })
     expect(after.remaining).toBeLessThan(before.remaining)
+    await expect(page.locator("#fps")).toHaveText(/^\d+ FPS$/)
+    await expect(page.locator("#fps")).toBeVisible()
     if (mode === "overhead") {
       // A diagonal cursor still uses the active 60° projection rather than the saved 90°.
       const { x, y } = await page.evaluate(() => ({ x: innerWidth / 2, y: innerHeight / 2 }))
@@ -2048,6 +2063,7 @@ async function checkHud(page: Page) {
     const selectors = [
       "#runStatus",
       "#growth",
+      "#fps",
       "#boss",
       "#warning",
       "#resources",
@@ -2530,7 +2546,11 @@ test.describe("touch", () => {
   }
 
   async function checkTouchSurvival(page: Page, limited: boolean) {
+    await page.tap("#options")
+    await page.check("#showFps")
+    await page.tap("#back")
     await start(page)
+    await expect(page.locator("#fps")).toBeVisible()
     const cdp = await page.context().newCDPSession(page)
     const swipe = async (fingers: number) => {
       const points = Array.from({ length: fingers }, (_, i) => ({ x: 162 + i * 50, y: 170 }))
@@ -2568,6 +2588,7 @@ test.describe("touch", () => {
         await expect(page.locator("#ammoEmpty")).toBeVisible({ visible: limited })
         await expect(page.locator("#kills")).toBeHidden()
         await expect(page.locator("#time")).toBeHidden()
+        await expect(page.locator("#fps")).toBeVisible()
         await checkHud(page)
         await checkReadouts(page, true, limited)
         if (locale === "zh-TW") {

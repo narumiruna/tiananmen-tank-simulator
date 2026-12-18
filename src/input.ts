@@ -63,9 +63,9 @@ export function controls(
       return this.survival && preferences[this.overhead ? "overhead" : "survival"].autoAim
     },
   }
+  const mouseSettings = () => preferences[view.survival ? "survival" : "free"]
   function mouseDelta(pixels: number) {
-    const mode = view.survival ? "survival" : "free"
-    return pixels * (preferences[mode].mouseSensitivity / 100)
+    return pixels * (mouseSettings().mouseSensitivity / 100)
   }
   const driveStick = bindStick(get("#driveStick"), paused)
   const aimStick = bindStick(get("#aimStick"), paused, ({ x, y }) => {
@@ -79,7 +79,7 @@ export function controls(
   let right: { id: number; x: number; y: number; dragged: boolean } | undefined
   let orbitGesture = false
   let previousX: number | undefined
-  const firePointers = new Set<number>()
+  const firePointers = new Map<number, boolean>()
   let pendingShot = false
   let stickDriving = false
   let noticeTimer = 0
@@ -105,6 +105,7 @@ export function controls(
     setAim(true)
     view.aimTime = performance.now()
     view.aimSource = source
+    if (source === "mouse" && mouseSettings().invertMouseY) dy = -dy
     view.aimX += dx
     view.aimY += dy
     const scale = source === "mouse" ? mouseDelta(1) : source === "touch" ? 2.4 : 1
@@ -118,7 +119,10 @@ export function controls(
   }
   function fire(pointer?: PointerEvent) {
     if (paused() || view.overhead) return
-    if (pointer) firePointers.add(pointer.pointerId)
+    if (pointer) {
+      const repeat = pointer.pointerType !== "mouse" || mouseSettings().holdToFire
+      firePointers.set(pointer.pointerId, repeat)
+    }
     sound.unlock()
     setAim(true)
     pendingShot = true
@@ -478,9 +482,11 @@ export function controls(
     suspend,
     resume,
     takeShot() {
-      const shot = pendingShot || firePointers.size > 0
+      if (!pendingShot) return firePointers.size > 0
       pendingShot = false
-      return shot
+      // Track single clicks until this frame so pointer cancellation still discards them.
+      for (const [id, repeat] of firePointers) if (!repeat) firePointers.delete(id)
+      return true
     },
     drive(dt: number) {
       aimKeys(dt)

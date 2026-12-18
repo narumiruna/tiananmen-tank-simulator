@@ -3,24 +3,37 @@ import { Engine } from "../src/sound"
 
 afterEach(() => vi.unstubAllGlobals())
 
-class Source {
-  start = vi.fn()
-  stop = vi.fn()
-  onended?: () => void
-  connect = (node: NodeStub) => node
-  frequency = { setValueAtTime() {}, exponentialRampToValueAtTime() {} }
-  playbackRate = { value: 1 }
-}
-
 class NodeStub {
-  connect = (node: NodeStub) => node
-  frequency = { value: 0 }
+  output?: NodeStub
+  connect(node: NodeStub) {
+    this.output = node
+    return node
+  }
+  get level(): number {
+    return this.gain.value * (this.output?.level ?? 1)
+  }
+  frequency = {
+    value: 0,
+    setTargetAtTime() {},
+    setValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+  }
   gain = {
+    value: 1,
     setValueAtTime() {},
     linearRampToValueAtTime() {},
     exponentialRampToValueAtTime() {},
-    setTargetAtTime() {},
+    setTargetAtTime(value: number) {
+      this.value = value
+    },
   }
+}
+
+class Source extends NodeStub {
+  start = vi.fn()
+  stop = vi.fn()
+  onended?: () => void
+  playbackRate = { value: 1 }
 }
 
 test("unavailable audio output does not block play or change the mute preference", () => {
@@ -63,24 +76,79 @@ function fixture() {
     createBufferSource = source
     createGain = () => new NodeStub()
     createBiquadFilter = () => new NodeStub()
-    createDynamicsCompressor = () => ({
-      ...new NodeStub(),
-      threshold: {},
-      knee: {},
-      ratio: {},
-      attack: {},
-      release: {},
-    })
+    createDynamicsCompressor = () =>
+      Object.assign(new NodeStub(), {
+        threshold: {},
+        knee: {},
+        ratio: {},
+        attack: {},
+        release: {},
+      })
   }
   vi.stubGlobal("window", { AudioContext })
   vi.stubGlobal("AudioContext", AudioContext)
-  const sound = new Engine()
-  sound.unlock()
-  return { sound, sources }
+  return { sound: new Engine(), sources }
 }
+
+test("master scales all audio; effects scale the first audition but not the motor", () => {
+  const { sound, sources } = fixture()
+  sound.setVolume(50, 25)
+  expect(sources).toHaveLength(0)
+  sound.unlock()
+  sound.burst()
+  const [motor, tone, attack, tail] = sources
+  expect(motor.level).toBe(0)
+  expect(tone.level).toBeCloseTo(0.5 * 0.25)
+  expect(attack.level).toBeCloseTo(0.5 * 0.25)
+  expect(tail.level).toBeCloseTo(1.55 * 0.5 * 0.25)
+
+  sound.update(10)
+  const engineLevel = motor.level
+  expect(engineLevel).toBeGreaterThan(0)
+  sound.setVolume(50, 0)
+  expect(motor.level).toBe(engineLevel)
+  for (const node of [tone, attack, tail]) expect(node.level).toBe(0)
+  sound.setVolume(100, 100)
+  expect(motor.level).toBeCloseTo(engineLevel * 2)
+  expect(tone.level).toBe(1)
+  sound.setVolume(0, 100)
+  for (const node of sources) expect(node.level).toBe(0)
+})
+
+test("auditioning while paused does not restart the motor", () => {
+  const { sound, sources } = fixture()
+  sound.unlock()
+  sound.update(10)
+  const [motor] = sources
+  expect(motor.level).toBeGreaterThan(0)
+  sound.stop()
+  sound.setVolume(80, 75)
+  sound.unlock()
+  sound.burst()
+  expect(sources).toHaveLength(4)
+  expect(motor.level).toBe(0)
+  expect(sources[1].level).toBeCloseTo(0.8 * 0.75)
+})
+
+test("editing both levels while muted stays silent and restores the new mix on unmute", () => {
+  const { sound, sources } = fixture()
+  sound.unlock()
+  sound.burst()
+  sound.toggle()
+  sound.setVolume(40, 50)
+  sound.unlock()
+  sound.burst()
+  expect(sound.enabled).toBe(false)
+  expect(sources).toHaveLength(4)
+  expect(sources[1].level).toBe(0)
+  sound.toggle()
+  sound.burst()
+  expect(sources[4].level).toBeCloseTo(0.4 * 0.5)
+})
 
 test("book explosions overlap cannon fire and respect stop and mute", () => {
   const { sound, sources } = fixture()
+  sound.unlock()
   sound.burst()
   const cannon = sources.slice(1)
   sound.bookBlast()
@@ -102,6 +170,7 @@ test("book explosions overlap cannon fire and respect stop and mute", () => {
 
 test("stop cancels playing and scheduled effects, but not the motor or finished effects", () => {
   const { sound, sources } = fixture()
+  sound.unlock()
   sound.burst()
   expect(sources).toHaveLength(4)
   const [motor, tone, attack, tail] = sources

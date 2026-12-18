@@ -46,6 +46,8 @@ async function openMenu() {
     ["#menu", menu],
     ["#game", game],
     ["#aimInput", { dataset: {} }],
+    ["#fireMouse", { dataset: {} }],
+    ["#fireInput", { dataset: {} }],
     ["#overheadAim", { dataset: {} }],
     ["#free", free],
     ["#itasha", itasha],

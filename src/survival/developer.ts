@@ -206,11 +206,11 @@ export function openDeveloper(
     }
   }
 
-  function sync() {
+  function sync(preserveAmmoDraft = false) {
     fields.hidden = !mode.checked
     for (const field of tuningFields) {
       const locked = !ammoLimited.checked && isAmmoField(field)
-      if (locked) inputs[field].value = String(saved[field])
+      if (locked && !preserveAmmoDraft) inputs[field].value = String(saved[field])
       inputs[field].disabled = locked || !mode.checked
     }
     preview()

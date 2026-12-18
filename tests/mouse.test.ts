@@ -64,6 +64,34 @@ test("only a fresh locked press fires, once for a quick click and repeatedly for
   expect(input.takeShot()).toBe(false)
 })
 
+test.each(["free", "survival"] as const)("%s click-only fire needs a new locked press", (mode) => {
+  const { canvas, input, view } = setup(100)
+  view.survival = mode === "survival"
+  preferences[mode].holdToFire = false
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  Object.assign(document, { pointerLockElement: canvas })
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(false)
+
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointermove?.(mouseButton(-1, 1))
+  expect(input.takeShot()).toBe(false)
+  canvas.onpointerup?.(mouseButton(0, 0))
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(false)
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  canvas.onpointercancel?.(mouseButton(-1, 0))
+  expect(input.takeShot()).toBe(false)
+
+  preferences[mode].holdToFire = true
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(true)
+})
+
 test("releasing left stops fire even if right stays down, and releasing right does not", () => {
   const { canvas, input } = setup(100)
   Object.assign(document, { pointerLockElement: canvas })
@@ -180,16 +208,48 @@ test("reused controls read the live aim and sensitivity for the run, not the edi
   expect(turn()).toBeCloseTo(80 * 0.006)
 })
 
-test("sensitivity leaves keyboard, touch, wheel and overhead coordinates unchanged", () => {
-  const { canvas, car, view } = setup(200)
+test.each(["free", "survival"] as const)("%s inverts mouse aim Y, not orbit", (mode) => {
+  const { canvas, car, view } = setup(100)
+  view.survival = mode === "survival"
+  preferences[mode].invertMouseY = true
+  preferences[mode].mouseSensitivity = 150
+  const mouse = { pointerType: "mouse", pointerId: 1, clientX: 0, clientY: 0 }
+  canvas.onpointerdown?.({ ...mouse, button: 2 } as PointerEvent)
+  canvas.onpointermove?.({ ...mouse, clientY: 10 } as PointerEvent)
+  expect(view.height).toBeCloseTo(15 * 0.004, 6)
+  canvas.onpointerup?.({ ...mouse, button: 2 } as PointerEvent)
+
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  const angle = car.azimuth
+  const height = view.height
+  const drag = { ...mouse, buttons: 1, movementX: 20, movementY: 10 } as PointerEvent
+  canvas.onpointermove?.(drag)
+  expect(view.height - height).toBeCloseTo(-15 * 0.0017, 6)
+  Object.assign(document, { pointerLockElement: canvas })
+  canvas.onmousemove?.(drag)
+  expect(view.height - height).toBeCloseTo(-30 * 0.0017, 6)
+  expect(car.azimuth - angle).toBeCloseTo(60 * 0.0026, 6)
+})
+
+test("mouse settings leave keyboard, touch, wheel and overhead coordinates unchanged", () => {
+  const { canvas, car, view, input } = setup(200)
+  preferences.free.invertMouseY = true
+  preferences.free.holdToFire = false
   vi.stubGlobal("HTMLSelectElement", class {})
   vi.stubGlobal("HTMLButtonElement", class {})
   window.dispatchEvent(Object.assign(new Event("keydown"), { code: "ArrowRight" }))
   expect(car.azimuth).toBeCloseTo((370 / 60) * 0.0026, 6)
+  window.dispatchEvent(Object.assign(new Event("keydown"), { code: "ArrowDown" }))
+  expect(view.height).toBeCloseTo((230 / 60) * 0.0017, 6)
+  window.dispatchEvent(Object.assign(new Event("keydown"), { code: "Enter", key: "Enter" }))
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(false)
   const angle = car.azimuth
+  const height = view.height
   const touch = { pointerType: "touch", pointerId: 1, clientX: 0, clientY: 0 }
   canvas.onpointerdown?.(touch as PointerEvent)
-  canvas.onpointermove?.({ ...touch, clientX: 10 } as PointerEvent)
+  canvas.onpointermove?.({ ...touch, clientX: 10, clientY: 10 } as PointerEvent)
+  expect(view.height - height).toBeCloseTo(10 * 2.4 * 0.0017, 6)
   expect(car.azimuth - angle).toBeCloseTo(10 * 2.4 * 0.0026, 6)
   canvas.onpointerdown?.({ ...touch, pointerId: 2 } as PointerEvent)
   const orbit = view.orbit

@@ -1,5 +1,6 @@
 import * as T from "three"
 import { afterEach, expect, test, vi } from "vitest"
+import { defaults, preferences } from "../src/preferences"
 import {
   contactDelay,
   createPulse,
@@ -11,6 +12,8 @@ import type { Surface } from "../src/surfaces"
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  preferences.shared.effectQuality = defaults.shared.effectQuality
+  preferences.survival.screenShake = defaults.survival.screenShake
 })
 
 const wall: Surface = {
@@ -36,7 +39,7 @@ function fixture() {
     })
     return result
   }
-  return { pulse, origin, dataset, rings, onContact }
+  return { scene, pulse, origin, dataset, rings, onContact }
 }
 
 test("the flash leads the impact, then smoke outlasts the input cooldown", () => {
@@ -92,6 +95,43 @@ test("contact, hit marker and prop callback occur together once on game time", (
   expect(rings()).toHaveLength(1)
   pulse.update(feedbackDuration, false)
   expect(rings()).toHaveLength(0)
+  expect(onContact).toHaveBeenCalledTimes(1)
+})
+
+test("only the selected mode loses recoil, not the impact or hit marker", () => {
+  const { pulse, origin, dataset, rings, onContact } = fixture()
+  preferences.survival.screenShake = false
+  pulse.start(0, origin, wall)
+  expect(pulse.update(0, false, "survival")).toBe(0)
+  expect(pulse.update(0, false, "free")).toBeGreaterThan(0)
+  expect(pulse.update(0, true, "free")).toBe(0)
+  expect(pulse.update(contactDelay, false, "survival")).toBe(0)
+  expect(dataset.burst).toBe("hit")
+  expect(rings()).toHaveLength(1)
+  expect(onContact).toHaveBeenCalledWith(wall)
+})
+
+test("quality changes smoke and sparks on an active hit without replaying it", () => {
+  const { scene, pulse, origin, rings, onContact } = fixture()
+  pulse.start(0, origin, wall)
+  function particles(reduced = false) {
+    // The flash and flare have faded, leaving only smoke sprites and sparks.
+    pulse.update(0.55, reduced)
+    let smoke = 0
+    let sparks = 0
+    scene.traverseVisible((object) => {
+      if (object instanceof T.Sprite) smoke++
+      if (object instanceof T.InstancedMesh) sparks += object.count
+    })
+    return { smoke, sparks }
+  }
+  expect(particles()).toEqual({ smoke: 16, sparks: 32 })
+  preferences.shared.effectQuality = "low"
+  expect(particles()).toEqual({ smoke: 8, sparks: 16 })
+  preferences.shared.effectQuality = "high"
+  expect(particles()).toEqual({ smoke: 24, sparks: 48 })
+  expect(particles(true)).toEqual({ smoke: 0, sparks: 0 })
+  expect(rings()).toHaveLength(1)
   expect(onContact).toHaveBeenCalledTimes(1)
 })
 

@@ -1,0 +1,122 @@
+#previewCompare {
+  width: 100%;
+  margin-block: 10px;
+}
+#previewCompare label {
+  flex: 1;
+}
+#previewControls {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+#previewFire {
+  flex: 1;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+#previewFire:active {
+  background: #39290a;
+  color: var(--gold);
+}
+#previewShots {
+  color: var(--gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#previewFps {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  background: #0e1b28da;
+  font-size: 0.75rem;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+#previewImpact {
+  position: absolute;
+  translate: -50% -50%;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(white 10%, #ffb12b80 30%, transparent 70%),
+    linear-gradient(45deg, transparent 46%, white 46% 54%, transparent 54%),
+    linear-gradient(-45deg, transparent 46%, white 46% 54%, transparent 54%);
+  filter: drop-shadow(0 1px 2px #301600);
+}
+#previewImpact::before,
+#previewImpact::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+#previewImpact::before {
+  z-index: -1;
+  width: 34px;
+  aspect-ratio: 1;
+  background: radial-gradient(#ffb149cc, #b8ac9bcc 40%, transparent 70%);
+}
+#previewImpact::after {
+  width: 3px;
+  height: 3px;
+  color: #ffdc7b;
+  --sparks: -17px 5px, 13px -11px, 6px 17px;
+  --scatter: -28px 1px, 6px -19px, 22px 7px;
+  box-shadow: var(--sparks);
+}
+[data-quality="medium"] #previewImpact::before {
+  width: 62px;
+}
+[data-quality="medium"] #previewImpact::after {
+  box-shadow: var(--sparks), var(--scatter);
+}
+[data-quality="high"] #previewImpact::before {
+  width: 94px;
+}
+[data-quality="high"] #previewImpact::after {
+  box-shadow:
+    var(--sparks),
+    var(--scatter),
+    -40px 6px,
+    -32px -11px,
+    -20px -20px,
+    -7px -31px,
+    30px -15px,
+    38px 19px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #aimScene[data-shake]:has(#previewImpact:not([hidden])) {
+    animation: previewKick 160ms;
+  }
+  #previewImpact::before,
+  #previewImpact::after {
+    animation: previewBurst 360ms ease-out;
+  }
+}
+@keyframes previewKick {
+  25% {
+    translate: 3px 4px;
+  }
+  55% {
+    translate: -3px -2px;
+  }
+  80% {
+    translate: 1px 1px;
+  }
+}
+@keyframes previewBurst {
+  from {
+    scale: 0.3;
+  }
+  to {
+    scale: 1.4;
+    opacity: 0;
+  }
+}

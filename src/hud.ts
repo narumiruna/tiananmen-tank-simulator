@@ -12,6 +12,7 @@ import {
   type Simulation,
 } from "./game"
 import { messages } from "./i18n"
+import { preferences } from "./preferences"
 import type { Run } from "./survival/run"
 import { bridgeLength, bridgeNorth, bridges, hallSteps } from "./terrain"
 
@@ -185,6 +186,34 @@ function markers(c: CanvasRenderingContext2D, run: Run) {
     c.strokeRect(-9, -9, 18, 18)
   }
   c.restore()
+}
+
+export function frameRate() {
+  const fps = get("#fps")
+  let start: number | undefined
+  let frames = 0
+  // Sample animation timestamps, not simulation time (which caps long frames).
+  return (now?: number) => {
+    if (now === undefined || !preferences.shared.showFps) {
+      if (start === undefined) return
+      fps.hidden = true
+      start = undefined
+      frames = 0
+      return
+    }
+    if (start === undefined) {
+      start = now
+      return
+    }
+    frames++
+    const elapsed = now - start
+    if (elapsed < 500) return
+    const label = `${Math.round((frames * 1000) / elapsed)} FPS`
+    if (fps.textContent !== label) fps.textContent = label
+    if (fps.hidden) fps.hidden = false
+    start = now
+    frames = 0
+  }
 }
 
 export function instruments() {

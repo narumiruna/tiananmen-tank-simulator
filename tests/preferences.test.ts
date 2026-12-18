@@ -3,10 +3,12 @@ import { afterEach, expect, test, vi } from "vitest"
 const legacy = "tiananmen-tank-simulator.survival."
 const split = "tiananmen-tank-simulator.options."
 const combatDefaults = { autoAim: false, bars: false, numbers: "off" }
+const mouseDefaults = { mouseSensitivity: 100, holdToFire: true, invertMouseY: false }
 const defaults = {
-  survival: { ...combatDefaults, mouseSensitivity: 100, ammoLimited: false },
-  overhead: { ...combatDefaults, overheadAngle: 60 },
-  free: { mouseSensitivity: 100 },
+  shared: { effectQuality: "medium", showFps: false, masterVolume: 100, effectsVolume: 100 },
+  survival: { ...combatDefaults, ...mouseDefaults, ammoLimited: false, screenShake: true },
+  overhead: { ...combatDefaults, overheadAngle: 60, screenShake: true },
+  free: { ...mouseDefaults, screenShake: true },
 }
 
 function storage() {
@@ -37,9 +39,10 @@ test("valid shared choices seed both modes once and remain untouched after edits
   const { preferences, setPreference } = await reload()
   const combat = { autoAim: true, bars: true, numbers: "boss" }
   expect(preferences).toEqual({
-    survival: { ...combat, mouseSensitivity: 130, ammoLimited: false },
-    overhead: { ...combat, overheadAngle: 60 },
-    free: { mouseSensitivity: 130 },
+    shared: defaults.shared,
+    survival: { ...defaults.survival, ...combat, mouseSensitivity: 130 },
+    overhead: { ...defaults.overhead, ...combat },
+    free: { ...defaults.free, mouseSensitivity: 130 },
   })
   for (const mode of ["survival", "overhead"]) {
     for (const [key, value] of Object.entries(combat)) {
@@ -57,9 +60,10 @@ test("valid shared choices seed both modes once and remain untouched after edits
   setPreference("survival", "mouseSensitivity", 120)
   setPreference("free", "mouseSensitivity", 80)
   expect((await reload()).preferences).toEqual({
+    shared: defaults.shared,
     survival: { ...defaults.survival, bars: true, mouseSensitivity: 120 },
     overhead: { ...defaults.overhead, autoAim: true, numbers: "all" },
-    free: { mouseSensitivity: 80 },
+    free: { ...defaults.free, mouseSensitivity: 80 },
   })
   for (const [key, value] of original) expect(data.get(key)).toBe(value)
 })
@@ -144,10 +148,61 @@ test("blocked storage still allows independent changes on the current page", asy
   setPreference("survival", "numbers", "boss")
   setPreference("free", "mouseSensitivity", 75)
   expect(preferences).toEqual({
+    shared: defaults.shared,
     survival: { ...defaults.survival, numbers: "boss" },
     overhead: { ...defaults.overhead, autoAim: true },
-    free: { mouseSensitivity: 75 },
+    free: { ...defaults.free, mouseSensitivity: 75 },
   })
+})
+
+test("new controls and feedback persist separately, including zero volume", async () => {
+  storage()
+  const { setPreference } = await reload()
+  setPreference("survival", "holdToFire", false)
+  setPreference("free", "invertMouseY", true)
+  setPreference("overhead", "screenShake", false)
+  setPreference("shared", "effectQuality", "high")
+  setPreference("shared", "showFps", true)
+  setPreference("shared", "masterVolume", 0)
+  setPreference("shared", "effectsVolume", 35)
+  expect((await reload()).preferences).toEqual({
+    survival: { ...defaults.survival, holdToFire: false },
+    free: { ...defaults.free, invertMouseY: true },
+    overhead: { ...defaults.overhead, screenShake: false },
+    shared: { effectQuality: "high", showFps: true, masterVolume: 0, effectsVolume: 35 },
+  })
+})
+
+test.each(["", " ", "-1", "0.5", "101", "loud"])(
+  "invalid volume %j and flags fall back",
+  async (raw) => {
+    const data = storage()
+    data.set(`${split}shared.masterVolume`, raw)
+    data.set(`${split}shared.effectQuality`, "ultra")
+    data.set(`${split}shared.showFps`, "1")
+    data.set(`${split}survival.screenShake`, "0")
+    data.set(`${split}free.holdToFire`, "never")
+    expect((await reload()).preferences).toEqual(defaults)
+  },
+)
+
+test("reset overwrites earlier imports for just one tab, never a save or developer settings", async () => {
+  const data = storage()
+  data.set(`${legacy}mouseSensitivity`, "140")
+  data.set(`${legacy}ammoLimited`, "true")
+  data.set("save", "untouched")
+  const { resetPreferences, setPreference, preferences } = await reload()
+  setPreference("shared", "showFps", true)
+  setPreference("survival", "holdToFire", false)
+  setPreference("overhead", "screenShake", false)
+  const before = new Map(data)
+  resetPreferences("survival")
+  expect(preferences.survival).toEqual(defaults.survival)
+  for (const [key, raw] of before) {
+    if (!key.startsWith(`${split}survival.`) && key !== `${legacy}ammoLimited`)
+      expect(data.get(key)).toBe(raw)
+  }
+  expect((await reload()).preferences).toEqual(preferences)
 })
 
 test("read-only storage still supplies legacy choices", async () => {
