@@ -1,4 +1,5 @@
-import type { Enemy } from "./run"
+import { MathUtils } from "three"
+import type { Enemy, Stance } from "./run"
 
 // Model coordinates: feet at y=0, looking along +Z. The whole crowd shares
 // bevelled solids, tailored panels, tapered spikes and luminous inlays.
@@ -31,6 +32,13 @@ export function size(enemy: Enemy) {
   return build * (enemy.major ? 2.55 : enemy.boss ? 1.85 : 1)
 }
 
+export const reducedStrike = 0.35
+
+// Local coordinates of the glowing mouth, also used by the projectile at release.
+export function spitMouth(strike: number, ready = 0) {
+  return { y: 1.68 + 0.22 * ready - 0.15 * strike, z: 0.77 - 0.17 * ready + 0.52 * strike }
+}
+
 export function drawEnemy(
   enemy: Enemy,
   time: number,
@@ -40,6 +48,8 @@ export function drawEnemy(
   spike: Part,
   light: Part,
   fall = 0,
+  stance?: Stance,
+  reduced = false,
 ) {
   const { kind, boss } = enemy
   const [skin, uniform, glow, beat] = palette[kind]
@@ -49,13 +59,44 @@ export function drawEnemy(
   const round = kind === "exploder"
   const acid = kind === "spitter"
   const width = heavy ? 1.23 : round ? 1.05 : quick ? 0.59 : 0.76
-  const phase = time * beat + offset
-  const step = Math.cos(phase) * (1 - fall)
-  const swing = Math.sin(phase) * (1 - fall)
-  const hip = 0.88 + (quick ? 0.11 : 0.055) * swing * swing - 0.63 * fall
-  const shoulder = hip + (quick ? 0.49 : 0.63)
-  const head = shoulder + (heavy ? 0.26 : 0.43)
-  const lean = (quick ? 0.61 : heavy ? 0.4 : 0.31) * (1 - fall)
+  const planted = stance?.planted ?? 0
+  const swell = (stance?.swell ?? 0) * (reduced ? reducedStrike : 1)
+  const remaining = enemy.attackAt - time
+  // Use the same addition as Run.attack so contact is exactly age zero.
+  const age = time + enemy.interval - enemy.attackAt
+  let hand = stance?.hand
+  let ready = 0
+  let strike = 0
+  // The deadline resets on contact. Wind up only while planted, never while
+  // chasing an overdue target. The first hit goes straight to full extension.
+  if (planted && age >= 0) {
+    if (reduced) {
+      if (age < 0.22) strike = reducedStrike
+    } else if (remaining > 0 && remaining < enemy.interval / 2 && planted === 1) {
+      if (hand) hand = -hand
+      strike = 1 - MathUtils.smoothstep(remaining, 0, quick ? 0.09 : 0.18)
+      ready = (1 - strike) * (1 - MathUtils.smoothstep(remaining, 0.24, heavy ? 0.82 : 0.55))
+    } else {
+      const recovery = quick ? 0.35 : heavy ? 1.05 : acid ? 0.52 : 0.82
+      strike = planted * (1 - MathUtils.smoothstep(age, 0.09, recovery))
+    }
+  }
+  const phase = (reduced ? 0 : time * beat) + offset
+  const gait = (1 - fall) * (1 - planted)
+  const step = Math.cos(phase) * gait
+  const swing = Math.sin(phase) * gait
+  const crouch = quick ? 0.11 * planted + 0.12 * ready : heavy ? 0.24 * strike : 0.24 * swell
+  const hip = 0.88 + (quick ? 0.11 : 0.055) * swing * swing - 0.63 * fall - crouch
+  const shoulder = hip + (quick ? 0.49 : 0.63) - (quick ? 0.12 * strike : 0)
+  let head = shoulder + (heavy ? 0.26 : 0.43)
+  let lean = (quick ? 0.61 : heavy ? 0.4 : 0.31) * (1 - fall)
+  if (acid && planted) {
+    const mouth = spitMouth(strike, ready)
+    head = MathUtils.lerp(head, mouth.y + 0.26, planted)
+    lean = mouth.z - 0.46
+  } else {
+    lean += (quick ? 0.43 : heavy ? 0.32 : 0.2) * strike - 0.16 * ready + 0.17 * swell
+  }
   const sway = (quick ? 0.05 : 0.1) * step
   const white = 0xfaf2d9
   const trousers = round || acid ? ink : coat
@@ -117,19 +158,41 @@ export function drawEnemy(
   for (let side = -1; side <= 1; side += 2) {
     const stride = step * side
     const arm = width * 0.56 * side + sway * 0.5
-    const spread = side * 0.27 * fall
-    const elbowY = shoulder - (kind === "walker" ? 0.16 + side * 0.1 : 0.35)
-    const elbowZ = (quick ? -stride * 0.4 : 0.36 - stride * 0.1) * (1 - fall)
-    const reach =
+    let spread = side * 0.27 * fall
+    let shoulderZ = lean * 0.44
+    let elbowY = shoulder - (kind === "walker" ? 0.16 + side * 0.1 : 0.35)
+    let elbowZ = (quick ? -stride * 0.4 : 0.36 - stride * 0.1) * (1 - fall)
+    let reach =
       (quick ? 0.28 - stride * 0.56 : heavy ? 0.57 - stride * 0.32 : 0.79 - stride * 0.16) *
       (1 - fall)
-    const wrist = elbowY + (quick ? -stride * 0.35 : heavy ? -0.36 : stride * 0.17)
+    let wrist = elbowY + (quick ? -stride * 0.35 : heavy ? -0.36 : stride * 0.17)
+    if (kind === "walker" && side === hand) {
+      shoulderZ += 0.24 * strike
+      elbowZ += 0.63 * strike - 0.46 * ready
+      reach += 0.88 * strike - 0.5 * ready
+      wrist += 0.17 * strike
+    } else if (quick) {
+      spread += side * (0.18 * ready + 0.05 * strike)
+      elbowZ += 1.04 * strike - 0.31 * ready
+      elbowY += 0.3 * strike
+      reach += 1.46 * strike - 0.26 * ready
+      wrist += 0.44 * strike
+    } else if (heavy) {
+      spread += side * (0.38 * ready - 0.12 * strike)
+      elbowY += 0.84 * ready + 0.08 * strike
+      elbowZ += 0.49 * strike - 0.44 * ready
+      reach += 0.84 * strike - 0.47 * ready
+      wrist += 1.63 * ready
+    } else if (round) {
+      spread += side * 0.15 * swell
+      reach -= 0.34 * swell
+    }
     const sleeve = heavy ? white : coat
     const forearm = quick ? coat : skin
-    limb(sleeve, arm, shoulder, lean * 0.44, elbowY, elbowZ, heavy ? 0.52 : 0.28, spread)
+    limb(sleeve, arm, shoulder, shoulderZ, elbowY, elbowZ, heavy ? 0.52 : 0.28, spread)
     limb(forearm, arm + spread, elbowY, elbowZ, wrist, reach, heavy ? 0.5 : 0.21, spread)
     if (quick) {
-      limb(white, arm + side * 0.122, shoulder, lean * 0.44, elbowY, elbowZ, 0.08, spread)
+      limb(white, arm + side * 0.122, shoulder, shoulderZ, elbowY, elbowZ, 0.08, spread)
       limb(white, arm + side * 0.092 + spread, elbowY, elbowZ, wrist, reach, 0.077, spread)
     }
     const fist = heavy ? 0.61 : 0.27
@@ -200,11 +263,38 @@ export function drawEnemy(
     solid(coat, sway, head + 0.26, lean, 0.75, 0.34, 0.69)
     panel(coat, sway, head + 0.15, lean + 0.27, 0.64, 0.046, 0.44)
     for (const y of [hip + 0.02, hip + 0.21]) panel(white, 0, y, front - 0.27, 0.94, 0.093, 0.58)
+    const bulge = 0.25 * swell
     for (let side = -1; side <= 1; side += 2) {
       panel(0xe5ff62, side * 0.27, hip + 0.49, front - 0.27, 0.11, 0.47, 0.58)
-      solid(0xda3816, side * 0.55, shoulder + 0.27, -0.24, 0.64, 0.78, 0.62)
-      solid(skin, side * 0.68, shoulder + 0.29, -0.04, 0.44, 0.5, 0.48)
-      light(glow, side * 0.69, shoulder + 0.33, 0.18, 0.15, 0.15, 0.062, 0, Math.PI / 4)
+      solid(
+        0xda3816,
+        side * (0.55 + bulge / 2),
+        shoulder + 0.27,
+        -0.24,
+        0.64 + bulge,
+        0.78 + bulge,
+        0.62 + bulge,
+      )
+      solid(
+        skin,
+        side * (0.68 + bulge),
+        shoulder + 0.29,
+        -0.04,
+        0.44 + bulge,
+        0.5 + bulge,
+        0.48 + bulge,
+      )
+      light(
+        glow,
+        side * (0.69 + bulge),
+        shoulder + 0.33,
+        0.18 + bulge / 2,
+        0.15 + bulge,
+        0.15 + bulge,
+        0.062,
+        0,
+        Math.PI / 4,
+      )
     }
   } else if (acid) {
     solid(gold, sway, head + 0.23, lean, 0.81, 0.54, 0.79)
@@ -214,9 +304,10 @@ export function drawEnemy(
     panel(coat, 0, hip + 0.42, -0.5, 1.16, 0.17, 0.74)
     for (let side = -1; side <= 1; side += 2)
       panel(gold, side * 0.21, hip + 0.32, front, 0.09, 0.75, 0.05)
-    solid(ink, sway, head - 0.24, lean + 0.33, 0.46, 0.46, 0.27)
-    light(glow, sway, head - 0.26, lean + 0.46, 0.22, 0.21, 0.047, 0, Math.PI / 4)
-    light(glow, sway + 0.065, head - 0.48, lean + 0.45, 0.05, 0.24, 0.046)
+    const open = 0.16 * strike
+    solid(ink, sway, head - 0.24, lean + 0.33, 0.46 + open, 0.46 + open, 0.27)
+    light(glow, sway, head - 0.26, lean + 0.46, 0.22 + open, 0.21 + open, 0.047, 0, Math.PI / 4)
+    light(glow, sway + 0.065, head - 0.48 - open / 2, lean + 0.45, 0.05, 0.24, 0.046)
   }
 
   if (!boss) return
