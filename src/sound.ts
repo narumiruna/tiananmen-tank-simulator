@@ -14,9 +14,23 @@ export class Engine {
   private motor?: OscillatorNode
   private volume?: GainNode
   private master?: GainNode
+  private effectsGain?: GainNode
+  private masterLevel = 1
+  private effectsLevel = 1
   private noise?: AudioBuffer
   enabled = true
 
+  setVolume(master: number, effects: number) {
+    this.masterLevel = master / 100
+    this.effectsLevel = effects / 100
+    this.applyVolume()
+  }
+  private applyVolume() {
+    if (!this.context || !this.master || !this.effectsGain) return
+    const t = this.context.currentTime
+    this.master.gain.setTargetAtTime(this.enabled ? this.masterLevel : 0, t, 0.015)
+    this.effectsGain.gain.setTargetAtTime(this.effectsLevel, t, 0.015)
+  }
   unlock() {
     if (!this.enabled || !window.AudioContext) return
     if (!this.context) {
@@ -35,14 +49,18 @@ export class Engine {
       this.volume = ctx.createGain()
       this.volume.gain.value = 0
       this.master = ctx.createGain()
+      this.master.gain.value = this.masterLevel
+      this.effectsGain = ctx.createGain()
+      this.effectsGain.gain.value = this.effectsLevel
       const limiter = ctx.createDynamicsCompressor()
       limiter.threshold.value = -17
       limiter.knee.value = 9
       limiter.ratio.value = 8
       limiter.attack.value = 0.004
       limiter.release.value = 0.13
-      this.master.connect(limiter).connect(ctx.destination)
-      this.motor.connect(filter).connect(this.volume).connect(this.master)
+      limiter.connect(this.master).connect(ctx.destination)
+      this.motor.connect(filter).connect(this.volume).connect(limiter)
+      this.effectsGain.connect(limiter)
       this.motor.start()
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.35, ctx.sampleRate)
       const data = this.noise.getChannelData(0)
@@ -55,9 +73,7 @@ export class Engine {
     this.enabled = !this.enabled
     if (this.enabled) this.unlock()
     else this.stop()
-    if (this.context && this.master) {
-      this.master.gain.setTargetAtTime(Number(this.enabled), this.context.currentTime, 0.015)
-    }
+    this.applyVolume()
   }
   update(speed: number) {
     if (!this.enabled || !this.context || !this.motor || !this.volume) return
@@ -81,7 +97,7 @@ export class Engine {
   }
   burst() {
     const ctx = this.context
-    if (!this.enabled || !ctx || !this.master) return
+    if (!this.enabled || !ctx || !this.effectsGain) return
     const tone = ctx.createOscillator()
     const gain = ctx.createGain()
     const t = ctx.currentTime
@@ -91,7 +107,7 @@ export class Engine {
     gain.gain.setValueAtTime(0.001, t)
     gain.gain.linearRampToValueAtTime(0.48, t + 0.009)
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.62)
-    tone.connect(gain).connect(this.master)
+    tone.connect(gain).connect(this.effectsGain)
     this.startEffect(tone, t)
     tone.stop(t + 0.63)
     this.playNoise(2700, 1.4, 1)
@@ -118,7 +134,7 @@ export class Engine {
   }
   private playNoise(frequency: number, rate: number, level: number, delay = 0) {
     const ctx = this.context
-    if (!this.enabled || !ctx || !this.master || !this.noise) return
+    if (!this.enabled || !ctx || !this.effectsGain || !this.noise) return
     const source = ctx.createBufferSource()
     source.buffer = this.noise
     source.playbackRate.value = rate
@@ -126,7 +142,7 @@ export class Engine {
     filter.frequency.value = frequency
     const gain = ctx.createGain()
     gain.gain.value = level
-    source.connect(filter).connect(gain).connect(this.master)
+    source.connect(filter).connect(gain).connect(this.effectsGain)
     this.startEffect(source, ctx.currentTime + delay)
   }
 }

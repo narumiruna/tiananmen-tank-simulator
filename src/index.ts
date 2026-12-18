@@ -28,6 +28,7 @@ const optionsAudio = get<HTMLButtonElement>("#optionsSound")
 const muted = get<HTMLInputElement>("#muted")
 const error = get("#loadError")
 const sound = new Engine()
+sound.setVolume(preferences.shared.masterVolume, preferences.shared.effectsVolume)
 let session: Awaited<ReturnType<typeof createSession>> | undefined
 let opener = start
 
@@ -43,25 +44,26 @@ function syncAudio() {
   muted.checked = !sound.enabled
 }
 syncAudio()
-audio.onclick =
-  optionsAudio.onclick =
-  muted.onchange =
-    () => {
-      sound.toggle()
-      syncAudio()
-      try {
-        if (sound.enabled) localStorage.removeItem(muteKey)
-        else localStorage.setItem(muteKey, "true")
-      } catch {
-        // The toggle still applies to the current page.
-      }
-    }
+function toggleSound() {
+  sound.toggle()
+  syncAudio()
+  try {
+    if (sound.enabled) localStorage.removeItem(muteKey)
+    else localStorage.setItem(muteKey, "true")
+  } catch {
+    // The toggle still applies to the current page.
+  }
+}
+audio.onclick = optionsAudio.onclick = muted.onchange = toggleSound
 
 function gameMode(button: HTMLButtonElement): GameMode {
   return button === free ? "free" : button === overhead ? "overhead" : "survival"
 }
 
-function updateAimHelp(mode: GameMode) {
+function updateControlHelp(mode: GameMode) {
+  const single = mode !== "overhead" && !preferences[mode].holdToFire
+  get("#fireMouse").dataset.i18n = single ? "fireMouseSingle" : "fireMouse"
+  get("#fireInput").dataset.i18n = single ? "fireInputSingle" : "fireInput"
   const assisted = mode !== "free" && preferences[mode].autoAim
   for (const id of ["aimInput", "overheadAim"]) {
     get(`#${id}`).dataset.i18n = assisted ? "autoAimInput" : id
@@ -72,12 +74,17 @@ const refreshOptions = setupOptions(
   () => gameMode(opener),
   () => {
     if (!game.hidden) {
-      updateAimHelp(gameMode(opener))
-      translate(get("#pauseDialog"))
+      updateControlHelp(gameMode(opener))
+      translate(game)
     }
   },
+  sound,
+  () => {
+    if (!sound.enabled) toggleSound()
+    resetLanguage()
+  },
 )
-setupLanguage(refreshOptions)
+const resetLanguage = setupLanguage(refreshOptions)
 
 function backToMenu() {
   session?.stop()
@@ -127,7 +134,7 @@ async function play(button: HTMLButtonElement) {
     for (const { element, label } of modeLabels) {
       element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
     }
-    updateAimHelp(gameMode(button))
+    updateControlHelp(gameMode(button))
     translate(game)
     session.start(survival?.create, design, button === overhead)
     opener = button

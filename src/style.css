@@ -5,6 +5,7 @@
   --gold: #ffd278;
   --pad: clamp(22px, 3vw, 56px);
   --bottom: max(var(--pad), env(safe-area-inset-bottom));
+  --toolbar-top: max(28px, env(safe-area-inset-top));
   --line: 1px solid #fffc;
 }
 * {
@@ -43,7 +44,7 @@ main {
     radial-gradient(ellipse at 50% 45%, transparent 58%, #0913202b);
 }
 header {
-  top: max(28px, env(safe-area-inset-top));
+  top: var(--toolbar-top);
   left: var(--pad);
   display: flex;
   align-items: center;
@@ -82,8 +83,20 @@ header span {
 nav {
   display: flex;
   gap: 10px;
-  top: max(28px, env(safe-area-inset-top));
+  top: var(--toolbar-top);
   right: var(--pad);
+}
+#fps {
+  /* Below the 44px toolbar, above the portrait boss bar. */
+  top: calc(var(--toolbar-top) + 50px);
+  right: max(var(--pad), env(safe-area-inset-right));
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #0d1c29d9;
+  font:
+    600 12px / 1 Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 button,
 .language {
@@ -364,6 +377,7 @@ dialog {
   padding: 30px;
 }
 #optionsDialog[open],
+#resetOptions[open],
 #pauseDialog[open] {
   display: flex;
   flex-direction: column;
@@ -441,10 +455,7 @@ button.primary:is(:hover, :focus-visible):enabled {
 @media (max-width: 820px), (max-height: 540px) {
   :root {
     --pad: 16px;
-  }
-  nav,
-  header {
-    top: max(15px, env(safe-area-inset-top));
+    --toolbar-top: max(15px, env(safe-area-inset-top));
   }
   header {
     gap: 7px;

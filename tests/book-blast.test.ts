@@ -1,6 +1,12 @@
 import * as T from "three"
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { createBookBlast } from "../src/book-blast"
+import { defaults, preferences } from "../src/preferences"
+
+afterEach(() => {
+  preferences.shared.effectQuality = defaults.shared.effectQuality
+  vi.restoreAllMocks()
+})
 
 function fixture() {
   const scene = new T.Scene()
@@ -62,6 +68,36 @@ test("switching overhead at the same game time lightens smoke without advancing 
   expect(overhead.positions).toEqual(normal.positions)
   expect(overhead.opacity).toBeLessThan(normal.opacity)
 })
+
+test.each([false, true])(
+  "quality changes blast smoke, paper and sparks without rerolling or resizing the ring (overhead: %s)",
+  (overhead) => {
+    const { frame } = fixture()
+    const random = vi.spyOn(Math, "random")
+    function particles() {
+      const { meshes, ring } = frame(0.5, false, overhead)
+      expect(ring?.scale.x).toBe(15)
+      let smoke = 0
+      let paper = 0
+      let sparks = 0
+      for (const mesh of meshes) {
+        const { geometry } = mesh
+        if (mesh instanceof T.LineSegments) sparks += geometry.drawRange.count / 2
+        if (!(geometry instanceof T.InstancedBufferGeometry)) continue
+        if (mesh.renderOrder === -4) smoke += geometry.instanceCount
+        if (mesh.renderOrder === -1) paper += geometry.instanceCount
+      }
+      return { smoke, paper, sparks }
+    }
+    expect(particles()).toEqual({ smoke: 56, paper: 56, sparks: 89 })
+    preferences.shared.effectQuality = "low"
+    expect(particles()).toEqual({ smoke: 28, paper: 28, sparks: 45 })
+    preferences.shared.effectQuality = "high"
+    expect(particles()).toEqual({ smoke: 84, paper: 84, sparks: 134 })
+    expect(frame(0.5, true, overhead).meshes).toHaveLength(2)
+    expect(random).not.toHaveBeenCalled()
+  },
+)
 
 test("reduced motion keeps only a brief glow and a stationary full-radius ring", () => {
   const { frame, light } = fixture()

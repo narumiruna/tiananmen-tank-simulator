@@ -1,7 +1,17 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
 import { setupPreview } from "../option-preview"
-import { type GameMode, type OverheadAngle, preferences, setPreference } from "../preferences"
+import { confirmReset } from "../option-reset"
+import {
+  type GameMode,
+  type OptionTab,
+  type OverheadAngle,
+  preferences,
+  resetPreferences,
+  setPreference,
+  temporaryPreferences,
+} from "../preferences"
+import type { Engine } from "../sound"
 import { openDeveloper, readDeveloper, saveDeveloper } from "./developer"
 import { isAmmoField, rules, statKeys, type Tuning } from "./rules"
 
@@ -60,9 +70,13 @@ function showRules() {
 }
 
 const modes = ["shared", "survival", "overhead", "free"] as const
-type Tab = (typeof modes)[number]
 
-export function setupOptions(currentMode: () => GameMode, onAimChange: () => void) {
+export function setupOptions(
+  currentMode: () => GameMode,
+  onControlsChange: () => void,
+  sound: Engine,
+  resetShared: () => void,
+) {
   const dialog = get<HTMLDialogElement>("#optionsDialog")
   const panel = get("#optionPanel")
   const tablist = get("#optionTabs")
@@ -77,11 +91,16 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
   const autoAim = get<HTMLInputElement>("#autoAim")
   const radios = dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')
   const sensitivity = get<HTMLInputElement>("#mouseSensitivity")
-  const sensitivityValue = get("#mouseSensitivityValue")
+  const hold = get<HTMLInputElement>("#holdToFire")
+  const invert = get<HTMLInputElement>("#invertMouseY")
+  const shake = get<HTMLInputElement>("#screenShake")
+  const fps = get<HTMLInputElement>("#showFps")
+  const qualities = dialog.querySelectorAll<HTMLInputElement>('input[name="effectQuality"]')
+  const testSound = get<HTMLButtonElement>("#testSound")
   const angle = get<HTMLSelectElement>("#overheadAngle")
   const ammoLimited = get<HTMLInputElement>("#ammoLimited")
   const preview = setupPreview()
-  let tab: Tab = "shared"
+  let tab: OptionTab = "shared"
   let saved = readDeveloper()
   let developer: ReturnType<typeof openDeveloper> | undefined
   let dirty = false
@@ -89,8 +108,9 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
   function actions() {
     submit.hidden = tab !== "survival" || (!dirty && !developerSettings)
     back.classList.toggle("primary", submit.hidden)
-    status.dataset.i18n = dirty ? "optionDraft" : "optionSave"
-    status.textContent = dirty ? m.optionDraft : m.optionSave
+    const message = dirty ? "optionDraft" : temporaryPreferences ? "optionTemporary" : "optionSave"
+    status.dataset.i18n = message
+    status.textContent = m[message]
   }
 
   function apply(settings?: Tuning) {
@@ -102,46 +122,109 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
     }
   }
 
-  function showSensitivity() {
-    const percent = `${sensitivity.value}%`
-    sensitivityValue.textContent = percent
-    sensitivity.ariaValueText = percent
+  function refresh() {
+    actions()
+    preview.update(tab)
+  }
+
+  function showPercent(control: HTMLInputElement, value: number) {
+    control.valueAsNumber = value
+    const percent = `${value}%`
+    get(`#${control.id}Value`).textContent = percent
+    control.ariaValueText = percent
+  }
+
+  const volumes = ["masterVolume", "effectsVolume"] as const
+  function updateSound() {
+    const { masterVolume, effectsVolume } = preferences.shared
+    sound.setVolume(masterVolume, effectsVolume)
+    const level = (masterVolume * effectsVolume) / 100
+    get("#soundLevel").textContent = sound.enabled
+      ? m.soundLevel.replace("{n}", String(level))
+      : m.soundMuted
+    testSound.disabled = !sound.enabled || !level
+  }
+  for (const key of volumes) {
+    const slider = get<HTMLInputElement>(`#${key}`)
+    slider.oninput = () => {
+      setPreference("shared", key, slider.valueAsNumber)
+      showPercent(slider, preferences.shared[key])
+      updateSound()
+      actions()
+    }
+  }
+  get("#optionsSound").addEventListener("click", updateSound)
+  get("#muted").addEventListener("change", updateSound)
+  testSound.onclick = () => {
+    sound.unlock()
+    sound.burst()
+  }
+  for (const input of qualities) {
+    input.onchange = () => {
+      setPreference(
+        "shared",
+        "effectQuality",
+        input.value as typeof preferences.shared.effectQuality,
+      )
+      refresh()
+    }
+  }
+  fps.onchange = () => {
+    setPreference("shared", "showFps", fps.checked)
+    refresh()
+  }
+  hold.onchange = () => {
+    if (tab !== "survival" && tab !== "free") return
+    setPreference(tab, "holdToFire", hold.checked)
+    if (tab === currentMode()) onControlsChange()
+    refresh()
+  }
+  invert.onchange = () => {
+    if (tab !== "survival" && tab !== "free") return
+    setPreference(tab, "invertMouseY", invert.checked)
+    refresh()
+  }
+  shake.onchange = () => {
+    if (tab === "shared") return
+    setPreference(tab, "screenShake", shake.checked)
+    refresh()
   }
   sensitivity.oninput = () => {
     if (tab !== "survival" && tab !== "free") return
     setPreference(tab, "mouseSensitivity", sensitivity.valueAsNumber)
-    showSensitivity()
-    preview(tab)
+    showPercent(sensitivity, sensitivity.valueAsNumber)
+    refresh()
   }
   bars.onchange = () => {
     if (tab !== "survival" && tab !== "overhead") return
     setPreference(tab, "bars", bars.checked)
-    preview(tab)
+    refresh()
   }
   autoAim.onchange = () => {
     if (tab !== "survival" && tab !== "overhead") return
     setPreference(tab, "autoAim", autoAim.checked)
-    if (tab === currentMode()) onAimChange()
-    preview(tab)
+    if (tab === currentMode()) onControlsChange()
+    refresh()
   }
   for (const input of radios) {
     input.onchange = () => {
       if (tab !== "survival" && tab !== "overhead") return
       setPreference(tab, "numbers", input.value as typeof preferences.survival.numbers)
-      preview(tab)
+      refresh()
     }
   }
   angle.onchange = () => {
     setPreference("overhead", "overheadAngle", Number(angle.value) as OverheadAngle)
-    preview(tab)
+    refresh()
   }
   ammoLimited.onchange = () => {
     setPreference("survival", "ammoLimited", ammoLimited.checked)
     developer?.sync()
     showRules()
+    refresh()
   }
 
-  function select(mode: Tab) {
+  function select(mode: OptionTab) {
     tab = mode
     const active = tabs[modes.indexOf(mode)]
     for (const button of tabs) {
@@ -150,6 +233,15 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
     }
     panel.setAttribute("aria-labelledby", active.id)
     for (const group of groups) group.hidden = !group.dataset.modes?.split(" ").includes(mode)
+    if (mode === "shared") {
+      const p = preferences.shared
+      fps.checked = p.showFps
+      for (const input of qualities) input.checked = input.value === p.effectQuality
+      for (const key of volumes) showPercent(get<HTMLInputElement>(`#${key}`), p[key])
+      updateSound()
+    } else {
+      shake.checked = preferences[mode].screenShake
+    }
     if (mode === "survival" || mode === "overhead") {
       const p = preferences[mode]
       autoAim.checked = p.autoAim
@@ -157,8 +249,10 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
       for (const input of radios) input.checked = input.value === p.numbers
     }
     if (mode === "survival" || mode === "free") {
-      sensitivity.value = String(preferences[mode].mouseSensitivity)
-      showSensitivity()
+      const p = preferences[mode]
+      showPercent(sensitivity, p.mouseSensitivity)
+      hold.checked = p.holdToFire
+      invert.checked = p.invertMouseY
     }
     if (mode === "overhead") angle.value = String(preferences.overhead.overheadAngle)
     if (mode === "survival") {
@@ -170,13 +264,22 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
         actions()
       })
     }
-    actions()
-    preview(mode)
+    refresh()
     panel.scrollTop = 0
     if (dialog.open) active.focus()
     return active
   }
 
+  get("#resetTab").onclick = () => {
+    const scope = tab
+    confirmReset(scope, () => {
+      resetPreferences(scope)
+      if (scope === "shared") resetShared()
+      if (scope === currentMode()) onControlsChange()
+      select(scope)
+      if (scope === "survival") developer?.sync(true)
+    })
+  }
   for (const [index, button] of tabs.entries()) button.onclick = () => select(modes[index])
   function orient() {
     tablist.setAttribute(
@@ -209,6 +312,7 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
     const key = `${mode}Mode` as const
     caption.dataset.i18n = key
     caption.textContent = m[key]
+    preview.open()
     const active = select(paused ? mode : "shared")
     // Restore focus to the correct opener even for browsers that don't focus tapped buttons.
     button.focus()
@@ -222,7 +326,8 @@ export function setupOptions(currentMode: () => GameMode, onAimChange: () => voi
   return () => {
     if (!dialog.open) return
     if (tab === "survival") showRules()
+    if (tab === "shared") updateSound()
     developer?.translate()
-    preview(tab)
+    refresh()
   }
 }

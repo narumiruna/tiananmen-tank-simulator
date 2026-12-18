@@ -13,13 +13,13 @@ import { createFlowerMesh } from "./flower-mesh"
 import { flowers as plants } from "./flowers"
 import { type Position, Simulation } from "./game"
 import { createGardenSoil } from "./garden-soil"
-import { instruments } from "./hud"
+import { frameRate, instruments } from "./hud"
 import { compassLabels } from "./i18n"
 import { controls, verticalAim } from "./input"
 import type { Design } from "./itasha/design"
 import { createLivery } from "./itasha/livery"
 import { createLampMeshes } from "./lamp-mesh"
-import { preferences } from "./preferences"
+import { type GameMode, preferences } from "./preferences"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
@@ -43,6 +43,9 @@ export async function createSession(sound: Engine, menu: () => void) {
   let freeDriving = false
   let savedAt = 0
 
+  function gameMode(): GameMode {
+    return freeDriving ? "free" : overhead ? "overhead" : "survival"
+  }
   function saveProgress() {
     if (freeDriving) driveSave.write(car)
     else survival?.save()
@@ -77,6 +80,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   const hud = instruments()
+  const fps = frameRate()
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   let time = 0
   let last = 0
@@ -157,6 +161,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       soil.reset()
       nextRustle = 0
       pulse.reset()
+      fps()
       freeBook.restore()
       blast.reset()
       blastAt = -Infinity
@@ -205,6 +210,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   function frame(now: number) {
     const paused = input.paused()
     if (paused && !dirty) {
+      fps()
       last = 0
       return
     }
@@ -274,21 +280,20 @@ export async function createSession(sound: Engine, menu: () => void) {
     }
     const book = survival?.run.book ?? freeBook
     const blastPoint = updateBook(book, dt)
-    const kick = pulse.update(time, reduced.matches)
+    const kick = pulse.update(time, reduced.matches, gameMode())
     const lampsMoving = lights.update(dt, reduced.matches)
     flowers.update(dt, reduced.matches)
+    if (survival && !paused) {
+      const previousShot = survival.run.lastShot
+      survival.step(dt, impact, blastPoint)
+      if (survival.run.lastShot !== previousShot && !input.paused()) sound.autoBurst()
+    }
+    // Keep cosmetic recoil out of the frustum used to choose enemy spawns.
     if (kick) {
       camera.translateZ(kick * 0.65)
       camera.rotateX(kick * 0.016)
     }
-    if (survival) {
-      if (!paused) {
-        const previousShot = survival.run.lastShot
-        survival.step(dt, impact, blastPoint)
-        if (survival.run.lastShot !== previousShot && !input.paused()) sound.autoBurst()
-      }
-      survival.horde.update(survival.run, activeCamera, reduced.matches)
-    }
+    survival?.horde.update(survival.run, activeCamera, reduced.matches)
     if (!paused && now - savedAt >= 1000) {
       saveProgress()
       savedAt = now
@@ -299,7 +304,9 @@ export async function createSession(sound: Engine, menu: () => void) {
     props.update(dt, time, reduced.matches)
     const poleMoving = world.flagpole.update(car.flagFallAngle, dt, reduced.matches)
     world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead)
-    if (!input.paused()) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
+    const playing = !input.paused()
+    fps(playing ? now : undefined)
+    if (playing) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
       lampsMoving ||
@@ -320,6 +327,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   document.addEventListener("visibilitychange", () => {
     // A hidden tab may never get a paused frame to clear the timestamp.
     last = 0
+    fps()
     if (document.hidden) saveProgress()
   })
   window.addEventListener("pagehide", saveProgress)
@@ -382,7 +390,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       renderer.setAnimationLoop(frame)
       if (import.meta.hot) {
         observe({
-          mode: freeDriving ? "free" : overhead ? "overhead" : "survival",
+          mode: gameMode(),
           renderer,
           render: () => renderer.render(scene, overhead?.camera ?? camera),
           state: () => {

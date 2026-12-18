@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/menu.css" />
     <link rel="stylesheet" href="/src/options.css" />
+    <link rel="stylesheet" href="/src/option-preview.css" />
     <link rel="stylesheet" href="/src/survival.css" />
   </head>
   <body>
@@ -108,8 +109,8 @@
             </button>
           </div>
           <div id="optionPanel" role="tabpanel" aria-labelledby="tab-shared" class="scrollPanel">
-            <details id="effectPreview" open hidden>
-              <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="effectPreview">Effect preview</span></summary>
+            <details id="effectPreview" open>
+              <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="effectPreview">Test range</span></summary>
               <div id="aimScene">
                 <div class="previewTarget" aria-hidden="true">
                   <b>100</b><i></i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M8 9 4 14l2 2 3-3-2 9h3l2-6 2 6h3l-2-9 3 2 2-2-5-4z"/></svg>
@@ -119,21 +120,62 @@
                 </div>
                 <span id="previewMark"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></svg></span>
                 <span id="previewStatus" aria-hidden="true"></span>
+                <span id="previewFps" data-i18n="previewFps" hidden>60 FPS · Example</span>
+                <span id="previewImpact" aria-hidden="true" hidden></span>
                 <input type="range" id="practiceAim" min="0" max="100" value="50" data-label="aimPosition" aria-describedby="tryAim"/>
               </div>
-              <p id="tryAim" data-i18n="tryAim">Move the pointer, drag or use the arrow keys to try aiming. This does not affect your run.</p>
+              <div id="previewControls">
+                <button id="previewFire" class="primary" type="button"></button>
+                <span role="status"><span data-i18n="previewShots">Shots</span> <span id="previewShots">0</span></span>
+              </div>
+              <div id="previewCompare" class="numberOptions" role="radiogroup" data-label="effectPreview">
+                <label><input id="previewBefore" type="radio" name="previewVersion"/><span data-i18n="previewBefore">Before</span></label>
+                <label><input id="previewAfter" type="radio" name="previewVersion" checked/><span data-i18n="previewAfter">After</span></label>
+              </div>
+              <p id="tryAim" data-i18n="tryAim"></p>
             </details>
             <div class="preferenceList">
               <section data-modes="shared">
-                <h3 data-i18n="sharedOptions">Shared</h3>
-                <p data-i18n="sharedHint">Applies to all modes and syncs with the shortcuts above.</p>
-                <label for="sharedLanguage"><span data-i18n="language">Language</span><select id="sharedLanguage"></select></label>
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg><span data-i18n="optionPerformance">Graphics</span></h3>
+                <p data-i18n="sharedHint"></p>
+                <fieldset aria-describedby="qualityHint">
+                  <legend data-i18n="effectQuality">Effects quality</legend>
+                  <div class="numberOptions">
+                    <label><input type="radio" name="effectQuality" value="low"/><span data-i18n="qualityLow">Low</span></label>
+                    <label><input type="radio" name="effectQuality" value="medium"/><span data-i18n="qualityMedium">Medium</span></label>
+                    <label><input type="radio" name="effectQuality" value="high"/><span data-i18n="qualityHigh">High</span></label>
+                  </div>
+                </fieldset>
+                <p id="qualityHint" data-i18n="qualityHint"></p>
+                <label for="showFps"><input type="checkbox" id="showFps"/><span data-i18n="showFps">Show FPS</span></label>
+              </section>
+              <section data-modes="shared">
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5q3 3.5 0 7M18.5 5q6 7 0 14"/></svg><span data-i18n="optionAudio">Audio</span></h3>
                 <label for="muted"><input type="checkbox" id="muted"/><span data-i18n="mute">Mute</span></label>
+                <label for="masterVolume" class="optionRange">
+                  <span data-i18n="masterVolume">Master volume</span><span id="masterVolumeValue" aria-hidden="true"></span>
+                  <input type="range" id="masterVolume" min="0" max="100" value="100"/>
+                </label>
+                <label for="effectsVolume" class="optionRange">
+                  <span data-i18n="effectsVolume">Sound effects</span><span id="effectsVolumeValue" aria-hidden="true"></span>
+                  <input type="range" id="effectsVolume" min="0" max="100" value="100"/>
+                </label>
+                <div id="soundCheck">
+                  <button type="button" id="testSound"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg><span data-i18n="testSound">Test sound</span></button>
+                  <span id="soundLevel"></span>
+                </div>
+              </section>
+              <section data-modes="shared">
+                <h3 data-i18n="optionInterface">Interface</h3>
+                <label for="sharedLanguage"><span data-i18n="language">Language</span><select id="sharedLanguage"></select></label>
               </section>
               <section data-modes="survival overhead free" hidden>
                 <h3><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></svg><span data-i18n="optionControls">Controls</span></h3>
+                <p data-i18n="modeHint"></p>
+                <label for="holdToFire" data-modes="survival free"><input type="checkbox" id="holdToFire"/><span><span data-i18n="holdToFire">Hold to fire</span><small data-i18n="holdHint"></small></span></label>
+                <label for="invertMouseY" data-modes="survival free"><input type="checkbox" id="invertMouseY"/><span><span data-i18n="invertMouseY">Invert mouse Y</span><small data-i18n="invertHint"></small></span></label>
                 <label for="autoAim" data-modes="survival overhead"><input type="checkbox" id="autoAim"/><span data-i18n="autoAim">Auto-aim</span></label>
-                <label for="mouseSensitivity" data-modes="survival free">
+                <label for="mouseSensitivity" class="optionRange" data-modes="survival free">
                   <span data-i18n="mouseSensitivity">Mouse sensitivity</span>
                   <span id="mouseSensitivityValue" aria-hidden="true"></span>
                   <input id="mouseSensitivity" type="range" min="25" max="200" step="5" value="100"/>
@@ -150,9 +192,10 @@
                   <p id="angleHint" data-i18n="angleHint">The view changes the next time you enter Overhead Survival.</p>
                 </div>
               </section>
-              <section data-modes="survival overhead" hidden>
+              <section data-modes="survival overhead free" hidden>
                 <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="optionDisplay">Display</span></h3>
-                <fieldset>
+                <label for="screenShake"><input type="checkbox" id="screenShake"/><span><span data-i18n="screenShake">Camera shake</span><small id="shakeHint" data-i18n="shakeHint"></small><small id="reducedHint" data-i18n="reducedHint"></small></span></label>
+                <fieldset data-modes="survival overhead">
                   <legend data-i18n="damageNumbers">Damage numbers</legend>
                   <div class="numberOptions">
                     <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff"/><span data-i18n="off">Off</span></label>
@@ -160,7 +203,7 @@
                     <label for="numbersBoss"><input type="radio" name="numbers" value="boss" id="numbersBoss"/><span data-i18n="bossOnly">Bosses only</span></label>
                   </div>
                 </fieldset>
-                <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
+                <label for="bars" data-modes="survival overhead"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
               </section>
               <section data-modes="survival" hidden>
                 <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5h12q2 0 3 4l1 7c.6 5-3 5-6 0H8c-3 5-6.6 5-6 0l1-7q1-4 3-4ZM6 10h5M8.5 7.5v5M16 9h.2M18 12h.2"/></svg><span data-i18n="optionGameplay">Gameplay</span></h3>
@@ -190,8 +233,21 @@
         </div>
         <form method="dialog" class="optionFooter" aria-labelledby="optionsTitle">
           <span id="optionStatus" data-i18n="optionSave">Preferences save automatically</span>
+          <button type="button" id="resetTab" aria-haspopup="dialog" data-label="resetTab"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg><span data-i18n="resetTab">Reset this tab</span></button>
           <button type="submit" id="back" class="primary"></button>
           <button type="submit" id="applyDeveloper" form="developerForm" class="primary" data-i18n="applyDeveloper" hidden></button>
+        </form>
+      </dialog>
+      <dialog id="resetOptions" aria-labelledby="resetHeading" aria-describedby="resetScope">
+        <h2 id="resetHeading">Reset this tab?</h2>
+        <div class="scrollPanel" id="resetDetails">
+          <p id="resetScope" data-i18n="resetScope"></p>
+          <dl id="resetChanges"></dl>
+          <p id="noChanges" data-i18n="noChanges" hidden></p>
+        </div>
+        <form method="dialog" class="optionActions" aria-labelledby="resetHeading">
+          <button type="submit" id="cancelReset" data-i18n="cancel" autofocus></button>
+          <button type="submit" id="confirmReset" value="reset" class="primary" data-i18n="confirmReset"></button>
         </form>
       </dialog>
       <section id="garage" hidden data-label="garage"></section>
@@ -199,6 +255,7 @@
       <div id="game" hidden>
         <canvas id="stage" tabindex="-1" data-label="stage" data-overhead-label="overheadStage" aria-describedby="keys" data-i18n="webgl"></canvas>
         <div class="shade"></div>
+        <span id="fps" hidden></span>
         <svg id="reticle" viewBox="-28 -28 56 56" aria-hidden="true">
           <circle r="16" stroke="var(--gold)" stroke-dasharray="17.13 8" stroke-dashoffset="-4"/>
           <path d="M-24 0h14M10 0h14M0-24v14M0 10v14"/>
@@ -226,7 +283,7 @@
           <span><kbd>W</kbd><kbd>S</kbd><span data-i18n="drive"></span></span>
           <span><kbd>A</kbd><kbd>D</kbd><span data-i18n="turn"></span></span>
           <span class="free"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span data-i18n="enterAim"></span></span>
-          <span class="aim mouse" data-i18n="fireMouse"></span>
+          <span class="aim mouse" id="fireMouse" data-i18n="fireMouse"></span>
           <span class="aim keyboard"><kbd>Enter</kbd><span data-i18n="fire"></span></span>
           <span class="aim"><kbd>Esc</kbd><span data-i18n="exitAim"></span></span>
           <span><kbd>R</kbd><span data-i18n="reset"></span></span>
@@ -298,7 +355,7 @@
               <dt data-i18n="brake"></dt><dd data-i18n="space"></dd>
               <dt data-i18n="aimMode"></dt><dd data-i18n="aimModeKeys"></dd>
               <dt data-i18n="aim"></dt><dd id="aimInput" data-i18n="aimInput"></dd>
-              <dt data-i18n="fire"></dt><dd data-i18n="fireInput"></dd>
+              <dt data-i18n="fire"></dt><dd id="fireInput" data-i18n="fireInput"></dd>
               <dt data-i18n="throwBook"></dt><dd data-i18n="bookInput"></dd>
               <dt data-i18n="orbit"></dt><dd data-i18n="orbitInput"></dd>
               <dt data-i18n="zoom"></dt><dd data-i18n="zoomInput"></dd>

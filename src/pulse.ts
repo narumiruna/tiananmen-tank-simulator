@@ -1,6 +1,7 @@
 import * as T from "three"
 import { burstTextures } from "./burst-textures"
 import { get } from "./dom"
+import { type GameMode, preferences } from "./preferences"
 import type { Surface } from "./surfaces"
 
 export const pulseCooldown = 0.65
@@ -46,9 +47,15 @@ export function feedbackFrame(age: number, reduced: boolean) {
   }
 }
 
+const budgets = {
+  low: { clouds: 4, sparks: 16 },
+  medium: { clouds: 8, sparks: 32 },
+  high: { clouds: 12, sparks: 48 },
+}
+
 function sparks() {
   const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false })
-  const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, 32)
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, budgets.high.sparks)
   mesh.frustumCulled = false
   const streak = new T.Object3D()
   const rays = Array.from({ length: mesh.count }, (_, i) => {
@@ -60,18 +67,20 @@ function sparks() {
   })
   return {
     mesh,
-    update(age: number, alpha: number, finish: Finish) {
+    update(age: number, alpha: number, finish: Finish, count: number) {
       mesh.visible = alpha > 0
       if (!mesh.visible) return
+      mesh.count = count
       material.opacity = alpha
       const spread = 1 - Math.exp(-Math.max(0, age - 0.07) * 9)
-      rays.forEach(({ direction, rotation, reach }, i) => {
+      for (let i = 0; i < count; i++) {
+        const { direction, rotation, reach } = rays[i]
         streak.position.copy(direction).multiplyScalar(0.3 + reach * spread)
         streak.quaternion.copy(rotation)
         streak.scale.set(finish.width, finish.width, reach * finish.length * alpha)
         streak.updateMatrix()
         mesh.setMatrixAt(i, streak.matrix)
-      })
+      }
       mesh.instanceMatrix.needsUpdate = true
     },
   }
@@ -104,7 +113,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
   const spray = sparks()
   impact.add(ring, spray.mesh)
   const up = new T.Vector3()
-  const clouds = Array.from({ length: 8 }, (_, i) => {
+  const clouds = Array.from({ length: budgets.high.clouds }, (_, i) => {
     const vapor = sprite(launch, maps.smoke, i < 4 ? 0xf4f7fc : 0xffdeb0)
     const dust = sprite(impact, maps.smoke, 0xc4af95)
     const angle = i * 2.39996
@@ -148,6 +157,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
       const age = elapsed(time, began)
       if (age >= feedbackDuration) return reset()
       const frame = feedbackFrame(age, reduced)
+      const budget = budgets[preferences.shared.effectQuality]
       flash.visible = frame.glowAlpha > 0
       flash.scale.set(frame.glowSize * 1.32, frame.glowSize, 1)
       flash.material.opacity = frame.glowAlpha
@@ -160,12 +170,12 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
         bloom.material.opacity = frame.hitAlpha * 0.85
         ring.scale.setScalar(frame.ringSize)
         ring.material.opacity = frame.ringAlpha
-        spray.update(frame.contactAge, frame.sparks, finish)
+        spray.update(frame.contactAge, frame.sparks, finish, budget.sparks)
       }
       const spread = Math.sqrt(frame.tail)
       const contactSpread = Math.sqrt(frame.contactTail)
       clouds.forEach(({ vapor, dust, x, y }, i) => {
-        vapor.visible = frame.dustAlpha > 0
+        vapor.visible = i < budget.clouds && frame.dustAlpha > 0
         dust.visible = impact.visible && vapor.visible
         if (!vapor.visible) return
         const side = i % 2 ? 1 : -1
@@ -217,7 +227,7 @@ export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
       origin.getWorldPosition(light.position)
       reticle.dataset.burst = hit ? "pending" : "miss"
     },
-    update(time: number, reduced: boolean) {
+    update(time: number, reduced: boolean, mode: GameMode = "free") {
       if (began === -Infinity) return 0
       const age = elapsed(time, began)
       if (pending && age >= contactDelay) {
@@ -235,7 +245,7 @@ export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
         kick = frame?.kick ?? 0
       }
       if (age >= feedbackDuration) began = -Infinity
-      return kick
+      return preferences[mode].screenShake ? kick : 0
     },
   }
 }

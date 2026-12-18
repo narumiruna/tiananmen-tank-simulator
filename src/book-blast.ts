@@ -1,6 +1,7 @@
 import * as T from "three"
 import { bookRadius } from "./book"
 import { burstTextures } from "./burst-textures"
+import { preferences } from "./preferences"
 
 const { cos, sin, min } = Math
 const { smoothstep } = T.MathUtils
@@ -133,19 +134,26 @@ function shockwave() {
   return ring
 }
 
+const budgets = {
+  low: { particles: 28, sparks: 45 },
+  medium: { particles: 56, sparks: 89 },
+  high: { particles: 84, sparks: 134 },
+}
+
 export function createBookBlast(scene: T.Scene) {
   const root = new T.Group()
   const light = new T.PointLight(0xff9223, 0, 19, 1.7)
   scene.add(root, light)
   const maps = burstTextures()
   // Draw beneath the horde's health and damage indicators.
-  const count = 56
-  const smoke = billboards(root, maps.smoke, count, -4)
-  const fire = billboards(root, maps.fire, count, -3)
-  const pages = billboards(root, sheet(false), count, -1)
-  const covers = billboards(root, sheet(true), Math.ceil(count / 6), -1)
+  // Sample the full pool once so changing quality never draws from gameplay's random stream.
+  const capacity = budgets.high.particles
+  const smoke = billboards(root, maps.smoke, capacity, -4)
+  const fire = billboards(root, maps.fire, capacity, -3)
+  const pages = billboards(root, sheet(false), capacity, -1)
+  const covers = billboards(root, sheet(true), Math.ceil(capacity / 6), -1)
   const ring = shockwave()
-  const particles = Array.from({ length: count }, (_, i) => ({
+  const particles = Array.from({ length: capacity }, (_, i) => ({
     angle: i * 2.39996,
     reach: Math.random(),
     lift: Math.random(),
@@ -154,7 +162,7 @@ export function createBookBlast(scene: T.Scene) {
   }))
   const rays = new T.BufferGeometry()
   const ends: number[] = []
-  for (let i = 0; i < 89; i++) {
+  for (let i = 0; i < budgets.high.sparks; i++) {
     const r = 2 + Math.random() * 11.5
     const x = r * cos(i * 2.39996)
     const y = 2.3 + 6.1 * Math.random()
@@ -197,6 +205,8 @@ export function createBookBlast(scene: T.Scene) {
         fire.draw(0, 0.5, 0, 4, 3, 0, 0xfff2be, 0.44 * (1 - smoothstep(age, 0.1, 0.79)))
         return
       }
+      const budget = budgets[preferences.shared.effectQuality]
+      rays.setDrawRange(0, budget.sparks * 2)
       sparks.scale.setScalar(1 - Math.exp(-4.8 * age))
       sparks.position.y = -4 * age * age
       sparks.material.opacity = 1 - age / 1.1
@@ -205,7 +215,7 @@ export function createBookBlast(scene: T.Scene) {
       const haze = (overhead ? 0.24 : 0.75) * (1 - smoothstep(age, 0.46, 2.38))
       const heat = 1 - smoothstep(age, 0.13, 0.94)
       const ember = haze * 0.52 * (1 - smoothstep(age, 0.46, 1.45))
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < budget.particles; i++) {
         const { angle, reach, lift, life, size } = particles[i]
         const x = cos(angle) * spread
         const z = sin(angle) * spread

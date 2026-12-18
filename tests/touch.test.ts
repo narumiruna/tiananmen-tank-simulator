@@ -2,10 +2,13 @@ import { afterEach, expect, test, vi } from "vitest"
 import { createOverheadView } from "../src/camera"
 import { maxSpeed, Simulation } from "../src/game"
 import { controls } from "../src/input"
+import { preferences } from "../src/preferences"
 import { Engine } from "../src/sound"
 
+const defaults = { ...preferences.free }
 afterEach(() => {
   vi.unstubAllGlobals()
+  Object.assign(preferences.free, defaults)
 })
 
 function sticks() {
@@ -17,7 +20,13 @@ function sticks() {
       classList: { toggle: vi.fn() },
     } as unknown as HTMLButtonElement
     function point(pointerId: number, x = 0, y = 0) {
-      return { pointerId, button: 0, clientX: 60 + x, clientY: 70 + y } as PointerEvent
+      return {
+        pointerId,
+        pointerType: "touch",
+        button: 0,
+        clientX: 60 + x,
+        clientY: 70 + y,
+      } as PointerEvent
     }
     return {
       press: (id: number, x: number, y: number) => button.onpointerdown?.(point(id, x, y)),
@@ -104,7 +113,8 @@ test("keyboard throttle takes over from a released stick without auto-braking", 
   expect(drive()).toMatchObject({ forward: 0, brake: false })
 })
 
-test("Fire preserves short taps and repeats only until the last finger leaves", () => {
+test("touch fire still repeats until the last finger leaves with mouse hold disabled", () => {
+  preferences.free.holdToFire = false
   const { left, fire, input, drive } = sticks()
   left.press(1, 0, -40)
   fire.press(2, 0, 0)
@@ -213,6 +223,7 @@ test.each([30, 120])(
   "right stick controls yaw and elevation by rate at %i fps, not fire",
   (fps) => {
     const { right, left, input, drive, car } = sticks()
+    preferences.free.invertMouseY = true
     const initial = car.heading + input.view.orbit
     left.press(1, 0, -40)
     right.press(2, 37, 0)
