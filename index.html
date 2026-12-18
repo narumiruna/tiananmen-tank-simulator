@@ -7,6 +7,7 @@
     <title data-i18n="title">Tiananmen Square | Tank Simulator</title>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/menu.css" />
+    <link rel="stylesheet" href="/src/options.css" />
     <link rel="stylesheet" href="/src/survival.css" />
   </head>
   <body>
@@ -76,51 +77,119 @@
         </dialog>
       </section>
       <dialog id="optionsDialog" aria-labelledby="optionsTitle">
-        <h2 id="optionsTitle" data-i18n="gameOptions">Game Options</h2>
-        <div class="scrollPanel">
-          <fieldset>
-            <legend data-i18n="damageNumbers"></legend>
-            <div class="numberOptions">
-              <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff" autofocus/><span data-i18n="off">Off</span></label>
-              <label for="numbersAll"><input type="radio" name="numbers" value="all" id="numbersAll"/><span data-i18n="allEnemies">All enemies</span></label>
-              <label for="numbersBoss"><input type="radio" name="numbers" value="boss" id="numbersBoss"/><span data-i18n="bossOnly">Bosses only</span></label>
-            </div>
-          </fieldset>
-          <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
-          <label for="autoAim"><input type="checkbox" id="autoAim"/><span data-i18n="autoAim">Auto-aim</span></label>
-          <label for="mouseSensitivity">
-            <span data-i18n="mouseSensitivity">Mouse sensitivity</span>
-            <span id="mouseSensitivityValue" aria-hidden="true"></span>
-            <span aria-hidden="true">25%</span>
-            <input id="mouseSensitivity" type="range" min="25" max="200" step="5" value="100"/>
-            <span aria-hidden="true">200%</span>
-          </label>
-          <label for="overheadAngle">
-            <span data-i18n="overheadAngle">Overhead Survival view</span>
-            <select id="overheadAngle" name="overheadAngle" aria-describedby="angleHint">
-              <option value="60" data-i18n="angle60">60° perspective</option>
-              <option value="90" data-i18n="angle90">90° top-down perspective</option>
-              <option value="45" data-i18n="angle45">45° orthographic</option>
-            </select>
-          </label>
-          <p id="angleHint" data-i18n="angleHint"></p>
-          <label for="ammoLimited"><input type="checkbox" id="ammoLimited" aria-describedby="ammoHint"/><span data-i18n="ammoLimited">Limit ammo</span></label>
-          <p id="ammoHint" data-i18n="ammoHint"></p>
-          <h3 data-i18n="rules">Survival rules</h3>
-          <dl id="rules"></dl>
-          <form id="developerForm" method="dialog" aria-labelledby="developerTitle" novalidate autocomplete="off">
-            <label for="developerMode">
-              <input type="checkbox" id="developerMode" aria-controls="developerFields" aria-describedby="developerHint"/>
-              <strong id="developerTitle" data-i18n="developerMode">Developer mode</strong>
-            </label>
-            <p id="developerHint" data-i18n="developerHint"></p>
-            <section id="developerFields" aria-labelledby="developerTitle" hidden>
-              <div id="developerGroups"></div>
-              <button type="button" id="resetDeveloper" data-i18n="resetDeveloper"></button>
-            </section>
-          </form>
+        <div class="optionHeader">
+          <h2 id="optionsTitle"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span data-i18n="gameOptions">Game Options</span></h2>
+          <span id="optionsRun" hidden><span data-i18n="paused">Paused</span> · <span id="optionsMode"></span></span>
+          <div class="language">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/>
+              <ellipse cx="12" cy="12" rx="4.5" ry="10"/>
+              <path d="M2 12h20"/>
+            </svg>
+            <select id="optionsLanguage" data-label="language"></select>
+          </div>
+          <button type="button" id="optionsSound" aria-pressed="true" data-label="sound">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="yes" d="M15.5 8.5q3 3.5 0 7M18.5 5q6 7 0 14"/><path class="no" d="m16 10 5 5m0-5-5 5"/></svg>
+          </button>
         </div>
-        <form method="dialog" class="optionActions" aria-labelledby="optionsTitle">
+        <div class="optionBody">
+          <div id="optionTabs" role="tablist" data-label="optionMode">
+            <button type="button" id="tab-shared" role="tab" aria-controls="optionPanel" aria-selected="true">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span data-i18n="sharedOptions">Shared</span>
+            </button>
+            <button type="button" id="tab-survival" role="tab" aria-controls="optionPanel" aria-selected="false" tabindex="-1">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6zM8.5 13l3.5-5 3.5 5M12 9v7"/></svg><span data-i18n="survivalMode">Survival Mode</span>
+            </button>
+            <button type="button" id="tab-overhead" role="tab" aria-controls="optionPanel" aria-selected="false" tabindex="-1">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span data-i18n="overheadMode">Overhead Survival</span>
+            </button>
+            <button type="button" id="tab-free" role="tab" aria-controls="optionPanel" aria-selected="false" tabindex="-1">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7z"/></svg><span data-i18n="freeMode">Free Mode</span>
+            </button>
+          </div>
+          <div id="optionPanel" role="tabpanel" aria-labelledby="tab-shared" class="scrollPanel">
+            <details id="effectPreview" open hidden>
+              <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="effectPreview">Effect preview</span></summary>
+              <div id="aimScene">
+                <div class="previewTarget" aria-hidden="true">
+                  <b>100</b><i></i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M8 9 4 14l2 2 3-3-2 9h3l2-6 2 6h3l-2-9 3 2 2-2-5-4z"/></svg>
+                </div>
+                <div class="previewTarget bossTarget" aria-hidden="true">
+                  <b>250</b><i></i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M8 9 4 14l2 2 3-3-2 9h3l2-6 2 6h3l-2-9 3 2 2-2-5-4z"/></svg>
+                </div>
+                <span id="previewMark"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></svg></span>
+                <span id="previewStatus" aria-hidden="true"></span>
+                <input type="range" id="practiceAim" min="0" max="100" value="50" data-label="aimPosition" aria-describedby="tryAim"/>
+              </div>
+              <p id="tryAim" data-i18n="tryAim">Move the pointer, drag or use the arrow keys to try aiming. This does not affect your run.</p>
+            </details>
+            <div class="preferenceList">
+              <section data-modes="shared">
+                <h3 data-i18n="sharedOptions">Shared</h3>
+                <p data-i18n="sharedHint">Applies to all modes and syncs with the shortcuts above.</p>
+                <label for="sharedLanguage"><span data-i18n="language">Language</span><select id="sharedLanguage"></select></label>
+                <label for="muted"><input type="checkbox" id="muted"/><span data-i18n="mute">Mute</span></label>
+              </section>
+              <section data-modes="survival overhead free" hidden>
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></svg><span data-i18n="optionControls">Controls</span></h3>
+                <label for="autoAim" data-modes="survival overhead"><input type="checkbox" id="autoAim"/><span data-i18n="autoAim">Auto-aim</span></label>
+                <label for="mouseSensitivity" data-modes="survival free">
+                  <span data-i18n="mouseSensitivity">Mouse sensitivity</span>
+                  <span id="mouseSensitivityValue" aria-hidden="true"></span>
+                  <input id="mouseSensitivity" type="range" min="25" max="200" step="5" value="100"/>
+                </label>
+                <div data-modes="overhead">
+                  <label for="overheadAngle">
+                    <span data-i18n="overheadAngle">Overhead Survival view</span>
+                    <select id="overheadAngle" name="overheadAngle" aria-describedby="angleHint">
+                      <option value="60" data-i18n="angle60">60° perspective</option>
+                      <option value="90" data-i18n="angle90">90° top-down perspective</option>
+                      <option value="45" data-i18n="angle45">45° orthographic</option>
+                    </select>
+                  </label>
+                  <p id="angleHint" data-i18n="angleHint">The view changes the next time you enter Overhead Survival.</p>
+                </div>
+              </section>
+              <section data-modes="survival overhead" hidden>
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="optionDisplay">Display</span></h3>
+                <fieldset>
+                  <legend data-i18n="damageNumbers">Damage numbers</legend>
+                  <div class="numberOptions">
+                    <label for="numbersOff"><input type="radio" name="numbers" value="off" id="numbersOff"/><span data-i18n="off">Off</span></label>
+                    <label for="numbersAll"><input type="radio" name="numbers" value="all" id="numbersAll"/><span data-i18n="allEnemies">All enemies</span></label>
+                    <label for="numbersBoss"><input type="radio" name="numbers" value="boss" id="numbersBoss"/><span data-i18n="bossOnly">Bosses only</span></label>
+                  </div>
+                </fieldset>
+                <label for="bars"><input type="checkbox" id="bars"/><span data-i18n="healthBars">Health bars for regular zombies</span></label>
+              </section>
+              <section data-modes="survival" hidden>
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5h12q2 0 3 4l1 7c.6 5-3 5-6 0H8c-3 5-6.6 5-6 0l1-7q1-4 3-4ZM6 10h5M8.5 7.5v5M16 9h.2M18 12h.2"/></svg><span data-i18n="optionGameplay">Gameplay</span></h3>
+                <label for="ammoLimited"><input type="checkbox" id="ammoLimited" aria-describedby="ammoHint"/><span data-i18n="ammoLimited">Limit ammo</span></label>
+                <p id="ammoHint" data-i18n="ammoHint">Takes effect on the next Survival Mode entry, restart or retry. Overhead Survival always has unlimited ammo.</p>
+                <details id="survivalRules">
+                  <summary data-i18n="rules">Survival rules</summary>
+                  <dl id="rules"></dl>
+                </details>
+              </section>
+              <section data-modes="survival" hidden>
+                <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16"/></svg><span data-i18n="optionAdvanced">Advanced</span></h3>
+                <form id="developerForm" method="dialog" aria-labelledby="developerTitle" novalidate autocomplete="off">
+                  <label for="developerMode">
+                    <input type="checkbox" id="developerMode" aria-controls="developerFields" aria-describedby="developerHint"/>
+                    <strong id="developerTitle" data-i18n="developerMode">Developer mode</strong>
+                  </label>
+                  <p id="developerHint" data-i18n="developerHint">Applied settings take effect the next time you enter Survival Mode from the main menu. Test runs use a separate save and don’t affect your best. Reloading turns this mode off but keeps your values.</p>
+                  <section id="developerFields" aria-labelledby="developerTitle" hidden>
+                    <div id="developerGroups"></div>
+                    <button type="button" id="resetDeveloper" data-i18n="resetDeveloper">Restore defaults</button>
+                  </section>
+                </form>
+              </section>
+            </div>
+          </div>
+        </div>
+        <form method="dialog" class="optionFooter" aria-labelledby="optionsTitle">
+          <span id="optionStatus" data-i18n="optionSave">Preferences save automatically</span>
           <button type="submit" id="back" class="primary"></button>
           <button type="submit" id="applyDeveloper" form="developerForm" class="primary" data-i18n="applyDeveloper" hidden></button>
         </form>

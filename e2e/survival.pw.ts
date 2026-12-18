@@ -35,8 +35,14 @@ test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map((error) => error.message)).toEqual([])
 })
 
-async function setAmmoLimit(page: Page, limited: boolean) {
+async function openOptions(page: Page, mode: "survival" | "overhead" | "free") {
   await page.locator("#options").click()
+  await expect(page.locator("#tab-shared")).toBeFocused()
+  await page.locator(`#tab-${mode}`).click()
+}
+
+async function setAmmoLimit(page: Page, limited: boolean) {
+  await openOptions(page, "survival")
   await page.locator("#ammoLimited").setChecked(limited)
   await page.locator("#back").click()
 }
@@ -214,7 +220,7 @@ test("sound stays muted after reload until the player enables it again", async (
 for (const mode of ["options", "free", "start", "overhead"]) {
   test(`${mode}: holding Enter on Back stays on the main menu`, async ({ page }) => {
     const opener = page.locator(`#${mode}`)
-    const destination = page.locator(mode === "options" ? "#numbersOff" : "#stage")
+    const destination = page.locator(mode === "options" ? "#tab-shared" : "#stage")
     await opener.press("Enter")
     await expect(destination).toBeFocused()
     if (mode !== "options") await page.keyboard.press("Escape")
@@ -289,8 +295,9 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
     await expect(page.locator("#reticle")).toBeHidden()
     await expect(page.locator("#camera")).toBeHidden()
   }
-  await page.locator("#options").click()
+  await openOptions(page, "overhead")
   await expect(angle).toHaveValue("60")
+  await page.locator("#tab-survival").click()
   await page.locator("#ammoLimited").check()
   await page.locator("#back").click()
   await open()
@@ -331,12 +338,14 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
     await expect(page.locator("#shortcuts")).toBeHidden()
     await page.locator("#backToMenu").click()
     await expect(page.locator("#overhead")).toBeFocused()
-    await page.locator("#options").click()
+    await openOptions(page, "overhead")
     await angle.selectOption(value)
     await page.locator("#back").click()
     await page.reload()
     await observeRun(page)
+    await openOptions(page, "overhead")
     await expect(angle).toHaveValue(value)
+    await page.locator("#back").click()
     await open()
     expect(await page.evaluate(() => window.car.x)).toBeCloseTo(x)
     expect(await page.evaluate(() => window.run.checkpoint().spawned)).toBe(24)
@@ -382,7 +391,7 @@ async function developerField(page: Page, name: Field) {
 }
 
 async function configureDeveloper(page: Page, values: Partial<Record<Field, number>>) {
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#developerMode").check()
   for (const key of Object.keys(values) as Field[]) {
     const field = await developerField(page, key)
@@ -416,7 +425,7 @@ test("overhead ignores developer tuning and follows only its own record across t
     const { recordBest } = await import(url)
     recordBest(8)
     recordBest(4, true)
-  }, "/src/survival/options.ts")
+  }, "/src/survival/scores.ts")
   await expect(best).toHaveText("4")
   await other.close()
   expect(await stored(page, bestKey)).toBe("8")
@@ -436,7 +445,7 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   const preview = page.locator("output[data-stat=crush]")
   const apply = page.locator("#applyDeveloper")
   await expect(page.locator("#developerActive")).toBeHidden()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(mode).not.toBeChecked()
   await mode.press("Space")
   await expect(fields).toHaveCount(37)
@@ -463,7 +472,7 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   await expect(preview).toHaveText("140")
   await page.locator("#back").click()
   await expect(page.locator("#developerActive")).toBeHidden()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(mode).not.toBeChecked()
   await mode.check()
   await expect(step).toHaveValue("16")
@@ -498,7 +507,7 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   const saved = await stored(page, developerSettings)
   expect(saved).not.toBeNull()
 
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await limited.check()
   await page.locator("#resetDeveloper").click()
   await expect(step).toHaveValue("16")
@@ -507,7 +516,7 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   await expect(limited).toBeChecked()
   await page.keyboard.press("Escape")
   expect(await stored(page, developerSettings)).toBe(saved)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(mode).toBeChecked()
   await expect(step).toHaveValue("20")
   await expect(choices).toHaveValue("9")
@@ -530,7 +539,7 @@ test("developer rank limits include stored ammo stats even while their fields ar
   await setAmmoLimit(page, true)
   await configureDeveloper(page, { capacity: 94 })
   const saved = await stored(page, developerSettings)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#ammoLimited").uncheck()
   const rank = await developerField(page, "maxRank")
   await rank.fill("6")
@@ -540,7 +549,7 @@ test("developer rank limits include stored ammo stats even while their fields ar
   expect(await stored(page, developerSettings)).toBe(saved)
   await page.locator("#resetDeveloper").click()
   await page.locator("#applyDeveloper").click()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#ammoLimited").check()
   await expect(await developerField(page, "capacity")).toHaveValue("94")
   await expect(rank).toHaveValue("5")
@@ -581,7 +590,7 @@ test("developer spawns, XP and pending upgrades resume separately from the norma
   await observeRun(page)
   await expect(page.locator("#developerActive")).toBeHidden()
   expect(await stored(page, developerSave)).not.toBeNull()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(page.locator("#developerMode")).not.toBeChecked()
   await page.locator("#developerMode").check()
   await expect(await developerField(page, "batch")).toHaveValue("2")
@@ -615,7 +624,7 @@ test("developer spawns, XP and pending upgrades resume separately from the norma
   await expect(page.locator("#developerActive")).toBeVisible()
   const retry = await stored(page, developerSave)
   expect(retry).not.toBeNull()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#developerMode").uncheck()
   await page.locator("#applyDeveloper").click()
   expect(await stored(page, survivalSave)).toBe(normal)
@@ -662,7 +671,7 @@ test("developer ammo switches preserve upgrades; replacing a run requires confir
   await levelUp(page, { choices: 9 })
   await page.reload()
   await observeRun(page)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#developerMode").check()
   const chance = await developerField(page, "repairChance")
   await expect(chance).toHaveValue("0")
@@ -686,7 +695,7 @@ test("developer ammo switches preserve upgrades; replacing a run requires confir
 
   const old = await stored(page, developerSave)
   expect(old).not.toBeNull()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await page.locator("#ammoLimited").check()
   await expect(await developerField(page, "repairChance")).toHaveValue("0")
   await chance.fill("100")
@@ -781,12 +790,12 @@ test("desktop auto-aim survives reload, stays near the reticle and still require
   page,
 }) => {
   const option = page.locator("#autoAim")
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(option).not.toBeChecked()
   await option.press("Space")
   await page.reload()
   await observeRun(page)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(option).toBeChecked()
   await page.locator("#back").click()
   await start(page)
@@ -828,7 +837,7 @@ test("desktop auto-aim survives reload, stays near the reticle and still require
     "Pause near a target to lock on. Move to release.",
   )
   await page.locator("#backToMenu").click()
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await option.uncheck()
   await page.locator("#back").click()
   await page.locator("#start").click()
@@ -893,12 +902,12 @@ test("pause options switch aim assistance in the same survival run and defer run
   await page.waitForFunction(() => window.run.developer)
 })
 
-test("mouse sensitivity survives reload and updates the shared session in both modes", async ({
+test("mouse sensitivity survives reload and updates each active mode from pause", async ({
   page,
 }) => {
   const slider = page.locator("#mouseSensitivity")
   const value = page.locator("#mouseSensitivityValue")
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(slider).toHaveValue("100")
   await slider.press("ArrowRight")
   await expect(value).toHaveText("105%")
@@ -906,7 +915,7 @@ test("mouse sensitivity survives reload and updates the shared session in both m
   await expect(slider).toHaveAttribute("aria-valuetext", "25%")
   await page.reload()
   await observeRun(page)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   await expect(slider).toHaveValue("25")
   await expect(value).toHaveText("25%")
   await page.locator("#back").click()
@@ -927,7 +936,7 @@ test("mouse sensitivity survives reload and updates the shared session in both m
   await expect(stage).not.toHaveAttribute("data-locked")
   await page.locator("#pause").click()
   await page.locator("#backToMenu").click()
-  await page.locator("#options").click()
+  await openOptions(page, "free")
   await slider.press("End")
   await expect(value).toHaveText("200%")
   await page.locator("#back").click()
@@ -952,6 +961,107 @@ test("mouse sensitivity survives reload and updates the shared session in both m
   expect(await aim()).toBeCloseTo(0.52, 5)
 })
 
+test("paused edits keep aim, sensitivity and saves separate across reload and resume", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 600 })
+  const stage = page.locator("#stage")
+  const slider = page.locator("#mouseSensitivity")
+  const assist = page.locator("#autoAim")
+  const keys = [survivalSave, gameSaveKey("/", "overhead"), gameSaveKey("/", "drive")]
+  const checkpoints = () => Promise.all(keys.map((key) => stored(page, key)))
+
+  // Survival exposes the session's car, which the other modes reuse.
+  async function park(x: number) {
+    await expect(stage).toBeFocused()
+    await page.keyboard.press("Escape")
+    await page.evaluate((x) => {
+      window.car.x = x
+    }, x)
+    await page.click("#backToMenu")
+  }
+  await start(page)
+  await park(-4)
+  await page.click("#overhead")
+  await page.waitForFunction(() => window.run.overhead)
+  await park(-6)
+  await page.click("#free")
+  await park(4)
+  const saved = await checkpoints()
+  expect(saved).not.toContain(null)
+
+  await page.click("#free")
+  await expect(stage).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.click("#pauseOptions")
+  await expect(page.locator("#tab-free")).toBeFocused()
+  await slider.fill("80")
+  await page.click("#tab-overhead")
+  await assist.check()
+  await page.click("#tab-survival")
+  await expect(assist).not.toBeChecked()
+  await slider.fill("120")
+  await assist.check()
+  await page.click("#tab-overhead")
+  await assist.uncheck()
+  await page.click("#back")
+  expect(await checkpoints()).toEqual(saved)
+
+  // A 100 px sweep outside pointer lock turns the turret 0.6 radians at 100%.
+  async function turn() {
+    await page.mouse.move(400, 300)
+    const before = await page.evaluate(() => window.car.azimuth)
+    await page.mouse.move(500, 300)
+    return (await page.evaluate(() => window.car.azimuth)) - before
+  }
+  await page.click("#resume")
+  expect(await turn()).toBeCloseTo(0.48, 5)
+  await page.reload()
+  await observeRun(page)
+  await page.click("#start")
+  await page.waitForFunction(() => window.run?.enemies.length > 0)
+  expect(await page.evaluate(() => window.car.x)).toBe(-4)
+  await page.keyboard.press("Escape")
+  await page.click("#pauseOptions")
+  await expect(assist).toBeChecked()
+  await page.click("#tab-overhead")
+  await expect(assist).not.toBeChecked()
+  await page.click("#back")
+  await page.click("#resume")
+  expect(await turn()).toBeCloseTo(0.72, 5)
+  await page.evaluate(() => {
+    const { run, car } = window
+    run.enemies.length = 1
+    Object.assign(run.enemies[0], { x: car.x + 2, z: car.z - 27, speed: 0 })
+  })
+  await stage.click()
+  await page.waitForFunction(() => window.car.azimuth === Math.atan2(2, 27))
+  await page.keyboard.press("Tab")
+  await page.click("#pause")
+  await page.click("#backToMenu")
+
+  await page.click("#overhead")
+  await page.waitForFunction(() => window.run.overhead && window.run.enemies.length > 0)
+  expect(await page.evaluate(() => window.car.x)).toBe(-6)
+  // Aim due east, just beside a stationary walker. Only assistance would turn toward it.
+  await page.evaluate(() => {
+    const { run, car } = window
+    run.enemies.length = 1
+    Object.assign(run.enemies[0], { x: car.x + 6, z: car.z - 1, speed: 0, hp: 400, maxHp: 400 })
+  })
+  await page.mouse.move(610, 300)
+  const time = await page.evaluate(() => window.run.time)
+  await page.waitForFunction((t) => window.run.time > t + 0.3, time)
+  expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(Math.PI / 2, 5)
+  await page.keyboard.press("Escape")
+  await page.click("#backToMenu")
+
+  await page.click("#free")
+  await expect(stage).toBeFocused()
+  expect(await page.evaluate(() => window.car.x)).toBe(4)
+  expect(await turn()).toBeCloseTo(0.48, 5)
+})
+
 test("invalid or unwritable ammo preferences do not block the in-memory switch", async ({
   page,
 }) => {
@@ -963,7 +1073,7 @@ test("invalid or unwritable ammo preferences do not block the in-memory switch",
   })
   await page.reload()
   await observeRun(page)
-  await page.locator("#options").click()
+  await openOptions(page, "survival")
   const limit = page.locator("#ammoLimited")
   await expect(limit).not.toBeChecked()
   await limit.check()
@@ -982,7 +1092,7 @@ for (const [i, locale] of locales.entries()) {
       ["Overhead Survival", "俯瞰サバイバル", "俯視生存"][i],
     )
     await page.locator("#sound").click()
-    await page.locator("#options").click()
+    await openOptions(page, "survival")
     await expect(page.locator("#numbersOff")).toBeChecked()
     await expect(page.locator("#autoAim")).toHaveAccessibleName(
       ["Auto-aim", "自動照準", "自動瞄準"][i],
@@ -996,6 +1106,8 @@ for (const [i, locale] of locales.entries()) {
     const boxes = ["Ammo boxes", "弾薬箱", "彈藥箱"][i]
     await expect(limit).toHaveAccessibleName(["Limit ammo", "弾薬制限", "彈藥限制"][i])
     await expect(limit).not.toBeChecked()
+    await expect(rules).toBeHidden()
+    await page.locator("#survivalRules > summary").click()
     await expect(rules.locator("dd")).toHaveCount(8)
     await expect(rules.getByText(["Unlimited", "無制限", "無限"][i], { exact: true })).toBeVisible()
     await expect(rules).not.toContainText(boxes)
@@ -1043,7 +1155,7 @@ for (const [i, locale] of locales.entries()) {
     await page.evaluate(async (url) => {
       const { recordBest } = await import(url)
       recordBest(8)
-    }, "/src/survival/options.ts")
+    }, "/src/survival/scores.ts")
     await page.keyboard.down("Enter")
     await page.evaluate(async (url) => {
       const { enemyAt } = await import(url)
@@ -1115,9 +1227,9 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#restartRun")).toBeHidden()
     await page.locator("#backToMenu").click()
     await expect(page.locator("#free")).toBeFocused()
-    await page.locator("#options").click()
+    await openOptions(page, "survival")
     await expect(page.locator("#numbersBoss")).toBeChecked()
-    await expect(page.locator("#numbersBoss")).toBeFocused()
+    await expect(page.locator("#tab-survival")).toBeFocused()
     await expect(page.locator("#bars")).toBeChecked()
     await expect(limit).toBeChecked()
     await page.locator("#back").click()
@@ -1157,10 +1269,24 @@ for (const mode of ["survival", "overhead"] as const) {
     const saved = await stored(page, key)
     const options = page.locator("#pauseOptions")
     await options.press("Enter")
-    await expect(page.locator("#numbersOff")).toBeFocused()
+    const tab = page.locator(`#tab-${mode}`)
+    await expect(tab).toBeFocused()
+    await expect(page.locator("#numbersOff")).toBeChecked()
     await page.locator("#numbersAll").check()
     await page.locator("#bars").check()
     if (mode === "overhead") await page.locator("#overheadAngle").selectOption("90")
+    await tab.press(mode === "survival" ? "ArrowDown" : "ArrowUp")
+    const otherTab = page.locator(mode === "survival" ? "#tab-overhead" : "#tab-survival")
+    await expect(otherTab).toBeFocused()
+    await page.locator("#practiceAim").press("ArrowLeft")
+    await expect(page.locator("#practiceAim")).toHaveValue("49")
+    await page.click("#tab-shared")
+    await page.selectOption("#sharedLanguage", "ja")
+    await expect(page.locator("#back")).toHaveText("一時停止メニューに戻る")
+    await page.selectOption("#optionsLanguage", "en")
+    await otherTab.click()
+    await expect(page.locator("#numbersOff")).toBeChecked()
+    await expect(page.locator("#bars")).not.toBeChecked()
     await expect(page.locator("#back")).toHaveText("Back to Pause Menu")
     await expect(page.locator("#pauseDialog")).toBeVisible()
     expect(await snapshot()).toEqual(before)
@@ -1170,7 +1296,8 @@ for (const mode of ["survival", "overhead"] as const) {
     await page.keyboard.up("Escape")
     await expect(options).toBeFocused()
     await options.click()
-    await expect(page.locator("#numbersAll")).toBeFocused()
+    await expect(tab).toBeFocused()
+    await expect(page.locator("#numbersAll")).toBeChecked()
     await page.locator("#back").focus()
     await page.keyboard.down("Enter")
     await page.keyboard.down("Enter")
@@ -1198,9 +1325,9 @@ for (const mode of ["survival", "overhead"] as const) {
     }
     await page.locator("#pause").click()
     await page.locator("#backToMenu").click()
-    await page.locator("#options").click()
+    await openOptions(page, mode)
     await expect(page.locator("#bars")).toBeChecked()
-    await expect(page.locator("#numbersAll")).toBeFocused()
+    await expect(page.locator("#numbersAll")).toBeChecked()
     await expect(page.locator("#back")).toHaveText("Back to Main Menu")
     if (mode === "overhead") await expect(page.locator("#overheadAngle")).toHaveValue("90")
   })
@@ -1283,6 +1410,9 @@ for (const mode of ["survival", "overhead"] as const) {
     expect(await stored(page, other)).toBe(otherRun)
     const best = overhead ? "tiananmen-tank-simulator.survival.overheadBest" : bestKey
     expect(await stored(page, best)).toBe("3")
+    await page.locator("#pause").click()
+    await page.locator("#pauseOptions").click()
+    if (overhead) await page.locator("#tab-survival").click()
     await expect(page.locator("#ammoLimited")).toBeChecked()
   })
 }
@@ -1479,7 +1609,7 @@ for (const angle of [45, 60, 90]) {
     page,
   }) => {
     await page.setViewportSize({ width: 960, height: 600 })
-    await page.click("#options")
+    await openOptions(page, "overhead")
     await page.selectOption("#overheadAngle", String(angle))
     await page.click("#back")
     await page.click("#overhead")
@@ -1782,7 +1912,7 @@ test("results include a best saved in another tab even without a wave clear", as
   await other.evaluate(async (url) => {
     const { recordBest } = await import(url)
     recordBest(8)
-  }, "/src/survival/options.ts")
+  }, "/src/survival/scores.ts")
   await other.close()
   await page.evaluate(() => {
     window.run.progress.armor = 0
@@ -2123,11 +2253,15 @@ test.describe("touch", () => {
       await page.locator("#backToMenu").tap()
     }
     await page.locator("#options").tap()
+    await page.locator("#tab-overhead").tap()
+    await expect(page.locator("#autoAim")).toBeChecked()
+    await page.locator("#tab-survival").tap()
     await expect(page.locator("#autoAim")).toBeChecked()
   })
 
   test("overhead auto-aim waits for a nearby touch and fires at that target", async ({ page }) => {
     await page.locator("#options").tap()
+    await page.locator("#tab-overhead").tap()
     await expect(page.locator("#autoAim")).toBeChecked()
     await page.locator("#autoAim").tap()
     await page.locator("#back").tap()
@@ -2156,10 +2290,12 @@ test.describe("touch", () => {
 
   test("overhead: aim and move independently with two fingers", async ({ page }) => {
     await page.locator("#options").tap()
+    await page.locator("#tab-overhead").tap()
     await page.locator("#autoAim").tap()
     await page.reload()
     await observeRun(page)
     await page.locator("#options").tap()
+    await page.locator("#tab-overhead").tap()
     await expect(page.locator("#autoAim")).not.toBeChecked()
     await page.locator("#back").tap()
     await page.locator("#overhead").tap()
@@ -2198,6 +2334,7 @@ test.describe("touch", () => {
       await page.setViewportSize({ width, height })
       await page.locator("#language").selectOption(locale)
       await page.locator("#options").tap()
+      await page.locator("#tab-survival").tap()
       await expect(mode).toHaveAccessibleName(["Developer mode", "開発者モード", "開發者模式"][i])
       if (i === 0) await mode.tap()
       await page.locator("#developerFields details:has(input[name=choices]) > summary").tap()
@@ -2213,7 +2350,11 @@ test.describe("touch", () => {
 
       for (const count of [9, 7]) {
         await page.locator("#options").tap()
+        await page.locator("#tab-survival").tap()
         await page.locator("#ammoLimited").tap()
+        const summary = page.locator("#survivalRules:not([open]) > summary")
+        if (await summary.count()) await summary.tap()
+        await expect(page.locator("#rules")).toBeVisible()
         await expect(page.locator("#rules")).toContainText(
           [`up to ${count} random`, `最大 ${count} 項目`, `最多 ${count} 選`][i],
         )
@@ -2273,6 +2414,7 @@ test.describe("touch", () => {
 
   test("manual sticks: keep driving while aiming, releasing and tapping Fire", async ({ page }) => {
     await page.locator("#options").tap()
+    await page.locator("#tab-survival").tap()
     await page.locator("#ammoLimited").check()
     await page.locator("#autoAim").uncheck()
     await page.locator("#back").tap()
@@ -2319,6 +2461,7 @@ test.describe("touch", () => {
     page,
   }) => {
     await page.locator("#options").tap()
+    await page.locator("#tab-survival").tap()
     await page.locator("#autoAim").uncheck()
     await page.locator("#back").tap()
     await start(page)

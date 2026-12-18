@@ -55,20 +55,17 @@ export function translate(root: ParentNode) {
   for (const element of root.querySelectorAll<HTMLElement>("[data-label]")) {
     const label = messages[element.dataset.label as Message]
     element.setAttribute("aria-label", label)
-    if (element.matches("nav button, nav select")) {
+    if (element.matches("nav button, nav select, .optionHeader button, .optionHeader select")) {
       const shortcut = element.getAttribute("aria-keyshortcuts")
       element.title = shortcut ? `${label} (${shortcut})` : label
     }
   }
 }
 
-export function setupLanguage() {
-  const select = get<HTMLSelectElement>("#language")
-  for (const locale of locales) {
-    const option = new Option(catalogs[locale].name, locale)
-    option.lang = locale
-    select.add(option)
-  }
+export function setupLanguage(onChange: () => void) {
+  const selectors = document.querySelectorAll<HTMLSelectElement>(
+    "#language, #optionsLanguage, #sharedLanguage",
+  )
   let saved = null
   try {
     saved = localStorage.getItem(storageKey)
@@ -76,16 +73,25 @@ export function setupLanguage() {
     // Browser privacy settings can block storage access.
   }
   const initial = resolveLocale(saved, navigator.languages)
-  select.value = initial
-  applyLocale(initial)
-  select.addEventListener("change", () => {
-    const locale = select.value as Locale
-    applyLocale(locale)
-    if (!select.matches(":focus-visible")) select.blur()
-    try {
-      localStorage.setItem(storageKey, locale)
-    } catch {
-      // Keep the selection for this page even if it cannot be saved.
+  for (const select of selectors) {
+    for (const locale of locales) {
+      const option = new Option(catalogs[locale].name, locale)
+      option.lang = locale
+      select.add(option)
     }
-  })
+    select.value = initial
+    select.onchange = () => {
+      const locale = select.value as Locale
+      for (const other of selectors) other.value = locale
+      applyLocale(locale)
+      onChange()
+      if (select.id === "language" && !select.matches(":focus-visible")) select.blur()
+      try {
+        localStorage.setItem(storageKey, locale)
+      } catch {
+        // Keep the selection for this page even if it cannot be saved.
+      }
+    }
+  }
+  applyLocale(initial)
 }

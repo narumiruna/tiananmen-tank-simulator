@@ -19,13 +19,13 @@ import { controls, verticalAim } from "./input"
 import type { Design } from "./itasha/design"
 import { createLivery } from "./itasha/livery"
 import { createLampMeshes } from "./lamp-mesh"
+import { preferences } from "./preferences"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
 import type { Engine } from "./sound"
 import type { Surface } from "./surfaces"
 import type { CreateSurvival } from "./survival/mode"
-import { preferences } from "./survival/options"
 import { inFlowerBed } from "./terrain"
 import { createVehicle } from "./vehicle"
 import { createWorld } from "./world"
@@ -183,7 +183,6 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   let lastViewAngle = 0
   function follow(dt: number) {
-    view.assisted = !!survival && preferences.autoAim
     if (view.initial && (car.speed || car.turnRate)) {
       view.orbit = T.MathUtils.damp(view.orbit, 0, 2.3, dt)
       if (Math.abs(view.orbit) < 0.002) {
@@ -248,7 +247,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     let angle = overhead ? car.azimuth : follow(dt)
     const target = paused ? undefined : survival?.aim(input, now)
     // Ease the framing for 100 ms, but give steering back on the release frame.
-    focus = preferences.autoAim ? T.MathUtils.clamp(focus + (target ? 10 : -10) * dt, 0, 1) : 0
+    focus = view.assisted ? T.MathUtils.clamp(focus + (target ? 10 : -10) * dt, 0, 1) : 0
     if (target) {
       focusPoint.copy(target)
       const bearing = Math.atan2(target.x - car.x, car.z - target.z)
@@ -337,6 +336,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     world.pedestrians.visible = true
   }
   function begin(create: CreateSurvival) {
+    view.survival = true
     view.overhead = !!overhead
     game.toggleAttribute("data-survival", true)
     game.toggleAttribute("data-overhead", view.overhead)
@@ -358,7 +358,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   return {
     start(create: CreateSurvival | undefined, design: Design | null, topDown = false) {
-      overhead = topDown ? createOverheadView(preferences.overheadAngle) : undefined
+      overhead = topDown ? createOverheadView(preferences.overhead.overheadAngle) : undefined
       if (design) livery.update(design)
       else livery.clear()
       freeDriving = !create

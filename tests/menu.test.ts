@@ -9,7 +9,7 @@ const createSurvival = vi.hoisted(() => vi.fn())
 vi.mock("../src/itasha/garage", () => ({ openGarage: vi.fn() }))
 vi.mock("../src/itasha/storage", () => ({ activeDesign: vi.fn(async () => null) }))
 vi.mock("../src/session", () => ({ createSession: vi.fn() }))
-vi.mock("../src/survival/options", () => ({ setupOptions() {}, preferences: { autoAim: false } }))
+vi.mock("../src/survival/options", () => ({ setupOptions() {} }))
 vi.mock("../src/survival/mode", () => ({
   prepareSurvival: vi.fn(() => ({ create: createSurvival, needsConfirmation: false })),
 }))
@@ -55,6 +55,8 @@ async function openMenu() {
     ["#pauseOptions", {}],
     ["#backToMenu", back],
     ["#sound", audio],
+    ["#optionsSound", { ...audio }],
+    ["#muted", {}],
     ["#loadError", error],
     ["#stage", stage],
     ["#replaceDialog", replace],

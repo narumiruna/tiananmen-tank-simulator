@@ -1,16 +1,19 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { Simulation } from "../src/game"
 import { controls } from "../src/input"
+import { preferences } from "../src/preferences"
 import { Engine } from "../src/sound"
-import { preferences } from "../src/survival/options"
 
+const defaults = structuredClone(preferences)
 afterEach(() => {
   vi.unstubAllGlobals()
-  preferences.mouseSensitivity = 100
+  Object.assign(preferences.survival, defaults.survival)
+  Object.assign(preferences.overhead, defaults.overhead)
+  Object.assign(preferences.free, defaults.free)
 })
 
 function setup(percent: number) {
-  preferences.mouseSensitivity = percent
+  preferences.free.mouseSensitivity = percent
   const pause = new EventTarget()
   vi.stubGlobal("window", Object.assign(new EventTarget(), { clearTimeout() {} }))
   vi.stubGlobal(
@@ -18,7 +21,9 @@ function setup(percent: number) {
     Object.assign(new EventTarget(), {
       exitPointerLock: () => Object.assign(document, { pointerLockElement: null }),
       querySelector: (id: string) =>
-        id === "#pause" ? pause : Object.assign(new EventTarget(), { dataset: {}, showModal() {} }),
+        id === "#pause"
+          ? pause
+          : Object.assign(new EventTarget(), { dataset: {}, showModal() {}, close() {} }),
       querySelectorAll: () => [],
     }),
   )
@@ -141,6 +146,38 @@ test.each([25, 100, 200])("mouse rotation scales at %i percent sensitivity", (pe
   canvas.onmousemove?.(drag)
   expect(car.azimuth - angle).toBeCloseTo(40 * 0.0026 * scale, 6)
   expect(view.height - height).toBeCloseTo(-20 * 0.0017 * scale, 6)
+})
+
+test("reused controls read the live aim and sensitivity for the run, not the edited mode", () => {
+  const { canvas, car, input, view } = setup(80)
+  preferences.survival.mouseSensitivity = 120
+  preferences.survival.autoAim = true
+  preferences.overhead.autoAim = false
+  function turn() {
+    canvas.onpointermove?.({ pointerType: "mouse", clientX: 0 } as PointerEvent)
+    const angle = car.azimuth
+    canvas.onpointermove?.({ pointerType: "mouse", clientX: 100 } as PointerEvent)
+    return car.azimuth - angle
+  }
+  expect(view.assisted).toBe(false)
+  expect(turn()).toBeCloseTo(80 * 0.006)
+  view.survival = true
+  expect(view.assisted).toBe(true)
+  expect(turn()).toBeCloseTo(120 * 0.006)
+
+  input.suspend()
+  preferences.survival.mouseSensitivity = 75
+  preferences.survival.autoAim = false
+  preferences.overhead.autoAim = true
+  input.resume()
+  expect(view.assisted).toBe(false)
+  expect(turn()).toBeCloseTo(75 * 0.006)
+  view.overhead = true
+  expect(view.assisted).toBe(true)
+
+  input.reset()
+  expect(view.assisted).toBe(false)
+  expect(turn()).toBeCloseTo(80 * 0.006)
 })
 
 test("sensitivity leaves keyboard, touch, wheel and overhead coordinates unchanged", () => {

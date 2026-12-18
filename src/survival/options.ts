@@ -1,96 +1,11 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
+import { setupPreview } from "../option-preview"
+import { type GameMode, type OverheadAngle, preferences, setPreference } from "../preferences"
 import { openDeveloper, readDeveloper, saveDeveloper } from "./developer"
 import { isAmmoField, rules, statKeys, type Tuning } from "./rules"
 
 export let developerSettings: Tuning | undefined
-
-export type OverheadAngle = 60 | 90 | 45
-
-type Preferences = {
-  numbers: "off" | "all" | "boss"
-  bars: boolean
-  autoAim: boolean
-  ammoLimited: boolean
-  mouseSensitivity: number
-  overheadAngle: OverheadAngle
-  best: number
-  overheadBest: number
-}
-
-const prefix = "tiananmen-tank-simulator.survival."
-
-function read(key: keyof Preferences) {
-  try {
-    return localStorage.getItem(prefix + key)
-  } catch {
-    return null
-  }
-}
-
-function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
-  preferences[key] = value
-  try {
-    localStorage.setItem(prefix + key, String(value))
-  } catch {
-    // Private browsing may allow only in-memory changes.
-  }
-}
-
-function parseAutoAim(raw: string | null) {
-  if (raw === "true" || raw === "false") return raw === "true"
-  return globalThis.matchMedia?.("(pointer: coarse)").matches ?? false
-}
-
-function parseSensitivity(raw: string | null) {
-  const percent = Number(raw)
-  return percent >= 25 && percent <= 200 && percent % 5 === 0 ? percent : 100
-}
-
-function parseAngle(value: string | null): OverheadAngle {
-  if (value === "90") return 90
-  if (value === "45") return 45
-  return 60
-}
-
-function parseBest(raw: string | null) {
-  const best = Number(raw)
-  return Number.isSafeInteger(best) && best > 0 ? best : 0
-}
-
-const numbers = read("numbers")
-export const preferences: Preferences = {
-  numbers: numbers === "all" || numbers === "boss" ? numbers : "off",
-  bars: read("bars") === "true",
-  autoAim: parseAutoAim(read("autoAim")),
-  ammoLimited: read("ammoLimited") === "true",
-  mouseSensitivity: parseSensitivity(read("mouseSensitivity")),
-  overheadAngle: parseAngle(read("overheadAngle")),
-  best: parseBest(read("best")),
-  overheadBest: parseBest(read("overheadBest")),
-}
-
-export function recordBest(cleared: number, overhead = false) {
-  const key = overhead ? "overheadBest" : "best"
-  preferences[key] = Math.max(preferences[key], parseBest(read(key)))
-  if (cleared > preferences[key]) set(key, cleared)
-}
-
-// A storage event can reach this tab after its final frame was rendered.
-export function watchBest(overhead: boolean, signal: AbortSignal, show: (score: number) => void) {
-  const key = overhead ? "overheadBest" : "best"
-  window.addEventListener(
-    "storage",
-    (event) => {
-      if (event.key !== prefix + key) return
-      const score = parseBest(event.newValue)
-      if (score <= preferences[key]) return
-      preferences[key] = score
-      show(score)
-    },
-    { signal },
-  )
-}
 
 function showRules() {
   const list = get("#rules")
@@ -103,7 +18,7 @@ function showRules() {
     list.append(term, description)
   }
   const tuning = developerSettings ?? rules
-  const { ammoLimited } = preferences
+  const { ammoLimited } = preferences.survival
   const choices = Math.min(
     tuning.choices,
     statKeys.filter((stat) => ammoLimited || !isAmmoField(stat)).length,
@@ -144,73 +59,170 @@ function showRules() {
   )
 }
 
-export function setupOptions(onAimChange?: () => void) {
+const modes = ["shared", "survival", "overhead", "free"] as const
+type Tab = (typeof modes)[number]
+
+export function setupOptions(currentMode: () => GameMode, onAimChange: () => void) {
   const dialog = get<HTMLDialogElement>("#optionsDialog")
+  const panel = get("#optionPanel")
+  const tablist = get("#optionTabs")
+  const tabs = modes.map((mode) => get<HTMLButtonElement>(`#tab-${mode}`))
+  const groups = panel.querySelectorAll<HTMLElement>("[data-modes]")
+  const main = get("#options")
+  const pause = get("#pauseOptions")
+  const back = get("#back")
+  const submit = get("#applyDeveloper")
+  const status = get("#optionStatus")
   const bars = get<HTMLInputElement>("#bars")
-  bars.checked = preferences.bars
-  bars.onchange = () => set("bars", bars.checked)
   const autoAim = get<HTMLInputElement>("#autoAim")
-  autoAim.checked = preferences.autoAim
-  autoAim.onchange = () => {
-    set("autoAim", autoAim.checked)
-    onAimChange?.()
-  }
+  const radios = dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')
   const sensitivity = get<HTMLInputElement>("#mouseSensitivity")
   const sensitivityValue = get("#mouseSensitivityValue")
+  const angle = get<HTMLSelectElement>("#overheadAngle")
+  const ammoLimited = get<HTMLInputElement>("#ammoLimited")
+  const preview = setupPreview()
+  let tab: Tab = "shared"
+  let saved = readDeveloper()
+  let developer: ReturnType<typeof openDeveloper> | undefined
+  let dirty = false
+
+  function actions() {
+    submit.hidden = tab !== "survival" || (!dirty && !developerSettings)
+    back.classList.toggle("primary", submit.hidden)
+    status.dataset.i18n = dirty ? "optionDraft" : "optionSave"
+    status.textContent = dirty ? m.optionDraft : m.optionSave
+  }
+
+  function apply(settings?: Tuning) {
+    developerSettings = settings
+    get("#developerActive").hidden = !settings
+    if (settings) {
+      saved = settings
+      saveDeveloper(settings)
+    }
+  }
+
   function showSensitivity() {
     const percent = `${sensitivity.value}%`
     sensitivityValue.textContent = percent
     sensitivity.ariaValueText = percent
   }
-  sensitivity.value = String(preferences.mouseSensitivity)
-  showSensitivity()
   sensitivity.oninput = () => {
-    set("mouseSensitivity", Number(sensitivity.value))
+    if (tab !== "survival" && tab !== "free") return
+    setPreference(tab, "mouseSensitivity", sensitivity.valueAsNumber)
     showSensitivity()
+    preview(tab)
   }
-  const angle = get<HTMLSelectElement>("#overheadAngle")
-  angle.value = String(preferences.overheadAngle)
-  angle.onchange = () => set("overheadAngle", parseAngle(angle.value))
-  let saved = readDeveloper()
-  let syncDeveloper: (() => void) | undefined
-  const ammoLimited = get<HTMLInputElement>("#ammoLimited")
-  ammoLimited.checked = preferences.ammoLimited
+  bars.onchange = () => {
+    if (tab !== "survival" && tab !== "overhead") return
+    setPreference(tab, "bars", bars.checked)
+    preview(tab)
+  }
+  autoAim.onchange = () => {
+    if (tab !== "survival" && tab !== "overhead") return
+    setPreference(tab, "autoAim", autoAim.checked)
+    if (tab === currentMode()) onAimChange()
+    preview(tab)
+  }
+  for (const input of radios) {
+    input.onchange = () => {
+      if (tab !== "survival" && tab !== "overhead") return
+      setPreference(tab, "numbers", input.value as typeof preferences.survival.numbers)
+      preview(tab)
+    }
+  }
+  angle.onchange = () => {
+    setPreference("overhead", "overheadAngle", Number(angle.value) as OverheadAngle)
+    preview(tab)
+  }
   ammoLimited.onchange = () => {
-    set("ammoLimited", ammoLimited.checked)
-    syncDeveloper?.()
+    setPreference("survival", "ammoLimited", ammoLimited.checked)
+    developer?.sync()
     showRules()
   }
-  const radios = dialog.querySelectorAll<HTMLInputElement>('input[name="numbers"]')
-  for (const input of radios) {
-    const value = input.value as Preferences["numbers"]
-    input.checked = value === preferences.numbers
-    input.onchange = () => set("numbers", value)
+
+  function select(mode: Tab) {
+    tab = mode
+    const active = tabs[modes.indexOf(mode)]
+    for (const button of tabs) {
+      button.tabIndex = button === active ? 0 : -1
+      button.setAttribute("aria-selected", String(button === active))
+    }
+    panel.setAttribute("aria-labelledby", active.id)
+    for (const group of groups) group.hidden = !group.dataset.modes?.split(" ").includes(mode)
+    if (mode === "survival" || mode === "overhead") {
+      const p = preferences[mode]
+      autoAim.checked = p.autoAim
+      bars.checked = p.bars
+      for (const input of radios) input.checked = input.value === p.numbers
+    }
+    if (mode === "survival" || mode === "free") {
+      sensitivity.value = String(preferences[mode].mouseSensitivity)
+      showSensitivity()
+    }
+    if (mode === "overhead") angle.value = String(preferences.overhead.overheadAngle)
+    if (mode === "survival") {
+      ammoLimited.checked = preferences.survival.ammoLimited
+      showRules()
+      // Build once per dialog opening, never on a tab or language change.
+      developer ??= openDeveloper(saved, !!developerSettings, ammoLimited, apply, (changed) => {
+        dirty = changed
+        actions()
+      })
+    }
+    actions()
+    preview(mode)
+    panel.scrollTop = 0
+    if (dialog.open) active.focus()
+    return active
   }
-  const main = get("#options")
-  const pause = get("#pauseOptions")
-  main.onclick = () => open(main)
-  pause.onclick = () => open(pause)
+
+  for (const [index, button] of tabs.entries()) button.onclick = () => select(modes[index])
+  function orient() {
+    tablist.setAttribute(
+      "aria-orientation",
+      getComputedStyle(tablist).flexDirection === "column" ? "vertical" : "horizontal",
+    )
+  }
+  new ResizeObserver(orient).observe(tablist)
+  tablist.onkeydown = (event) => {
+    const vertical = tablist.getAttribute("aria-orientation") === "vertical"
+    let index = modes.indexOf(tab)
+    if (event.key === "Home") index = 0
+    else if (event.key === "End") index = modes.length - 1
+    else if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) index++
+    else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) index--
+    else return
+    event.preventDefault()
+    select(modes[(index + modes.length) % modes.length])
+  }
 
   function open(button: HTMLElement) {
-    get("#back").textContent = button === pause ? m.backToPause : m.backToMenu
-    showRules()
-    syncDeveloper = openDeveloper(
-      saved,
-      developerSettings !== undefined,
-      ammoLimited,
-      (settings) => {
-        developerSettings = settings
-        get("#developerActive").hidden = !settings
-        if (settings) {
-          saved = settings
-          saveDeveloper(settings)
-        }
-      },
-    )
-    for (const input of radios) input.autofocus = input.checked
-    // Touch and pointer clicks don't focus buttons in every browser.
+    developer = undefined
+    dirty = false
+    const paused = button === pause
+    back.dataset.i18n = paused ? "backToPause" : "backToMenu"
+    back.textContent = paused ? m.backToPause : m.backToMenu
+    get("#optionsRun").hidden = !paused
+    const mode = currentMode()
+    const caption = get("#optionsMode")
+    const key = `${mode}Mode` as const
+    caption.dataset.i18n = key
+    caption.textContent = m[key]
+    const active = select(paused ? mode : "shared")
+    // Restore focus to the correct opener even for browsers that don't focus tapped buttons.
     button.focus()
+    active.autofocus = true
     dialog.showModal()
-    get(".scrollPanel", dialog).scrollTop = 0
+    active.autofocus = false
+    orient()
+  }
+  main.onclick = () => open(main)
+  pause.onclick = () => open(pause)
+  return () => {
+    if (!dialog.open) return
+    if (tab === "survival") showRules()
+    developer?.translate()
+    preview(tab)
   }
 }

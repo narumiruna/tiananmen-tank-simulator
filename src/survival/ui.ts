@@ -1,8 +1,8 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
-import { preferences, recordBest, watchBest } from "./options"
 import type { Stat } from "./rules"
 import type { Run } from "./run"
+import { recordBest, scores, watchBest } from "./scores"
 
 const icons: Record<Stat, string> = {
   damage: "M13 2 4 14h7l-1 8 10-13h-8z",
@@ -111,7 +111,7 @@ function showResults(run: Run) {
   get("#reached").textContent = String(run.wave)
   get("#best").textContent = run.developer
     ? m.notRanked
-    : String(run.overhead ? preferences.overheadBest : preferences.best)
+    : String(run.overhead ? scores.overheadBest : scores.best)
   get("#finalTime").textContent = clock(run.time)
   get("#finalKills").textContent = String(run.kills)
   get("#finalLevel").textContent =
@@ -262,7 +262,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
       hud()
       if (upgrade.open || results.open) return
       // Save new records before a possible menu exit; recheck other tabs at game over.
-      const best = run.overhead ? preferences.overheadBest : preferences.best
+      const best = run.overhead ? scores.overheadBest : scores.best
       if (!run.developer && (run.cleared > best || run.over)) recordBest(run.cleared, run.overhead)
       if (run.over) {
         actions.suspend()

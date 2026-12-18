@@ -1,9 +1,9 @@
 import * as T from "three"
 import type { GameCamera } from "../camera"
+import { preferences } from "../preferences"
 import { pickSurface, type Surface } from "../surfaces"
 import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
 import { drawEnemy, type Part, reducedStrike, size, spitMouth } from "./figures"
-import { preferences } from "./options"
 import { rules, value } from "./rules"
 import { burstDuration, type Effect, type Enemy, type Run } from "./run"
 import { maxShots, shotSpeed } from "./shots"
@@ -466,7 +466,8 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   }
 
   function labels(run: Run, camera: GameCamera) {
-    if (!preferences.bars && preferences.numbers === "off") return
+    const { bars, numbers } = preferences[run.overhead ? "overhead" : "survival"]
+    if (!bars && numbers === "off") return
     const screen = typeof window === "undefined" ? 720 : window.innerHeight
     const unit =
       (2 * T.MathUtils.clamp(screen * 0.023, 13, 22)) /
@@ -483,7 +484,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       frame.updateMatrix()
       return true
     }
-    if (preferences.bars) {
+    if (bars) {
       for (const enemy of run.enemies) {
         if (enemy.boss || !above(enemy)) continue
         const hp = enemy.hp / enemy.maxHp
@@ -491,12 +492,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         quad(0xff5151, (hp - 1) * 1.2, 0.26, 0, 2.4 * hp, 0.19, 1)
       }
     }
-    if (preferences.numbers === "off" || !run.hits.length) return
+    if (numbers === "off" || !run.hits.length) return
     // Reserve vertical space for simultaneous hits, newest nearest the head.
     const next = new Map<Enemy, number>()
     for (let i = run.hits.length - 1; i >= 0; i--) {
       const { enemy, amount, time } = run.hits[i]
-      if (preferences.numbers === "boss" && !enemy.boss) continue
+      if (numbers === "boss" && !enemy.boss) continue
       if (!above(enemy)) continue
       const rise = Math.max(next.get(enemy) ?? 0, 1.28 + (still ? 0 : (run.time - time) * 2.6))
       damageNumber(quad, amount, enemy.boss ? amber : 0xffffff, rise)

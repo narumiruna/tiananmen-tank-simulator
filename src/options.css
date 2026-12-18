@@ -1,0 +1,753 @@
+#optionsDialog {
+  --edge: clamp(16px, 2vw, 28px);
+  padding: 0;
+  width: min(69rem, 95vw);
+  height: min(44rem, 94dvh);
+  background: linear-gradient(130deg, #1d303b, #16232b 68%);
+  color-scheme: dark;
+  accent-color: var(--gold);
+  overflow: clip;
+  box-shadow: 0 16px 60px #05101b80;
+}
+#optionsDialog [hidden] {
+  display: none;
+}
+.optionHeader,
+.optionFooter,
+#optionsTitle,
+.preferenceList h3,
+#effectPreview summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.optionHeader,
+.optionFooter {
+  padding: 14px var(--edge);
+  background: #12212b94;
+  flex: none;
+}
+.optionHeader {
+  border-bottom: 1px solid #ffffff21;
+}
+#optionsTitle {
+  margin-right: auto;
+  letter-spacing: 0.035em;
+}
+.optionHeader h2 svg {
+  width: 28px;
+  color: var(--gold);
+}
+#optionsRun,
+#optionStatus {
+  color: #c0ced7;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.optionHeader .language,
+#optionsSound {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+}
+.optionBody {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+#optionTabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 12px;
+  overflow: auto;
+  background: #0c192397;
+  border-right: 1px solid #ffffff21;
+  scrollbar-width: thin;
+}
+#optionTabs::after {
+  content: "";
+  margin: auto -12px -20px;
+  flex: 1;
+  max-height: 185px;
+  background: url("/menu.webp") 84% bottom / 185% auto no-repeat;
+  filter: grayscale(1);
+  opacity: 0.4;
+  mask-image: linear-gradient(transparent, black 65%);
+}
+#optionTabs [role="tab"] {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  min-height: 56px;
+  height: auto;
+  flex: none;
+  padding: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  border: 1px solid transparent;
+  background: none;
+  color: #c3d2db;
+}
+#optionTabs svg {
+  flex: none;
+}
+#optionTabs [role="tab"]:not([aria-selected="true"]):hover {
+  background: #ffffff0c;
+  color: white;
+}
+#optionTabs [aria-selected="true"] {
+  border-color: #f7c66754;
+  color: var(--gold);
+  background: linear-gradient(90deg, #ffd27829, #ffd2780c);
+  box-shadow: inset 3px 0 var(--gold);
+}
+#optionPanel {
+  container-type: size;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  scrollbar-width: thin;
+  scroll-padding-block: 12px;
+}
+.preferenceList {
+  padding: 20px var(--edge) 28px;
+  min-width: 0;
+}
+.preferenceList > section:not([hidden]) + section {
+  margin-top: 14px;
+}
+.preferenceList h3,
+#effectPreview summary {
+  color: var(--gold);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-size: 1rem;
+  margin: 0 0 5px;
+  line-height: 1.45;
+}
+.preferenceList h3::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #ffd27842, transparent);
+}
+#optionsDialog :is(h3, summary) svg {
+  width: 19px;
+}
+#optionsDialog p {
+  line-height: 1.5;
+  text-wrap: pretty;
+  margin: 0.5rem 0;
+}
+.preferenceList :where([data-modes], form) > label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding-block: 7px;
+  min-height: 54px;
+  line-height: 1.4;
+  cursor: pointer;
+  font-weight: 600;
+}
+.preferenceList :where(label, fieldset) + label {
+  border-top: 1px solid #ffffff20;
+}
+.preferenceList input[type="checkbox"] {
+  order: 1;
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 20px;
+  background: #526671;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+.preferenceList input[type="checkbox"]::before {
+  display: block;
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f0f4f6;
+  margin: 3px;
+}
+.preferenceList input[type="checkbox"]:checked {
+  background: var(--gold);
+}
+.preferenceList input[type="checkbox"]:checked::before {
+  background: #192730;
+  transform: translateX(20px);
+}
+@media (forced-colors: active) {
+  .preferenceList input[type="checkbox"] {
+    appearance: auto;
+  }
+  .preferenceList input[type="checkbox"]::before {
+    display: none;
+  }
+}
+#optionsDialog :where([for="mouseSensitivity"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+}
+#mouseSensitivityValue {
+  color: var(--gold);
+  border: 1px solid #b9d2e738;
+  background: #10212a;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+#mouseSensitivity {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  grid-column: 1 / -1;
+  cursor: pointer;
+}
+.preferenceList label:where(:has(select)) {
+  flex-wrap: wrap;
+}
+.preferenceList select {
+  background: #10212a;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid #ffffff54;
+  border-radius: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px;
+  cursor: pointer;
+}
+#optionsDialog fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 8px 0 12px;
+}
+#optionsDialog legend {
+  font-weight: 600;
+  float: left;
+  line-height: 44px;
+  margin-right: 14px;
+  padding: 0;
+}
+.numberOptions {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: #0d1b2480;
+  border: 1px solid #ffffff30;
+  border-radius: 9px;
+  width: fit-content;
+  margin-left: auto;
+  max-width: 100%;
+}
+.numberOptions label {
+  display: grid;
+  place-items: center;
+  position: relative;
+  cursor: pointer;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: #cfdae1;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.numberOptions input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.numberOptions label:has(:checked) {
+  color: var(--gold);
+  border-color: #ffd27888;
+  background: #ffd27827;
+}
+#optionsDialog :is(input, select, summary):focus-visible,
+.numberOptions label:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+#optionsDialog summary {
+  cursor: pointer;
+  font-weight: bold;
+  line-height: 1.4;
+  padding-block: 13px;
+}
+#survivalRules {
+  border-top: 1px solid #ffffff24;
+  margin-top: 12px;
+}
+#survivalRules summary:where(:hover, :focus-visible),
+#survivalRules summary::marker {
+  color: var(--gold);
+}
+.optionFooter {
+  border-top: 1px solid #ffffff21;
+  background: #11202a;
+}
+.optionFooter button {
+  width: auto;
+  padding: 8px 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: 46px;
+}
+#optionStatus {
+  margin-right: auto;
+}
+#optionStatus::before {
+  content: "✓";
+  color: #9cddc0;
+  margin-right: 6px;
+}
+#optionStatus[data-i18n="optionDraft"] {
+  color: var(--gold);
+}
+#optionStatus[data-i18n="optionDraft"]::before {
+  content: "●";
+  color: inherit;
+}
+#effectPreview {
+  background: #0b162042;
+  padding: 0 var(--edge);
+  border-bottom: 1px solid #ffffff20;
+}
+#effectPreview summary {
+  margin: 0;
+  list-style: none;
+}
+#effectPreview summary::-webkit-details-marker {
+  display: none;
+}
+#effectPreview summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  margin-right: 4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#effectPreview[open] summary::after {
+  transform: rotate(225deg);
+}
+#aimScene {
+  isolation: isolate;
+  position: relative;
+  border-radius: 10px;
+  overflow: clip;
+  height: clamp(152px, 30vh, 210px);
+  background: #4a5142;
+  border: 1px solid #ffffff34;
+}
+#aimScene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(#0a172533, #0a17256e),
+    url("/menu.webp") 70% 45% / cover;
+}
+#aimScene[data-angle]::before {
+  background:
+    repeating-linear-gradient(90deg, #bcb69655 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(#bcb69655 0 1px, transparent 1px 26px), #4a5046;
+  transform: perspective(220px) rotateX(var(--tilt, 0deg)) scale(2);
+}
+#aimScene[data-angle="60"] {
+  --tilt: 28deg;
+}
+#aimScene[data-angle="45"] {
+  --tilt: 45deg;
+}
+.previewTarget,
+#previewMark {
+  position: absolute;
+  left: 30%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+}
+#aimScene .previewTarget svg {
+  display: block;
+  width: 42px;
+  fill: #2d423b;
+  stroke: #0e1e22;
+  stroke-width: 1;
+}
+.bossTarget {
+  left: 70%;
+}
+#aimScene .bossTarget svg {
+  width: 54px;
+  fill: #863f37;
+  stroke: #49211a;
+}
+.previewTarget b,
+.previewTarget i {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(100% + 8px);
+  font-size: 1.1rem;
+  text-shadow: 0 1px 4px black;
+}
+.previewTarget i {
+  width: 100%;
+  height: 4px;
+  bottom: 100%;
+  background: linear-gradient(90deg, #ff9074 60%, #192730 60%);
+  outline: 1px solid #121820;
+}
+.bossTarget b {
+  color: var(--gold);
+}
+.bossTarget i {
+  background: linear-gradient(90deg, var(--gold) 80%, #192730 80%);
+}
+#aimScene #previewMark svg {
+  width: 52px;
+  stroke-width: 1.2;
+  filter: drop-shadow(0 1px 3px black);
+}
+#previewMark.locked {
+  color: var(--gold);
+}
+#previewStatus {
+  position: absolute;
+  inset: auto 8px 8px;
+  line-height: 1.5;
+  text-align: center;
+  background: #0e1b28da;
+  padding: 5px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+#practiceAim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: crosshair;
+  opacity: 0;
+  touch-action: pan-y;
+}
+#aimScene:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (min-width: 68rem) and (min-height: 36rem) {
+  #optionPanel:has(#effectPreview[open]:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+  #effectPreview[open] {
+    grid-area: 1 / 2;
+    position: sticky;
+    top: 0;
+    height: 100cqh;
+    overflow: auto;
+    border-left: 1px solid #ffffff20;
+    border-bottom: 0;
+    padding-top: 7px;
+  }
+  #effectPreview[open] + .preferenceList {
+    grid-area: 1 / 1;
+  }
+  #aimScene {
+    height: clamp(170px, 35dvh, 305px);
+  }
+}
+@media (max-width: 46rem), (max-height: 34rem) and (max-width: 64rem),
+  (pointer: coarse) and (max-width: 64rem) {
+  #optionsDialog {
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    border-radius: 0;
+    border: none;
+  }
+  .optionBody {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #optionTabs {
+    flex-direction: row;
+    padding: 0;
+    gap: 0;
+    border-bottom: 1px solid #ffffff21;
+    border-right: none;
+  }
+  #optionTabs [role="tab"] {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 3px;
+    min-height: 48px;
+    justify-content: center;
+    overflow-wrap: anywhere;
+    border: none;
+    text-align: center;
+    font-size: clamp(0.8125rem, 3.6vw, 1rem);
+    border-radius: 0;
+  }
+  #optionTabs [role="tab"]:focus-visible {
+    outline-offset: -3px;
+  }
+  #optionTabs [aria-selected="true"] {
+    box-shadow: inset 0 -3px var(--gold);
+  }
+  #optionTabs svg,
+  #optionTabs::after {
+    display: none;
+  }
+  .optionFooter button {
+    font-size: 0.9rem;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 38rem), (max-height: 38rem) {
+  .optionHeader,
+  .optionFooter {
+    padding-block: 8px;
+    gap: 7px;
+  }
+  #optionsTitle {
+    font-size: 1.2rem;
+    gap: 8px;
+  }
+  #optionsTitle svg {
+    width: 22px;
+  }
+  .preferenceList {
+    padding-top: 14px;
+  }
+  .optionFooter button {
+    font-size: 0.875rem;
+    padding-inline: 8px;
+  }
+  #optionStatus {
+    font-size: 0.8rem;
+  }
+  #optionsRun {
+    display: none;
+  }
+  .numberOptions label {
+    padding-inline: 6px;
+    flex: 1;
+  }
+}
+@media (max-width: 32rem) {
+  #optionsDialog legend {
+    float: none;
+    line-height: 1.5;
+    padding-top: 8px;
+  }
+  .numberOptions {
+    width: 100%;
+    margin: 0;
+  }
+  .optionFooter:has(#applyDeveloper:not([hidden])) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .optionFooter:has(#applyDeveloper:not([hidden])) #optionStatus {
+    grid-column: 1 / -1;
+  }
+  .optionFooter button {
+    text-wrap: balance;
+  }
+  #optionsDialog .optionHeader :is(.language, button) {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+}
+@media (max-height: 28rem) {
+  .optionHeader,
+  .optionFooter {
+    padding-block: 4px;
+  }
+  #optionsDialog .optionHeader :is(.language, button) {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+  #optionTabs [role="tab"],
+  .optionFooter button {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+  #aimScene {
+    height: clamp(112px, 35dvh, 145px);
+  }
+  #aimScene .previewTarget svg {
+    width: 32px;
+  }
+  #aimScene .bossTarget svg {
+    width: 40px;
+  }
+  .previewTarget b {
+    font-size: 0.875rem;
+    bottom: calc(100% + 4px);
+  }
+  #previewStatus {
+    padding: 2px;
+    bottom: 4px;
+    font-size: 0.75rem;
+  }
+  #optionsDialog summary {
+    padding-block: 9px;
+  }
+}
+#rules {
+  margin: 0.75rem 0 0.5rem;
+  grid-template-columns: 26% 1fr;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+#rules dt {
+  color: #b9cbd3;
+}
+#rules dd {
+  text-align: left;
+  color: inherit;
+  text-wrap: pretty;
+}
+#developerForm p {
+  margin: 0.5rem 0;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+#developerFields details {
+  border: 1px solid #ffffff36;
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0 0.75rem;
+  background: #0d161b88;
+  font-size: 0.9rem;
+}
+#developerFields details[open] {
+  padding-bottom: 0.5rem;
+}
+#developerFields summary {
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: bold;
+  padding: 0.75rem 0;
+  line-height: 1.3;
+}
+#developerFields summary:hover,
+#developerFields details[open] summary,
+#developerFields output {
+  color: var(--gold);
+}
+#developerFields summary::marker {
+  color: var(--gold);
+}
+#optionsDialog #developerFields label,
+.statRow {
+  display: grid;
+  grid-template-columns: 1fr 6rem;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid #ffffff1c;
+  padding-block: 0.3rem;
+}
+#optionsDialog #developerFields label {
+  cursor: pointer;
+}
+.statRow {
+  grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr)) minmax(0, 0.85fr);
+}
+.statHead {
+  color: #b9cbd3;
+  text-align: center;
+  font-size: 0.8125rem;
+  position: sticky;
+  top: 0;
+  background: #121b21;
+  z-index: 1;
+}
+#statBase {
+  grid-column: 2;
+}
+#developerFields output {
+  text-align: center;
+  font-size: 1rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+#optionsDialog #developerFields input {
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  padding: 0.35rem;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #fff5;
+  border-radius: 6px;
+  text-align: center;
+  color: inherit;
+  background: #263944;
+  scroll-margin-block: 3rem 4.5rem;
+}
+#optionsDialog #developerFields input:disabled {
+  cursor: not-allowed;
+  border-color: #ffffff26;
+  background: transparent;
+}
+#developerFields :is(label, .statRow):has(:disabled),
+#developerFields .statRow:has(:disabled) output {
+  cursor: not-allowed;
+  color: #a1b0b7;
+}
+#optionsDialog:has(#ammoLimited:checked) .ammoHint {
+  display: none;
+}
+#optionsDialog #developerFields input[aria-invalid="true"] {
+  border-color: #ff987b;
+  background: #452f31;
+}
+#developerError {
+  color: #ffb39e;
+}
+@media (max-width: 480px) {
+  .statRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.82fr);
+  }
+  .statRow:not(.statHead) span {
+    grid-column: 1 / -1;
+  }
+  #statBase {
+    grid-column: 1;
+  }
+  #developerFields details {
+    padding-inline: 0.5rem;
+  }
+}
