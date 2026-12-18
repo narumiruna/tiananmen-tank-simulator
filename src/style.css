@@ -417,7 +417,6 @@ button.primary:is(:hover, :focus-visible):enabled {
 #lockDenied {
   color: var(--gold);
 }
-#backToMenu,
 #resultsMenu {
   margin-top: 12px;
 }

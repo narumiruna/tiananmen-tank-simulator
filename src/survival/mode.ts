@@ -14,7 +14,6 @@ type Actions = Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">
 
 export function prepareSurvival(overhead = false) {
   const settings = overhead ? "overhead" : developerSettings
-  const { ammoLimited } = preferences
   const key = gameSaveKey(
     location.pathname,
     overhead ? "overhead" : settings ? "developer" : "survival",
@@ -24,7 +23,7 @@ export function prepareSurvival(overhead = false) {
   return {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
-      const run = new Run(Math.random, ammoLimited, settings)
+      const run = new Run(Math.random, preferences.ammoLimited, settings)
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)
@@ -55,7 +54,7 @@ function attachSurvival(
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
   const bounds = new T.Sphere()
-  const assist = preferences.autoAim ? new AimAssist() : undefined
+  let assist: AimAssist | undefined
   function visible(pos: Position, radius = 3) {
     bounds.center.set(pos.x, radius / 2, pos.z)
     bounds.radius = radius
@@ -66,7 +65,12 @@ function attachSurvival(
     horde,
     save,
     aim(input: ReturnType<typeof controls>, now: number) {
-      return assist?.update(car, run.enemies, camera, input.view, input.aimingWithStick, now)
+      if (!preferences.autoAim) {
+        assist = undefined
+        return
+      }
+      assist ??= new AimAssist()
+      return assist.update(car, run.enemies, camera, input.view, input.aimingWithStick, now)
     },
     step(dt: number, impact?: Position, blast?: Position) {
       camera.updateMatrixWorld()

@@ -196,6 +196,7 @@
   font-size: 1rem;
   cursor: inherit;
 }
+#angleHint,
 #ammoHint {
   margin-block: 0.5rem;
   line-height: 1.4;

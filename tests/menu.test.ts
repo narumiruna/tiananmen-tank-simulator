@@ -52,6 +52,7 @@ async function openMenu() {
     ["#start", start],
     ["#overhead", overhead],
     ["#options", options],
+    ["#pauseOptions", {}],
     ["#backToMenu", back],
     ["#sound", audio],
     ["#loadError", error],

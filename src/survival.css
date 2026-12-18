@@ -430,7 +430,7 @@ progress::-moz-progress-bar {
     width: min(94vw, 760px);
     display: grid;
     grid-template-columns: 2fr 3fr;
-    grid-template-rows: auto auto auto 1fr auto auto;
+    grid-template-rows: auto auto auto 1fr auto;
     column-gap: 20px;
     align-items: start;
   }
@@ -441,8 +441,8 @@ progress::-moz-progress-bar {
   #pauseDialog .pauseActions {
     grid-row: 5;
   }
-  #backToMenu {
-    grid-row: 6;
+  #pauseDialog button {
+    font-size: 14px;
   }
   #pauseStats {
     flex-direction: column;

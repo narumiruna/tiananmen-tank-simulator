@@ -36,7 +36,9 @@ function controls() {
   const overheadAngle = { value: "", onchange() {} }
   const sensitivity = { value: "", oninput() {} }
   const numbers = ["off", "all", "boss"].map((value) => ({ value, checked: false, onchange() {} }))
-  const options = { onclick() {} }
+  const options = { onclick() {}, focus: vi.fn() }
+  const pauseOptions = { onclick() {}, focus: vi.fn() }
+  const back = { textContent: "" }
   const active = { hidden: true }
   const summary = new Map<string, string>()
   const elements = new Map<string, object>([
@@ -47,6 +49,8 @@ function controls() {
     ["#mouseSensitivity", sensitivity],
     ["#mouseSensitivityValue", {}],
     ["#options", options],
+    ["#pauseOptions", pauseOptions],
+    ["#back", back],
     ["#developerActive", active],
     [
       "#optionsDialog",
@@ -74,10 +78,34 @@ function controls() {
     overheadAngle,
     sensitivity,
     options,
+    pauseOptions,
+    back,
     active,
     summary,
   }
 }
+
+test("both options buttons use the same in-memory settings and name their own return target", async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: () => null,
+    setItem() {
+      throw new DOMException("Blocked", "SecurityError")
+    },
+  })
+  const { options, pauseOptions, back, ammoLimited, summary } = controls()
+  const panel = await import("../src/survival/developer")
+  vi.spyOn(panel, "openDeveloper").mockReturnValue(() => {})
+  const { setupOptions, preferences } = await import("../src/survival/options")
+  setupOptions()
+  pauseOptions.onclick()
+  expect(back.textContent).toBe("Back to Pause Menu")
+  ammoLimited.checked = true
+  ammoLimited.onchange()
+  options.onclick()
+  expect(back.textContent).toBe("Back to Main Menu")
+  expect(preferences.ammoLimited).toBe(true)
+  expect(summary.get("Ammo")).toContain("Ammo boxes")
+})
 
 test("armor readouts distinguish full repairs without hiding the last fraction of a point", async () => {
   const { Progress } = await import("../src/survival/progress")

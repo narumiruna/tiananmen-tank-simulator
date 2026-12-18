@@ -840,6 +840,59 @@ test("desktop auto-aim survives reload, stays near the reticle and still require
   await expect(page.locator("#aimInput")).toHaveText("Mouse, arrow keys or one-finger drag")
 })
 
+test("pause options switch aim assistance in the same survival run and defer run rules", async ({
+  page,
+}) => {
+  await start(page)
+  await page.evaluate(() => {
+    const { run, car } = window
+    run.enemies.length = 1
+    Object.assign(run.enemies[0], { x: 2, z: car.z - 27, speed: 0 })
+  })
+  const options = page.locator("#pauseOptions")
+  const toggle = page.locator("#autoAim")
+  await page.keyboard.press("Escape")
+  await options.click()
+  await toggle.check()
+  await page.locator("#ammoLimited").check()
+  await page.locator("#developerMode").check()
+  await page.locator("#applyDeveloper").click()
+  await expect(options).toBeFocused()
+  await expect(page.locator("#aimInput")).toContainText("lock on")
+  await expect(page.locator("#ammoLegend")).toBeHidden()
+  expect(await stored(page, developerSave)).toBeNull()
+  await page.locator("#resume").click()
+  const stage = page.locator("#stage")
+  await stage.click()
+  await page.waitForFunction(() => window.car.azimuth === Math.atan2(2, 27))
+  await page.keyboard.press("Tab")
+  await page.locator("#pause").click()
+  await options.click()
+  await toggle.uncheck()
+  await page.locator("#back").click()
+  await expect(page.locator("#aimInput")).toHaveText("Mouse, arrow keys or one-finger drag")
+  await page.evaluate(() => {
+    window.run.enemies[0].x = 1
+  })
+  await page.locator("#resume").click()
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  const time = await page.evaluate(() => window.run.time)
+  await page.waitForFunction((t) => window.run.time > t + 0.3, time)
+  expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(Math.atan2(2, 27))
+  await page.keyboard.press("Tab")
+  await page.locator("#pause").click()
+  await page.locator("#restartRun").click()
+  await page.locator("#confirmRestart").click()
+  await expect(page.locator("#ammoRow")).toBeVisible()
+  await page.waitForFunction(() => window.run.progress.ammoLimited)
+  expect(await page.evaluate(() => window.run.developer)).toBe(false)
+  await page.locator("#pause").click()
+  await page.locator("#backToMenu").click()
+  await page.locator("#start").click()
+  await page.waitForFunction(() => window.run.developer)
+})
+
 test("mouse sensitivity survives reload and updates the shared session in both modes", async ({
   page,
 }) => {
@@ -879,6 +932,23 @@ test("mouse sensitivity survives reload and updates the shared session in both m
   await expect(value).toHaveText("200%")
   await page.locator("#back").click()
   await page.locator("#free").click()
+  expect(await aim()).toBeCloseTo(0.52, 5)
+  async function changeWhilePaused(key: string) {
+    await page.keyboard.press("Tab")
+    await page.locator("#pause").click()
+    await page.locator("#pauseOptions").click()
+    await slider.press(key)
+    await page.locator("#back").click()
+    await page.locator("#resume").click()
+  }
+  await changeWhilePaused("Home")
+  expect(await aim()).toBeCloseTo(0.065, 5)
+  await page.keyboard.press("Tab")
+  await page.locator("#pause").click()
+  await page.locator("#backToMenu").click()
+  await page.locator("#start").click()
+  expect(await aim()).toBeCloseTo(0.065, 5)
+  await changeWhilePaused("End")
   expect(await aim()).toBeCloseTo(0.52, 5)
 })
 
@@ -1060,6 +1130,81 @@ for (const [i, locale] of locales.entries()) {
 }
 
 for (const mode of ["survival", "overhead"] as const) {
+  test(`${mode}: pause options keep the checkpoint frozen and return focus one layer at a time`, async ({
+    page,
+  }) => {
+    await page.locator(mode === "survival" ? "#start" : "#overhead").click()
+    await page.waitForFunction(() => window.run?.enemies.length > 0)
+    await page.keyboard.press("Escape")
+    await page.evaluate(() => {
+      const { run, car } = window
+      car.x = -4
+      run.restore({ ...run.checkpoint(), wave: 3, cleared: 3, due: run.time + 5 })
+      run.progress.armor = 55
+      run.progress.earn(80)
+      run.progress.choose(null)
+      run.progress.fire()
+      run.book.cooldown = 4
+    })
+    const snapshot = () =>
+      page.evaluate(() => {
+        const { car, run } = window
+        return { x: car.x, z: car.z, remaining: run.intermission, run: run.checkpoint() }
+      })
+    const before = await snapshot()
+    expect(before.run.progress.cooldown).toBeGreaterThan(0)
+    const key = gameSaveKey("/", mode)
+    const saved = await stored(page, key)
+    const options = page.locator("#pauseOptions")
+    await options.press("Enter")
+    await expect(page.locator("#numbersOff")).toBeFocused()
+    await page.locator("#numbersAll").check()
+    await page.locator("#bars").check()
+    if (mode === "overhead") await page.locator("#overheadAngle").selectOption("90")
+    await expect(page.locator("#back")).toHaveText("Back to Pause Menu")
+    await expect(page.locator("#pauseDialog")).toBeVisible()
+    expect(await snapshot()).toEqual(before)
+    await page.keyboard.down("Escape")
+    await expect(options).toBeFocused()
+    await page.keyboard.down("Escape")
+    await page.keyboard.up("Escape")
+    await expect(options).toBeFocused()
+    await options.click()
+    await expect(page.locator("#numbersAll")).toBeFocused()
+    await page.locator("#back").focus()
+    await page.keyboard.down("Enter")
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    await expect(options).toBeFocused()
+    expect(await snapshot()).toEqual(before)
+    expect(await stored(page, key)).toBe(saved)
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#stage")).toBeFocused()
+    await page.waitForFunction((t) => window.run.time > t, before.run.time)
+    const after = await snapshot()
+    expect(after).toMatchObject({
+      x: -4,
+      z: before.z,
+      run: { wave: 3, progress: { level: 2, points: 1 } },
+    })
+    expect(after.remaining).toBeLessThan(before.remaining)
+    if (mode === "overhead") {
+      // A diagonal cursor still uses the active 60° projection rather than the saved 90°.
+      const { x, y } = await page.evaluate(() => ({ x: innerWidth / 2, y: innerHeight / 2 }))
+      await page.mouse.move(x + 100, y - 100)
+      await expect
+        .poll(() => page.evaluate(() => window.car.azimuth))
+        .toBeCloseTo(Math.atan(Math.sin(Math.PI / 3)))
+    }
+    await page.locator("#pause").click()
+    await page.locator("#backToMenu").click()
+    await page.locator("#options").click()
+    await expect(page.locator("#bars")).toBeChecked()
+    await expect(page.locator("#numbersAll")).toBeFocused()
+    await expect(page.locator("#back")).toHaveText("Back to Main Menu")
+    if (mode === "overhead") await expect(page.locator("#overheadAngle")).toHaveValue("90")
+  })
+
   test(`${mode}: restart from pause replaces only the confirmed run`, async ({ page }) => {
     const overhead = mode === "overhead"
     const entry = page.locator(overhead ? "#overhead" : "#start")
@@ -1896,9 +2041,16 @@ test.describe("touch", () => {
   test("overhead auto-aim waits for a nearby touch and fires at that target", async ({ page }) => {
     await page.locator("#options").tap()
     await expect(page.locator("#autoAim")).toBeChecked()
+    await page.locator("#autoAim").tap()
     await page.locator("#back").tap()
     await page.locator("#overhead").tap()
     await page.waitForFunction(() => window.run?.overhead && window.run.enemies.length > 0)
+    await page.locator("#pause").tap()
+    await page.locator("#pauseOptions").tap()
+    await page.locator("#autoAim").tap()
+    await page.locator("#back").tap()
+    await expect(page.locator("#pauseOptions")).toBeFocused()
+    await page.locator("#resume").tap()
     await page.evaluate(() => {
       const { run, car } = window
       run.shots = []
@@ -2023,6 +2175,9 @@ test.describe("touch", () => {
     await expect(page.locator("#pauseDialog")).toBeVisible()
     await expect(page.locator(".stick.active")).toHaveCount(0)
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await page.locator("#pauseOptions").tap()
+    await page.locator("#back").tap()
+    await expect(page.locator("#pauseOptions")).toBeFocused()
     await page.locator("#resume").tap()
     await expect(page.locator("#speed")).toHaveText("0")
     await expect(page.locator("#reticle")).toBeHidden()
@@ -2198,6 +2353,12 @@ test.describe("touch", () => {
         await expect(page.locator("#ammoLegend")).toBeVisible({ visible: limited })
         await expect(page.locator("#pauseKills")).toHaveText("42")
         await expect(page.locator("#pauseTime")).toHaveText(/\d+:\d{2}/)
+        const options = page.locator("#pauseOptions")
+        await expect(options).toBeInViewport({ ratio: 1 })
+        await options.tap()
+        await expect(page.locator("#back")).toBeInViewport({ ratio: 1 })
+        await page.locator("#back").tap()
+        await expect(options).toBeFocused()
         await expect(page.locator("#restartRun")).toBeInViewport({ ratio: 1 })
         await page.locator("#restartRun").tap()
         await expect(page.locator("#confirmRestart")).toBeInViewport({ ratio: 1 })
