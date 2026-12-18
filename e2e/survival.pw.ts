@@ -1634,12 +1634,12 @@ async function checkReadouts(page: Page, compact: boolean, limited: boolean) {
     const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect()
     const resources = rect("resources")
     const growth = rect("growth")
-    const armor = rect("armor")
-    const ammo = rect("ammo")
+    const armor = rect("armorBar")
+    const ammo = rect("ammoBar")
     if (!resources || !growth || !armor || !ammo) throw new Error("Missing status bar")
     return {
       inline: armor.top === ammo.top,
-      armorWidth: rect("armorBar")?.width ?? 0,
+      armorWidth: armor.width,
       width: resources.width,
       height: Math.max(growth.bottom, resources.bottom) - resources.top,
     }
@@ -1783,6 +1783,40 @@ test.describe("touch", () => {
     await page.waitForFunction((then) => window.run.time > then + 1.2, time)
     expect(await page.evaluate(() => window.run.progress.ammo)).toBeGreaterThanOrEqual(remaining)
     await expect(page.locator("#speed")).toHaveText("0")
+  })
+
+  test("resource bars fit between the sticks as the available width changes", async ({ page }) => {
+    await page.locator("#language").selectOption("en")
+    await setAmmoLimit(page, true)
+    await start(page)
+    for (const [width, height, labels, numbers] of [
+      [320, 480, false, false],
+      [412, 568, false, true],
+      [568, 320, true, true],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      for (const name of ["armor", "ammo"]) {
+        const progress = page.locator(`#${name}Bar`)
+        await expect(progress).toBeVisible()
+        await expect(progress).toHaveAccessibleName(new RegExp(name, "i"))
+        await expect(page.locator(`#${name}`)).toBeVisible({ visible: numbers })
+        await expect(page.locator(`label[for="${name}Bar"]`)).toHaveCSS(
+          "clip-path",
+          labels ? "none" : "inset(50%)",
+        )
+      }
+      const [bar, left, right, fire] = await Promise.all(
+        ["#resources", "#driveStick", "#aimStick", "#fire"].map((id) =>
+          page.locator(id).boundingBox(),
+        ),
+      )
+      if (!bar || !left || !right || !fire) throw new Error("Missing touch HUD")
+      expect(bar.x + bar.width / 2).toBeCloseTo(width / 2, 0)
+      expect(bar.x).toBeGreaterThan(left.x + left.width)
+      expect(bar.x + bar.width).toBeLessThan(right.x)
+      expect(bar.y).toBeGreaterThan(fire.y + fire.height)
+      expect(bar.y + bar.height).toBeCloseTo(left.y + left.height, 0)
+    }
   })
 
   test("right stick overrides auto-aim only while held in both survival modes", async ({
