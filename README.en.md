@@ -19,9 +19,11 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
-**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. When enabled, the cannon tracks the nearest eligible enemy without steering the vehicle. In **Survival Mode**, it keeps a valid target until another enemy is about 10% closer. The camera and turret turn together. You still fire manually. Shots follow the reticle, even during the turn. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
+**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. By default, auto-aim tracks the nearest eligible enemy without steering the vehicle. In **Survival Mode**, it keeps a valid target until another enemy is about 10% closer. The camera and turret turn together. You still fire manually. Shots follow the reticle, even during the turn. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
 
-In either survival mode, push the right stick past its center dead zone to override auto-aim. When you release or center it, tracking resumes only if auto-aim is on and there’s an eligible target. Otherwise, the cannon keeps pointing in the last direction you aimed.
+In either survival mode, press `Q` to cycle left or `E` to cycle right through targets around the vehicle. The cannon tracks your choice even if another enemy is closer. When your target is no longer eligible, the cannon returns to the nearest eligible enemy.
+
+Push the right stick past its center dead zone to override auto-aim. When you release or center it, tracking resumes only if auto-aim is on and there’s an eligible target. Otherwise, the cannon keeps pointing in the last direction you aimed.
 
 **Mouse sensitivity:** In **Game Options**, use the slider to adjust how fast you aim, turn the turret, and look around by dragging with the right mouse button in **Survival Mode** and **Free Mode**. The range is 25% to 200% in steps of 5%. The default is 100%. The browser saves your setting. It does not affect Overhead Survival, mouse wheel zoom, keyboard controls, or touch controls.
 

@@ -165,7 +165,7 @@
     "bossOnly": "Bosses only",
     "healthBars": "Health bars for regular zombies",
     "autoAim": "Auto-aim",
-    "autoAimInput": "Automatically aim at the nearest enemy",
+    "autoAimInput": "Auto-aim at the nearest enemy. Switch targets with Q (left) or E (right).",
     "mouseSensitivity": "Mouse sensitivity",
     "overheadAngle": "Overhead Survival view",
     "angle60": "60° perspective",

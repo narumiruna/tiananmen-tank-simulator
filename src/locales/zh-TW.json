@@ -165,7 +165,7 @@
     "bossOnly": "僅頭目",
     "healthBars": "顯示普通殭屍血條",
     "autoAim": "自動瞄準",
-    "autoAimInput": "自動瞄準最近的敵人",
+    "autoAimInput": "自動瞄準最近的敵人。按 Q 向左、E 向右切換目標。",
     "mouseSensitivity": "滑鼠靈敏度",
     "overheadAngle": "俯視生存視角",
     "angle60": "60° 斜俯視（透視投影）",

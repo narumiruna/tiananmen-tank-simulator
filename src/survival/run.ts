@@ -1,7 +1,7 @@
 import { BookThrow, bookDamage, bookRadius } from "../book"
 import { footprint } from "../footprint"
 import { clear, contactHeading, type Position, type Simulation } from "../game"
-import { aimAtNearest } from "./aim"
+import { adjacentTarget, aimAtNearest, bearing, canAimAt } from "./aim"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
@@ -47,6 +47,7 @@ export class Run {
   finalLevelFrom = 1
 
   private tracked?: Enemy
+  private locked = false
   private paths = new Paths()
   private random: () => number
   private spawned = 0
@@ -129,15 +130,36 @@ export class Run {
     // Rebuild path caches and discard transient hit labels and falls.
     this.paths = new Paths()
     this.tracked = undefined
+    this.locked = false
     this.hits = []
   }
 
+  switchTarget(car: Position, direction: -1 | 1) {
+    if (!this.autoAim || !this.tracked) return false
+    const next = adjacentTarget(car, this.enemies, this.overhead, this.tracked, direction)
+    if (!next) return false
+    this.tracked = next
+    this.locked = true
+    return true
+  }
+
   aim(car: Simulation) {
-    const target = this.autoAim
-      ? aimAtNearest(car, this.enemies, this.overhead, this.tracked)
+    const current = this.tracked
+    if (
+      this.autoAim &&
+      this.locked &&
+      current &&
+      this.enemies.includes(current) &&
+      canAimAt(car, current, this.overhead)
+    ) {
+      car.azimuth = bearing(car, current)
+      return current
+    }
+    this.locked = false
+    this.tracked = this.autoAim
+      ? aimAtNearest(car, this.enemies, this.overhead, current)
       : undefined
-    this.tracked = this.overhead ? undefined : target
-    return target
+    return this.tracked
   }
 
   get over() {

@@ -66,6 +66,75 @@ test("chase holds a near tie, but releases on a clear advantage, removal or manu
   expect(overhead.aim(car)).toBe(right)
 })
 
+test.each([false, true])("cycle by bearing and hold the target (overhead: %s)", (overhead) => {
+  const car = new Simulation()
+  const run = new Run(Math.random, false, overhead ? "overhead" : undefined)
+  const front = walker(car, 0, car.z - 8)
+  const left = walker(car, -20, car.z - 20)
+  const right = walker(car, 18, car.z)
+  const dead = walker(car, -1, car.z - 10)
+  dead.hp = 0
+  run.enemies = [right, front, dead, left, walker(car, 0, car.z)]
+  run.autoAim = true
+  expect(run.aim(car)).toBe(front)
+  run.switchTarget(car, -1)
+  expect(run.aim(car)).toBe(left)
+  left.z = car.z
+  expect(run.aim(car)).toBe(left)
+  expect(car.azimuth).toBe(-Math.PI / 2)
+  run.switchTarget(car, -1)
+  expect(run.aim(car)).toBe(right)
+  // Both presses may arrive before the camera has turned.
+  run.switchTarget(car, 1)
+  run.switchTarget(car, 1)
+  expect(run.aim(car)).toBe(front)
+  run.switchTarget(car, 1)
+  expect(run.aim(car)).toBe(right)
+  right.hp = 0
+  expect(run.aim(car)).toBe(front)
+  run.switchTarget(car, -1)
+  run.autoAim = false
+  expect(run.aim(car)).toBeUndefined()
+  expect(run.switchTarget(car, 1)).toBe(false)
+  run.autoAim = true
+  expect(run.aim(car)).toBe(front)
+})
+
+test("cycling skips blocked targets and does not lock the only valid enemy", () => {
+  const car = Object.assign(new Simulation(), { z: monumentZ + 10 })
+  const run = new Run()
+  const left = walker(car, -18, car.z)
+  const blocked = walker(car, 0, monumentZ - 10)
+  run.autoAim = true
+  expect(run.switchTarget(car, 1)).toBe(false)
+  run.enemies = [left, blocked]
+  expect(run.aim(car)).toBe(left)
+  expect(run.switchTarget(car, 1)).toBe(false)
+  const right = walker(car, 10, car.z)
+  run.enemies.push(right)
+  expect(run.aim(car)).toBe(right)
+  run.switchTarget(car, -1)
+  expect(run.aim(car)).toBe(left)
+  run.enemies.shift()
+  expect(run.aim(car)).toBe(right)
+})
+
+test("overhead shots follow a selected enemy until it leaves range", () => {
+  const car = new Simulation()
+  const run = new Run(Math.random, false, "overhead")
+  const front = walker(car, 0, car.z - 8)
+  const right = walker(car, 18, car.z)
+  const distant = walker(car, 10, car.z - shotSpeed * shotLifetime - 2)
+  run.enemies = [front, distant, right]
+  run.autoAim = true
+  expect(run.aim(car)).toBe(front)
+  run.switchTarget(car, 1)
+  run.step(0, car, () => true)
+  expect(run.shots[0].angle).toBe(Math.PI / 2)
+  right.x = shotSpeed * shotLifetime + 2
+  expect(run.aim(car)).toBe(front)
+})
+
 test.each([10, 60, 120])(
   "chase turns on the short arc and keeps shots centered at %i fps",
   (fps) => {

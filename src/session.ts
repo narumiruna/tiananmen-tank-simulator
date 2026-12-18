@@ -168,6 +168,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       dirty = true
     },
     throwBook,
+    (direction) => survival?.run.switchTarget(car, direction) ?? false,
   )
   const view = input.view
   function resize() {

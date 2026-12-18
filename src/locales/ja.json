@@ -165,7 +165,7 @@
     "bossOnly": "ボスのみ",
     "healthBars": "通常ゾンビの HP バーを表示",
     "autoAim": "自動照準",
-    "autoAimInput": "最も近い敵に自動で照準を合わせる",
+    "autoAimInput": "最も近い敵を自動で狙います。Q で左、E で右の敵に切り替えます。",
     "mouseSensitivity": "マウス感度",
     "overheadAngle": "俯瞰サバイバルの視点",
     "angle60": "60° 斜め上（透視投影）",

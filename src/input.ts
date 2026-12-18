@@ -30,6 +30,7 @@ export function controls(
   sound: Engine,
   resetScene: () => void,
   throwBook?: (aim: Vector2) => void,
+  switchTarget?: (direction: -1 | 1) => boolean,
 ) {
   const pause = get<HTMLDialogElement>("#pauseDialog")
   const denied = get("#lockDenied")
@@ -295,7 +296,11 @@ export function controls(
       showPause()
     } else if (e.code === "KeyR" && canReset()) reset()
     else if (e.code === "KeyC") switchView()
-    else {
+    else if (e.code === "KeyQ" || e.code === "KeyE") {
+      if (!aimStick.value.lengthSq() && switchTarget?.(e.code === "KeyQ" ? -1 : 1)) {
+        view.orbiting = false
+      }
+    } else {
       keys.add(e.code)
       if (arrow) aimKeys(1 / 60)
     }
