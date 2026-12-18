@@ -1,5 +1,13 @@
 # Repository instructions
 
+## Development tools
+
+- With `npm run dev` running and one game tab open, you can use
+  `packages/pi-game-bridge/` to inspect game state, runtime errors, and Three.js
+  performance, capture the 3D canvas, or edit Itasha drafts.
+- When connected, you can use Blender MCP to inspect and edit 3D assets such as
+  `art/kestrel.blend`.
+
 ## Changelog
 
 - Use `npm run changeset` to add a changelog entry in `.changeset/` for each
