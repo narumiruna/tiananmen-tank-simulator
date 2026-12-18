@@ -105,7 +105,7 @@ IndexedDB stores your designs, active selection, and browse mode locally for thi
 
 **Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The monument itself and buildings still block the vehicle. Ram the central flagpole or hit it with the main cannon to bring down the pole and flag together. You can drive straight across the platform. You can also knock down streetlights by ramming or shooting them. In the flower beds, plants bend under the hull and flatten under the tracks. The tracks cut two ruts in the soil and leave fading muddy prints on the paving stones. A shot that hits flowers flattens a small patch. In Free Mode, press **R** to restore the scene.
 
-**Aim mode:** Left-click the scene to hide the pointer and center the reticle. Move the mouse horizontally to turn the turret and vertically to raise or lower the barrel with the camera. The camera tilts farther than the barrel, and the base of the turret stays flush with the hull. Aiming does not change your driving direction. Left-click again or press `Enter` to fire. A brief flash lights the area, the camera kicks back, and smoke spreads to both sides.
+**Aim mode:** Left-click the scene to hide the pointer and center the reticle. Holding this first click does not fire. Move the mouse horizontally to turn the turret and vertically to raise or lower the barrel with the camera. The camera tilts farther than the barrel, and the base of the turret stays flush with the hull. Aiming does not change your driving direction. Click again or press `Enter` to fire once. Hold the left button to keep firing at the current rate. Release it to stop. A brief flash lights the area, the camera kicks back, and smoke spreads to both sides.
 
 **Impact effects:** About 115 ms after you fire, a bright ring appears on the surface under the reticle and you hear the impact. Colors, debris, and sounds vary between the ground, walls, trees, crates, and traffic cones. In the overhead view, the reticle points just ahead of the vehicle.
 
@@ -129,7 +129,7 @@ In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without re
 | Slow down / brake                                   | Release the drive keys to slow down; hold Space to brake | Release the left stick to brake    |
 | Turn the turret independently                       | Move the mouse left or right outside aim mode            | Move the right stick left or right |
 | Aim                                                 | Left-click, then move the mouse, or use the arrow keys   | Right stick or one-finger drag     |
-| Fire                                                | Left-click with the pointer locked or press Enter        | Tap or hold **Fire**               |
+| Fire                                                | Left-click or hold after pointer lock, or press Enter    | Tap or hold **Fire**               |
 | Throw the Red Book                                  | Right-click                                              | Not available                      |
 | Orbit the camera                                    | Leave aim mode, then drag with the right mouse button    | Drag on the scene with two fingers |
 | Switch between chase and overhead views             | C or the camera button; scroll to zoom                   | Camera button                      |

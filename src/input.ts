@@ -111,27 +111,29 @@ export function controls(
     const dy = Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"))
     if (!view.overhead && (dx || dy)) aim(dx * dt * 370, dy * dt * 230)
   }
-  function fire() {
+  function fire(pointer?: PointerEvent) {
     if (paused() || view.overhead) return
+    if (pointer) firePointers.add(pointer.pointerId)
     sound.unlock()
     setAim(true)
     pendingShot = true
+  }
+  function releaseFire(e: PointerEvent) {
+    // A quick click or tap can end before the next frame consumes the first shot.
+    firePointers.delete(e.pointerId)
+  }
+  function cancelFire(e: PointerEvent) {
+    if (firePointers.delete(e.pointerId) && !firePointers.size) pendingShot = false
   }
   const fireButton = get<HTMLButtonElement>("#fire")
   // Secondary touches don't generate clicks while the other thumb is driving.
   fireButton.onpointerdown = (e) => {
     if (e.button !== 0 || paused() || view.overhead) return
     fireButton.setPointerCapture(e.pointerId)
-    firePointers.add(e.pointerId)
-    fire()
+    fire(e)
   }
-  fireButton.onpointerup = (e) => {
-    // A quick tap can end before the next frame consumes the first shot.
-    firePointers.delete(e.pointerId)
-  }
-  fireButton.onpointercancel = fireButton.onlostpointercapture = (e) => {
-    if (firePointers.delete(e.pointerId) && !firePointers.size) pendingShot = false
-  }
+  fireButton.onpointerup = releaseFire
+  fireButton.onpointercancel = fireButton.onlostpointercapture = cancelFire
   fireButton.onclick = (e) => {
     if (e.detail === 0) fire()
   }
@@ -385,7 +387,7 @@ export function controls(
     }
     if (e.pointerType === "mouse") {
       if (e.button === 0) {
-        if (locked()) fire()
+        if (locked()) fire(e)
         else void enter()
         return
       }
@@ -408,9 +410,11 @@ export function controls(
     if (!dragged && Math.hypot(e.clientX - x, e.clientY - y) <= 5) toss(e)
   }
   canvas.onpointerup = (e) => {
+    if (e.button === 0) releaseFire(e)
     if (e.button === 2) releaseRight(e)
   }
   canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    cancelFire(e)
     if (right?.id === e.pointerId) right = undefined
     touches.delete(e.pointerId)
     previousX = undefined
@@ -424,7 +428,10 @@ export function controls(
     if (e.pointerType === "mouse") {
       if (e.button === 2 && !(e.buttons & 2)) releaseRight(e)
       if (e.button === 2 && e.buttons & 2 && (view.aiming || view.overhead)) toss(e)
-      if (e.button === 0 && e.buttons & 1 && locked()) fire()
+      if (e.button === 0 && locked()) {
+        if (e.buttons & 1) fire(e)
+        else releaseFire(e)
+      }
     }
     if (locked()) return
     if (view.overhead) return point(e)
