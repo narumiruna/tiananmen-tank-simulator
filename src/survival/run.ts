@@ -1,7 +1,6 @@
 import { BookThrow, bookDamage, bookRadius } from "../book"
 import { footprint } from "../footprint"
 import { clear, contactHeading, type Position, type Simulation } from "../game"
-import { aimAtNearest } from "./aim"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
@@ -31,7 +30,6 @@ const epsilon = 1e-9
 
 export class Run {
   readonly overhead: boolean
-  autoAim = false
   readonly developer: boolean
   readonly progress: Progress
   readonly book = new BookThrow()
@@ -46,7 +44,6 @@ export class Run {
   kills = 0
   finalLevelFrom = 1
 
-  private tracked?: Enemy
   private paths = new Paths()
   private random: () => number
   private spawned = 0
@@ -128,16 +125,7 @@ export class Run {
     }))
     // Rebuild path caches and discard transient hit labels and falls.
     this.paths = new Paths()
-    this.tracked = undefined
     this.hits = []
-  }
-
-  aim(car: Simulation) {
-    const target = this.autoAim
-      ? aimAtNearest(car, this.enemies, this.overhead, this.tracked)
-      : undefined
-    this.tracked = this.overhead ? undefined : target
-    return target
   }
 
   get over() {
@@ -234,8 +222,6 @@ export class Run {
     this.finalLevelFrom = this.progress.level
     this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
     if (this.overhead && this.progress.fire()) {
-      // A shot can follow a spawn or a kill within the same rendered frame.
-      this.aim(car)
       this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
       this.lastShot = this.time - dt
     }

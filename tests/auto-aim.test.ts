@@ -1,69 +1,104 @@
 import { PerspectiveCamera, Vector3 } from "three"
-import { expect, test } from "vitest"
-import { chaseAngle, positionCamera } from "../src/camera"
+import { afterEach, expect, test, vi } from "vitest"
+import { chaseAngle, createOverheadView, positionCamera } from "../src/camera"
 import { flagZ, monumentZ, Simulation } from "../src/game"
-import { aimAtNearest } from "../src/survival/aim"
+import { AimAssist } from "../src/survival/aim"
 import { enemyAt } from "../src/survival/enemies"
-import { distance } from "../src/survival/paths"
 import { Run } from "../src/survival/run"
 import { shotLifetime, shotSpeed } from "../src/survival/shots"
+
+afterEach(() => vi.unstubAllGlobals())
+
+function setup() {
+  vi.stubGlobal("innerWidth", 1280)
+  vi.stubGlobal("innerHeight", 720)
+  const car = new Simulation()
+  const assist = new AimAssist()
+  const camera = new PerspectiveCamera(47, 16 / 9, 0.15, 470)
+  const view: Parameters<AimAssist["update"]>[3] = {
+    overhead: false,
+    aiming: true,
+    cursor: undefined,
+    aimSource: "mouse",
+    aimTime: 0,
+    aimX: 0,
+    aimY: 0,
+  }
+  positionCamera(camera, car, 0, { high: false, zoom: 1, height: 0 })
+  return { car, camera, view, assist }
+}
 
 function walker(car: Simulation, x: number, z: number) {
   return enemyAt({ x, z }, car, 1, 0, Math.random, "walker")
 }
 
-test("auto-aim tracks the nearest living target without steering or retaining a lost target", () => {
-  const car = new Simulation()
+test("chase selects by reticle distance, not range, and stays with a moving target", () => {
+  const { car, camera, view, assist } = setup()
   const heading = car.heading
-  const run = new Run()
-  const left = walker(car, -10, car.z)
-  const right = walker(car, 8, car.z)
-  run.enemies = [left, right, walker(car, car.x, car.z)]
-  car.azimuth = 0
-  expect(run.aim(car)).toBeUndefined()
-  expect(car.azimuth).toBe(0)
-  run.autoAim = true
-  expect(run.aim(car)).toBe(right)
-  expect(car.azimuth).toBe(Math.PI / 2)
-  right.z -= 8
-  expect(run.aim(car)).toBe(left)
-  expect(car.azimuth).toBe(-Math.PI / 2)
-  left.hp = 0
-  expect(run.aim(car)).toBe(right)
-  expect(car.azimuth).toBeCloseTo(Math.PI / 4)
-  run.enemies = []
-  car.azimuth = 1.2
-  expect(run.aim(car)).toBeUndefined()
-  expect(car.azimuth).toBe(1.2)
+  const close = walker(car, -1, car.z - 17)
+  const centered = walker(car, 0.4, car.z - 28)
+  const outside = walker(car, -10, car.z)
+  const enemies = [outside, close, centered, walker(car, car.x, car.z)]
+  const aim = () => assist.update(car, enemies, camera, view, false, 100)
+  view.aiming = false
+  expect(aim()).toBeUndefined()
+  view.aiming = true
+  expect(aim()?.x).toBe(centered.x)
+  centered.x = 5
+  expect(aim()?.x).toBe(5)
+  centered.hp = 0
+  expect(aim()?.x).toBe(close.x)
+  enemies.splice(1, 1)
+  const angle = car.azimuth
+  expect(aim()).toBeUndefined()
+  expect(car.azimuth).toBe(angle)
   expect(car.heading).toBe(heading)
 })
 
-test("chase holds a near tie, but releases on a clear advantage, removal or manual override", () => {
-  const car = new Simulation()
-  const run = new Run()
-  const left = walker(car, -18.1, car.z)
-  const right = walker(car, 18, car.z)
-  run.autoAim = true
-  run.enemies = [left, right]
-  expect(run.aim(car)).toBe(right)
-  left.x = -17.9
-  expect(run.aim(car)).toBe(right)
-  left.x = -16
-  expect(run.aim(car)).toBe(left)
-  run.enemies.shift()
-  expect(run.aim(car)).toBe(right)
-  run.autoAim = false
-  expect(run.aim(car)).toBeUndefined()
-  left.x = -17.9
-  run.enemies.push(left)
-  run.autoAim = true
-  expect(run.aim(car)).toBe(left)
-  const overhead = new Run(Math.random, false, "overhead")
-  overhead.autoAim = true
-  overhead.enemies = run.enemies
-  expect(overhead.aim(car)).toBe(left)
-  left.x = -18.1
-  expect(overhead.aim(car)).toBe(right)
+test.each([
+  ["mouse", 10],
+  ["touch", 14],
+] as const)(
+  "%s ignores jitter but releases on net displacement and requires leaving before relock",
+  (source, threshold) => {
+    const { car, camera, view, assist } = setup()
+    view.aimSource = source
+    const enemy = walker(car, 0, car.z - 27)
+    const aim = (now: number) => assist.update(car, [enemy], camera, view, false, now)
+    expect(aim(79)).toBeUndefined()
+    expect(aim(80)).toBeDefined()
+    for (const dx of [4, -3, threshold - 1]) {
+      view.aimX = dx
+      view.aimTime += 100
+      expect(aim(view.aimTime)).toBeDefined()
+    }
+    view.aimY = 6
+    view.aimTime = 400
+    car.azimuth = 0.04
+    expect(aim(400)).toBeUndefined()
+    expect(aim(1400)).toBeUndefined()
+    expect(car.azimuth).toBe(0.04)
+    // Leave and return in a single sweep. Do not attract until the motion settles.
+    camera.rotation.x -= 0.3
+    view.aimTime = 1500
+    expect(aim(1500)).toBeUndefined()
+    camera.rotation.x += 0.3
+    view.aimTime = 1520
+    expect(aim(1550)).toBeUndefined()
+    expect(aim(1600)).toBeDefined()
+  },
+)
+
+test("a released target cannot steal aim from a different nearby enemy", () => {
+  const { car, camera, view, assist } = setup()
+  const first = walker(car, 0, car.z - 28)
+  const other = walker(car, 1, car.z - 28)
+  const aim = (now: number) => assist.update(car, [first, other], camera, view, false, now)
+  expect(aim(100)?.x).toBe(0)
+  view.aimTime = 120
+  view.aimX = 11
+  expect(aim(120)).toBeUndefined()
+  expect(aim(200)?.x).toBe(1)
 })
 
 test.each([10, 60, 120])(
@@ -88,24 +123,114 @@ test.each([10, 60, 120])(
   },
 )
 
-test("auto-aim skips targets behind the monument but can aim past its corners", () => {
-  const car = Object.assign(new Simulation(), { z: monumentZ + 10 })
-  const blocked = walker(car, 0, monumentZ - 10)
-  const clear = walker(car, 24, monumentZ - 6)
-  expect(aimAtNearest(car, [blocked, clear], false)).toBe(clear)
-  expect(aimAtNearest(car, [blocked], true)).toBeUndefined()
+test.each([false, true])(
+  "locking an already centered enemy preserves the view (high: %s)",
+  (high) => {
+    const { car, camera } = setup()
+    for (const [zoom, height, z] of [
+      [1, 0, 12],
+      [1, 0.12, 12],
+      [1.3, 0.02, 12],
+      [0.74, 0, 12],
+      [1, 0, 22],
+    ]) {
+      const view = { high, zoom, height, assisted: true }
+      car.z = z
+      positionCamera(camera, car, 0, view)
+      const ray = camera.getWorldDirection(new Vector3())
+      const target = camera.position
+        .clone()
+        .addScaledVector(ray, (1.25 - camera.position.y) / ray.y)
+      const position = camera.position.clone()
+      const pitch = camera.rotation.x
+      for (const focus of [0.2, 0.5, 1, 0.5, 0]) {
+        positionCamera(camera, car, 0, view, target, focus)
+        expect(camera.position.distanceTo(position)).toBeCloseTo(0, 8)
+        expect(camera.rotation.x).toBeCloseTo(pitch, 8)
+      }
+    }
+  },
+)
+
+test("a visible target needs only a pitch correction, not a different camera position", () => {
+  const { car, camera } = setup()
+  const target = new Vector3(2, 1.25, car.z - 36)
+  const view = { high: false, zoom: 1, height: 0 }
+  const angle = chaseAngle(0, 0.08, 1 / 60, 0.25)
+  expect(angle).toBeCloseTo(0.02)
+  positionCamera(camera, car, angle, view)
+  const position = camera.position.clone()
+  const pitch = camera.rotation.x
+  positionCamera(camera, car, angle, view, target, 0.25)
+  const ray = camera.getWorldDirection(new Vector3())
+  expect(Math.atan2(ray.x, -ray.z)).toBeCloseTo(angle)
+  const midPitch = camera.rotation.x
+  positionCamera(camera, car, angle, view, target)
+  expect(camera.position.distanceTo(position)).toBeCloseTo(0, 8)
+  expect(midPitch).toBeGreaterThan(pitch)
+  expect(midPitch).toBeLessThan(camera.rotation.x)
 })
 
-test("overhead auto-aim respects projectile reach and aims the first shot after spawning", () => {
-  const car = new Simulation()
-  const run = new Run(() => 0, false, "overhead")
-  run.autoAim = true
+test("chase excludes vertical misses and targets behind the monument", () => {
+  const { car, camera, view, assist } = setup()
+  const blocked = walker(car, 0, car.z - 28)
+  const aim = () => assist.update(car, [blocked], camera, view, false, 100)
+  camera.rotation.x -= 0.28
+  expect(aim()).toBeUndefined()
+  camera.rotation.x += 0.28
+  expect(aim()).toBeDefined()
+  car.z = monumentZ + 13
+  blocked.z = monumentZ - 15
+  positionCamera(camera, car, 0, { high: false, zoom: 1, height: 0 })
+  expect(aim()).toBeUndefined()
+  car.x = blocked.x = 24
+  positionCamera(camera, car, 0, { high: false, zoom: 1, height: 0 })
+  expect(aim()).toBeDefined()
+})
+
+test.each([45, 60, 90] as const)(
+  "overhead %i° uses the cursor or released stick bearing, not the nearest enemy",
+  (angle) => {
+    const { car, view, assist } = setup()
+    view.overhead = true
+    const { camera, resize, follow } = createOverheadView(angle)
+    resize(16 / 9)
+    follow(car, 1)
+    camera.updateMatrixWorld()
+    const enemy = walker(car, 10, car.z - 4)
+    const enemies = [walker(car, -3, car.z), enemy]
+    const aim = (held = false) => assist.update(car, enemies, camera, view, held, 100)
+    expect(aim()).toBeUndefined()
+    const point = new Vector3(enemy.x, 1.25, enemy.z).project(camera)
+    view.cursor = { x: (1 + point.x) * 640 + 15, y: (1 - point.y) * 360 }
+    expect(aim()?.x).toBe(10)
+    view.cursor = { dx: -1, dy: 0 }
+    view.aimSource = "direct"
+    follow(car, 1, view.cursor)
+    expect(aim(true)).toBeUndefined()
+    expect(aim()?.x).toBe(-3)
+    view.cursor = { dx: 0, dy: -1 }
+    follow(car, 1, view.cursor)
+    expect(aim(true)).toBeUndefined()
+    expect(aim()).toBeUndefined()
+    expect(car.azimuth).toBe(0)
+  },
+)
+
+test("overhead rejects unreachable targets and never redirects a shot on spawn", () => {
+  const { car, assist, view } = setup()
+  const { camera, resize, follow } = createOverheadView(90)
+  resize(16 / 9)
+  view.overhead = true
+  view.cursor = { dx: 1, dy: 0 }
+  follow(car, 3, view.cursor)
   const distant = walker(car, shotSpeed * shotLifetime + 2, car.z)
-  expect(aimAtNearest(car, [distant], true)).toBeUndefined()
-  expect(aimAtNearest(car, [distant], false)).toBe(distant)
+  expect(assist.update(car, [distant], camera, view, false, 100)).toBeUndefined()
+  const run = new Run(() => 0, false, "overhead")
+  car.azimuth = 0.3
   run.step(0, car, () => false)
-  const nearest = run.enemies.reduce((a, b) => (distance(b, car) < distance(a, car) ? b : a))
-  expect(run.shots[0].angle).toBe(Math.atan2(nearest.x - car.x, car.z - nearest.z))
+  expect(run.enemies.length).toBeGreaterThan(0)
+  expect(run.shots[0].angle).toBe(0.3)
 })
 
 test.each([false, true])(
@@ -115,7 +240,7 @@ test.each([false, true])(
     const camera = new PerspectiveCamera(47, 16 / 9)
     for (const range of [3.4, 17, 60]) {
       const target = new Vector3(car.x, 1.25, car.z - range)
-      positionCamera(camera, car, 0, { high, zoom: 1, height: 0 }, target)
+      positionCamera(camera, car, 0, { high, zoom: 1, height: 0, assisted: true }, target)
       camera.updateMatrixWorld()
       const center = target.clone().project(camera)
       expect(center.x).toBeCloseTo(0)

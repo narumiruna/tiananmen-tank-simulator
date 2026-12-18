@@ -777,7 +777,7 @@ test("ammo limits apply to the next resume without resetting the run", async ({ 
   await expect(page.locator("#ammo")).toHaveText("0/10")
 })
 
-test("desktop auto-aim survives reload, tracks the next enemy and still requires firing", async ({
+test("desktop auto-aim survives reload, stays near the reticle and still requires firing", async ({
   page,
 }) => {
   const option = page.locator("#autoAim")
@@ -792,16 +792,41 @@ test("desktop auto-aim survives reload, tracks the next enemy and still requires
   await start(page)
   await page.evaluate(() => {
     const { enemies } = window.run
-    Object.assign(enemies[0], { x: -25, z: 12, speed: 0 })
-    Object.assign(enemies[1], { x: 18, z: 12, speed: 0 })
+    enemies.length = 2
+    Object.assign(enemies[0], { x: -10, z: 12, speed: 0 })
+    Object.assign(enemies[1], { x: 2, z: -15, speed: 0 })
   })
-  await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
-  await page.keyboard.press("c")
+  const stage = page.locator("#stage")
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  await page.waitForFunction(() => window.car.azimuth === Math.atan2(2, 27))
+  const move = (dx: number) =>
+    stage.evaluate((el, movementX) => {
+      el.dispatchEvent(new MouseEvent("mousemove", { movementX }))
+    }, dx)
+  await move(4)
+  await page.evaluate(() => {
+    window.run.enemies[1].x = 1
+  })
+  await page.waitForFunction(() => window.car.azimuth === Math.atan2(1, 27))
+  await move(6)
+  await page.waitForFunction(() => window.car.azimuth > Math.atan2(1, 27) + 0.01)
+  const time = await page.evaluate(() => window.run.time)
+  await page.waitForFunction((t) => window.run.time > t + 0.25, time)
+  expect(await page.evaluate(() => window.car.azimuth)).toBeGreaterThan(Math.atan2(1, 27) + 0.01)
+  await move(120)
+  await page.waitForFunction(() => window.car.azimuth > 0.3)
+  await move(-120)
+  await page.waitForFunction(() => window.car.azimuth === Math.atan2(1, 27))
   await expect(page.locator("#kills")).toHaveText("0")
   await page.keyboard.press("Enter")
-  await page.waitForFunction(() => window.run.kills === 1 && window.car.azimuth === -Math.PI / 2)
+  await page.waitForFunction(() => window.run.kills === 1)
+  expect(await page.evaluate(() => window.car.azimuth)).toBeCloseTo(Math.atan2(1, 27))
+  await page.keyboard.press("Escape")
   await page.locator("#pause").click()
-  await expect(page.locator("#aimInput")).toHaveText("Automatically aim at the nearest enemy")
+  await expect(page.locator("#aimInput")).toHaveText(
+    "Pause near a target to lock on. Move to release.",
+  )
   await page.locator("#backToMenu").click()
   await page.locator("#options").click()
   await option.uncheck()
@@ -1727,30 +1752,30 @@ test.describe("touch", () => {
     }
   }
 
-  test("chase holds near ties and turns gradually when targets switch sides", async ({ page }) => {
+  test("chase tolerates touch drift but releases after a deliberate swipe", async ({ page }) => {
     await start(page)
     await page.evaluate(() => {
-      // Start with fresh targets so neither inherits the lock from a random spawn.
       const { run, car } = window
-      run.enemies = [18, -18.1].map((x, i) => ({ ...run.enemies[i], x, z: car.z, speed: 0 }))
+      run.enemies = [1, -11].map((x, i) => ({ ...run.enemies[i], x, z: car.z - 27, speed: 0 }))
     })
-    await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
-    const [held, turning, heading] = await page.evaluate(async () => {
-      const { car, run } = window
-      const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      run.enemies[1].x = -17.9
-      await nextFrame()
-      await nextFrame()
-      const held = car.azimuth
-      run.enemies[1].x = -15
-      await nextFrame()
-      return [held, car.azimuth, car.heading]
+    const cdp = await page.context().newCDPSession(page)
+    const drag = (x: number, type: "touchStart" | "touchMove" = "touchMove") =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x, y: 300, id: 1 }] })
+    await drag(180, "touchStart")
+    await drag(185)
+    await page.waitForFunction(() => window.car.azimuth === Math.atan2(1, 27))
+    await drag(195)
+    await page.evaluate(() => {
+      window.run.enemies[0].x = 2
+      window.run.enemies[1].z = window.car.z
     })
-    expect(held).toBe(Math.PI / 2)
-    expect(turning).toBeLessThan(held)
-    expect(turning).toBeGreaterThan(0)
-    await page.waitForFunction(() => window.car.azimuth === -Math.PI / 2)
-    expect(await page.evaluate(() => window.car.heading)).toBe(heading)
+    await page.waitForFunction(() => window.car.azimuth === Math.atan2(2, 27))
+    await drag(200)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await page.waitForFunction(() => window.car.azimuth > Math.atan2(2, 27) + 0.02)
+    const before = await page.evaluate(() => window.run.time)
+    await page.waitForFunction((t) => window.run.time > t + 0.25, before)
+    expect(await page.evaluate(() => window.car.azimuth)).toBeGreaterThan(Math.atan2(2, 27) + 0.02)
   })
 
   test("hold Fire and pause without releasing the drive stick", async ({ page }) => {
@@ -1819,7 +1844,7 @@ test.describe("touch", () => {
     }
   })
 
-  test("right stick overrides auto-aim only while held in both survival modes", async ({
+  test("releasing the right stick never pulls either mode back to a distant bearing", async ({
     page,
   }) => {
     const cdp = await page.context().newCDPSession(page)
@@ -1834,14 +1859,20 @@ test.describe("touch", () => {
         const { run, car } = window
         run.enemies.length = 1
         Object.assign(run.enemies[0], {
-          x: car.x + 10,
-          z: car.z,
+          x: car.x + (run.overhead ? 10 : 1),
+          z: car.z - (run.overhead ? 0 : 27),
           speed: 0,
           hp: 100000,
           maxHp: 100000,
         })
       })
-      await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+      if (mode === "#overhead") {
+        await page.touchscreen.tap(352, 422)
+        await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+      } else {
+        await page.locator("#fire").tap()
+        await page.waitForFunction(() => window.car.azimuth === Math.atan2(1, 27))
+      }
       const aim = await stick(page, "aimStick", -1, 0)
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [aim] })
       if (mode === "#overhead") {
@@ -1849,10 +1880,12 @@ test.describe("touch", () => {
           window.run.shots.some((s) => Math.abs(s.angle + Math.PI / 2) < 0.01),
         )
       } else {
-        await page.waitForFunction(() => window.car.azimuth < 1.4)
+        await page.waitForFunction(() => window.car.azimuth < -0.2)
       }
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-      await page.waitForFunction(() => window.car.azimuth === Math.PI / 2)
+      const before = await page.evaluate(() => window.run.time)
+      await page.waitForFunction((t) => window.run.time > t + 0.3, before)
+      expect(await page.evaluate(() => window.car.azimuth)).toBeLessThan(-0.2)
       await page.locator("#pause").tap()
       await page.locator("#backToMenu").tap()
     }
@@ -1860,7 +1893,7 @@ test.describe("touch", () => {
     await expect(page.locator("#autoAim")).toBeChecked()
   })
 
-  test("overhead auto-aim fires at enemies without a touch on the scene", async ({ page }) => {
+  test("overhead auto-aim waits for a nearby touch and fires at that target", async ({ page }) => {
     await page.locator("#options").tap()
     await expect(page.locator("#autoAim")).toBeChecked()
     await page.locator("#back").tap()
@@ -1870,9 +1903,12 @@ test.describe("touch", () => {
       const { run, car } = window
       run.shots = []
       run.enemies.length = 1
-      Object.assign(run.enemies[0], { x: car.x + 12, z: car.z, speed: 0, hp: 400, maxHp: 400 })
+      Object.assign(run.enemies[0], { x: car.x + 6, z: car.z, speed: 0, hp: 400, maxHp: 400 })
       car.azimuth = 0
     })
+    await page.waitForFunction(() => window.run.shots.length > 0)
+    expect(await page.evaluate(() => window.car.azimuth)).toBe(0)
+    await page.touchscreen.tap(293, 410)
     await page.waitForFunction(() => window.run.shots.some((shot) => shot.angle === Math.PI / 2))
     await page.waitForFunction(() => window.run.kills > 0)
     await expect(page.locator("#speed")).toHaveText("0")

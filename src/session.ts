@@ -142,6 +142,8 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   let lastAzimuth = Number.NaN
   let lastAim = 0
+  let focus = 0
+  const focusPoint = new T.Vector3()
   const input = controls(
     canvas,
     car,
@@ -163,7 +165,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       damage.reset()
       sound.stop()
       world.resetWalkers()
-      time = last = pitch = settleUntil = 0
+      time = last = pitch = settleUntil = focus = 0
       saveProgress()
       dirty = true
     },
@@ -180,15 +182,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     dirty = true
   }
   let lastViewAngle = 0
-  function follow(dt: number, target?: T.Vector3) {
-    if (target && !view.orbiting) {
-      car.azimuth = chaseAngle(lastViewAngle, car.azimuth, dt)
-      view.initial = false
-      view.orbit = car.azimuth - car.heading
-      view.height = 0
-      positionCamera(camera, car, car.azimuth, view, target)
-      return car.azimuth
-    }
+  function follow(dt: number) {
     if (view.initial && (car.speed || car.turnRate)) {
       view.orbit = T.MathUtils.damp(view.orbit, 0, 2.3, dt)
       if (Math.abs(view.orbit) < 0.002) {
@@ -249,9 +243,20 @@ export async function createSession(sound: Engine, menu: () => void) {
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
     const activeCamera = overhead?.camera ?? camera
-    overhead?.follow(car, view.zoom, view.cursor)
-    const target = paused ? undefined : survival?.aim(input.aimingWithStick)
-    const angle = overhead ? car.azimuth : follow(dt, target)
+    if (overhead) overhead.follow(car, view.zoom, view.cursor)
+    let angle = overhead ? car.azimuth : follow(dt)
+    const target = paused ? undefined : survival?.aim(input, now)
+    // Ease the framing for 100 ms, but give steering back on the release frame.
+    focus = T.MathUtils.clamp(focus + (target ? 10 : -10) * dt, 0, 1)
+    if (target) {
+      focusPoint.copy(target)
+      const bearing = Math.atan2(target.x - car.x, car.z - target.z)
+      angle = car.azimuth = chaseAngle(lastViewAngle, bearing, dt, focus)
+      if (!overhead) view.orbit = angle - car.heading
+    }
+    if (!overhead && view.aiming && focus > 0) {
+      positionCamera(camera, car, angle, view, focusPoint, focus)
+    }
     lastViewAngle = angle
     const aim = verticalAim(view)
     const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
@@ -332,6 +337,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   function begin(create: CreateSurvival) {
     view.overhead = !!overhead
+    view.assisted = preferences.autoAim && !overhead
     game.toggleAttribute("data-survival", true)
     game.toggleAttribute("data-overhead", view.overhead)
     world.pedestrians.visible = false
@@ -371,7 +377,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       savedAt = performance.now()
       resize()
       if (overhead) overhead.follow(car, view.zoom, view.cursor)
-      else lastViewAngle = follow(0)
+      lastViewAngle = overhead ? car.azimuth : follow(0)
       window.addEventListener("resize", resize)
       renderer.setAnimationLoop(frame)
       if (import.meta.hot) {
