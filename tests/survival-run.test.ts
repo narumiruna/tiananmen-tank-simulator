@@ -415,6 +415,28 @@ test("Exploder self-destructs once; a ranged Spitter locks its target and can mi
   expect(run.kills).toBe(0)
 })
 
+test("only self-destruction leaves a temporary burst, not a player kill on the same tick", () => {
+  const { car, run, step } = game()
+  step(0)
+  const first = enemyAt({ x: 4, z: car.z }, car, 1, 0, fixed, "exploder")
+  const second = enemyAt({ x: -4, z: car.z }, car, 1, 0, fixed, "exploder")
+  run.enemies = [first, second]
+  step(0, second)
+  expect(run.bursts).toEqual([{ x: first.x, z: first.z, time: 0 }])
+  // Both contacts still resolve before the shell, but only the shell earns XP.
+  expect(run.progress.armor).toBe(100 - 2 * first.damage)
+  expect(run.kills).toBe(1)
+  expect(run.progress.xp).toBe(second.xp)
+  expect(run.enemies).toHaveLength(0)
+  expect(run.effects).toHaveLength(0)
+  const saved = run.checkpoint()
+  expect(saved).not.toHaveProperty("bursts")
+  run.restore(saved)
+  expect(run.bursts).toHaveLength(0)
+  step(0.5)
+  expect(run.progress.armor).toBeCloseTo(56.5)
+})
+
 test.each([1, 10])("wave %i summons respect the normal cap and stop at boss death", (wave) => {
   const { run, boss, car, step } = encounter(wave)
   run.enemies.push(...reserves(car, 59))

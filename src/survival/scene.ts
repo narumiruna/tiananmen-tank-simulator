@@ -2,10 +2,10 @@ import * as T from "three"
 import type { GameCamera } from "../camera"
 import { pickSurface, type Surface } from "../surfaces"
 import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
-import { drawEnemy, type Part, size } from "./figures"
+import { drawEnemy, type Part, reducedStrike, size, spitMouth } from "./figures"
 import { preferences } from "./options"
 import { rules, value } from "./rules"
-import type { Effect, Enemy, Run } from "./run"
+import { burstDuration, type Effect, type Enemy, type Run } from "./run"
 import { maxShots, shotSpeed } from "./shots"
 
 const amber = 0xffd06e
@@ -206,7 +206,8 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     "Spores",
     new T.IcosahedronGeometry(0.5),
     new T.MeshBasicMaterial(),
-    crowd * 12,
+    // Spit and boss effects may outlive their sources during a wave of bursts.
+    crowd * (12 + 8),
   )
   const mark = batch(
     "Indicators",
@@ -259,7 +260,18 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         offsets.set(enemy, offset)
       }
       place(x, height, z, scale, Math.PI - enemy.heading)
-      drawEnemy(enemy, still ? 0 : run.time, offset, solid, panel, spike, light)
+      drawEnemy(
+        enemy,
+        run.time,
+        offset,
+        solid,
+        panel,
+        spike,
+        light,
+        0,
+        run.stances.get(enemy),
+        still,
+      )
       if (feet) {
         // A ray can hit any limb. Map each batch's instance IDs to the same fixed landing point.
         const point = new T.Vector3(x, height, z)
@@ -392,13 +404,23 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       }
     } else if (kind === "spit" && warning) {
       const start = groundAt(origin.x, origin.z, 0.3).height + 1.77 * size(e.source)
+      // Join the existing arc just beyond the mouth. The locked endpoints keep
+      // the launch direction stable even if the shooter turns, moves or dies.
+      const mouth = e.source.boss ? { y: 1.77, z: 0 } : spitMouth(still ? reducedStrike : 1)
+      const dx = x - origin.x
+      const dz = z - origin.z
+      const distance = Math.hypot(dx, dz)
+      const join = distance ? Math.min(1, (2 * mouth.z) / distance) : 1
+      const offsetX = distance ? (dx / distance) * mouth.z : 0
+      const offsetZ = distance ? (dz / distance) * mouth.z : -mouth.z
       for (let i = 0; i < 4; i++) {
         const t = Math.max(0, progress - i * 0.022)
         const d = 0.64 - i * 0.13
+        const blend = join ? 1 - T.MathUtils.smoothstep(t, 0, join) : 0
         place(
-          origin.x + (x - origin.x) * t,
-          start + (height - start) * t + 11 * t * (1 - t),
-          origin.z + (z - origin.z) * t,
+          origin.x + dx * t + offsetX * blend,
+          start + (height - start) * t + 11 * t * (1 - t) + (mouth.y - 1.77) * blend,
+          origin.z + dz * t + offsetZ * blend,
         )
         drop(i ? color : 0xd9ff4d, 0, 0, 0, d, d, d)
       }
@@ -416,6 +438,27 @@ export function createHorde(scene: T.Scene, tuning = rules) {
           Math.sin(angle) * distance,
           d,
           d * 1.4,
+          d,
+        )
+      }
+    }
+  }
+
+  function bursts(run: Run) {
+    for (const { x, z, time } of run.bursts) {
+      const age = (run.time - time) / burstDuration
+      const reach = still ? 0.85 : 0.48 + 1.45 * age
+      const d = still ? 0.23 : 0.51 * (1 - age)
+      place(x, groundAt(x, z, 0.3).height + 0.9, z)
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4
+        drop(
+          i % 2 ? 0xff641f : 0xffef60,
+          Math.cos(angle) * reach,
+          (i % 2 ? 1 : -1) * reach * 0.35,
+          Math.sin(angle) * reach,
+          d,
+          d,
           d,
         )
       }
@@ -484,6 +527,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       bridgePools.clear()
       bridgeRims.clear()
       for (const e of run.effects) effect(e, run.time)
+      bursts(run)
       // Fallen figures can use spare shadow slots after all live actors and supplies.
       if (reduced) skipFallsThrough = run.time
       else falls(run)

@@ -349,6 +349,200 @@ test("animation follows game time, respects reduced motion and releases its scen
   expect(disposed).toBe(3)
 })
 
+function attackScene(kind: Kind, distance = 3) {
+  const game = fixture()
+  const { run, spawn, camera, horde, mesh } = game
+  const car = new Simulation()
+  car.z = distance
+  run.step(0, car, () => false)
+  run.enemies.length = 0
+  const enemy = spawn(kind)
+  function step(dt: number, reduced = false) {
+    run.step(dt, car, () => false)
+    horde.update(run, camera, reduced)
+  }
+  function parts(name = "Figures") {
+    const batch = mesh(name)
+    const matrix = new T.Matrix4()
+    return Array.from({ length: batch.count }, (_, i) => {
+      batch.getMatrixAt(i, matrix)
+      return new T.Vector3().setFromMatrixPosition(matrix)
+    })
+  }
+  function hands() {
+    // Fists are the only solids with this aspect ratio.
+    const figures = mesh("Figures")
+    const matrix = new T.Matrix4()
+    return parts().filter((_, i) => {
+      figures.getMatrixAt(i, matrix)
+      const scale = new T.Vector3().setFromMatrixScale(matrix)
+      return Math.abs(scale.y / scale.x - 1.12) < 1e-5
+    })
+  }
+  return { ...game, car, enemy, step, parts, hands }
+}
+
+test.each(["walker", "runner", "brute"] as const)(
+  "%s plants both feet on the first hit, recovers and pursues again",
+  (kind) => {
+    const { car, run, enemy, step, hands, parts } = attackScene(kind)
+    step(0)
+    const contact = hands()
+    const feet = () => parts().filter((point) => point.y < 0.2)
+    const planted = feet()
+    expect(planted).toHaveLength(2)
+    expect(run.progress.armor).toBe(100 - enemy.damage)
+    expect(contact).toHaveLength(2)
+    const striking = contact.filter((point) => point.z > 1.25)
+    expect(striking).toHaveLength(kind === "walker" ? 1 : 2)
+    step(0.4)
+    expect(feet()).toEqual(planted)
+    if (kind === "runner") expect(hands().every((point) => point.z < 0.8)).toBe(true)
+    if (kind === "brute") expect(hands()[0].z).toBeGreaterThan(1.1)
+    step(enemy.interval - 0.6)
+    const ready = hands()
+    expect(feet()).toEqual(planted)
+    expect(ready.every((point) => point.z < 1.2)).toBe(true)
+    if (kind === "brute") {
+      expect(ready[0].y).toBeGreaterThan(contact[0].y + 1)
+      expect(Math.abs(ready[0].x)).toBeGreaterThan(Math.abs(contact[0].x) + 0.5)
+    }
+    step(0.2)
+    expect(run.progress.armor).toBeCloseTo(100 + enemy.interval - 2 * enemy.damage)
+    expect(enemy.z).toBe(0)
+    if (kind === "walker") {
+      const [next] = hands().filter((point) => point.z > 1.25)
+      expect(next.x * striking[0].x).toBeLessThan(0)
+    } else expect(hands()).toEqual(contact)
+    car.z = 9
+    step(0.3)
+    expect(enemy.z).toBeCloseTo(0.3 * enemy.speed)
+    expect(feet()).not.toEqual(planted)
+    expect(hands().every((point) => point.z - enemy.z < 1.25)).toBe(true)
+  },
+)
+
+test("a fractional contact tick still shows the full grab when deadline arithmetic rounds up", () => {
+  const { run, step, hands } = attackScene("walker")
+  run.time = 1.1
+  step(0)
+  expect(run.progress.armor).toBe(92)
+  expect(hands().some((point) => point.z > 1.25)).toBe(true)
+})
+
+test("staggered Walkers freeze during upgrades and only the due attacker reaches the reticle", () => {
+  const { run, camera, horde, spawn, step, hands, parts } = attackScene("walker")
+  const second = spawn("walker")
+  second.attackAt = 0.6
+  step(0)
+  const extended = hands().filter((point) => point.z > 1.25)
+  expect(extended).toHaveLength(1)
+  camera.position.set(extended[0].x, extended[0].y, 10)
+  expect(horde.pick(run, camera)?.point.z).toBeGreaterThan(1.25)
+  run.progress.earn(80)
+  const frozen = parts()
+  step(10)
+  expect(parts()).toEqual(frozen)
+  expect(run.time).toBe(0)
+  run.progress.choose(null)
+  step(0.6)
+  const [left, right, otherLeft, otherRight] = hands()
+  expect(Math.max(otherLeft.z, otherRight.z)).toBeGreaterThan(Math.max(left.z, right.z))
+  expect(run.progress.armor).toBeCloseTo(84.6)
+})
+
+test.each([45, 60, 90] as const)(
+  "an extended fist is pickable at %i degrees only during the attack",
+  (angle) => {
+    const { car, horde, run, enemy, hands, step } = attackScene("runner")
+    const view = createOverheadView(angle)
+    view.resize(16 / 9)
+    view.follow(car, 1)
+    step(0)
+    view.camera.updateMatrixWorld()
+    const hand = hands()[0].project(view.camera)
+    const aim = new T.Vector2(hand.x, hand.y)
+    const pick = () => horde.pick(run, view.camera, undefined, aim)
+    expect(pick()?.point).toMatchObject({ x: enemy.x, z: enemy.z })
+    step(0.5)
+    expect(pick()).toBeUndefined()
+    horde.dispose()
+  },
+)
+
+test("reduced motion keeps a compact hit cue, not a lunge or a frozen attack", () => {
+  const { step, hands, parts } = attackScene("runner")
+  step(0, true)
+  const hit = hands()
+  const pose = parts()
+  step(0.1, true)
+  expect(parts()).toEqual(pose)
+  step(0.5, true)
+  expect(hands()[0].z).toBeLessThan(hit[0].z)
+  expect(hit[0].z).toBeLessThan(1.25)
+})
+
+test("an Exploder swells before contact and its burst cannot hide a live target from picking", () => {
+  const { car, run, camera, horde, spawn, step, parts } = attackScene("exploder", 8)
+  function width() {
+    const xs = parts("Eyes & markings").map((p) => p.x)
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  step(0)
+  const before = width()
+  car.z = 4.6
+  step(0)
+  expect(width()).toBeGreaterThan(before + 0.2)
+  spawn("walker").z = -4
+  car.z = 4.5
+  step(0)
+  expect(parts("Spores").length).toBeGreaterThan(0)
+  expect(horde.pick(run, camera)?.point.z).toBeLessThan(-2)
+  step(0, true)
+  const still = parts("Spores")
+  step(0.2, true)
+  expect(parts("Spores")).toEqual(still)
+  step(0.3)
+  expect(parts("Spores")).toHaveLength(0)
+})
+
+test("spit leaves the open mouth at release, then follows its locked arc even after a kill", () => {
+  const { car, run, enemy, step, parts } = attackScene("spitter", 8)
+  step(0)
+  const mouth = parts("Eyes & markings")[2]
+  const release = parts("Spores")[0]
+  expect(release.distanceTo(mouth)).toBeLessThan(0.1)
+  expect(release.z).toBeGreaterThan(1)
+  car.x = 10
+  step(0.375)
+  expect(parts("Spores")[0].z).toBeCloseTo(4)
+  expect(parts("Spores")[0].x).toBeCloseTo(0)
+  run.step(0, car, () => false, enemy)
+  step(0.375)
+  expect(run.enemies).toHaveLength(0)
+  expect(run.progress.armor).toBe(100)
+  expect(run.effects).toHaveLength(1)
+})
+
+test("a Spitter raises its head before the next launch, not when the first shot lands", () => {
+  const { run, enemy, step, parts } = attackScene("spitter", 8)
+  const mouth = () => parts("Eyes & markings")[2]
+  step(0)
+  const open = mouth()
+  step(0.75)
+  const rest = mouth()
+  expect(rest.z).toBeLessThan(open.z - 0.4)
+  // The impact tick also applies its last 50 ms of armor regeneration.
+  expect(run.progress.armor).toBeCloseTo(100 - enemy.damage + 0.05)
+  step(enemy.interval - 1)
+  expect(mouth().y).toBeGreaterThan(rest.y)
+  expect(mouth().z).toBeLessThan(rest.z)
+  expect(run.effects).toHaveLength(0)
+  step(0.25)
+  expect(mouth()).toEqual(open)
+  expect(run.effects).toHaveLength(1)
+})
+
 test("custom crowds and supplies fit even when both exceed the normal limits", () => {
   const tuning = { ...rules, maxEnemies: 100, maxSupplies: 12 }
   const { run, camera, horde, spawn, scene, mesh } = fixture(tuning)

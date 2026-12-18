@@ -35,6 +35,7 @@ In either survival mode, push the right stick to aim manually. Release it to ass
 
 In both modes, you drive the Kestrel 27 with your active design through the same 3D model of Tiananmen Square. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
 
+- When they stop to attack, Walkers alternate hands to grab, Runners crouch and pounce, and Brutes slam both fists down. An Exploder’s shoulders swell before it bursts in orange and yellow. Spitters open their mouths to launch acid. Drive out of the warning circle to dodge it. Reduced motion keeps a smaller pose change to signal each attack.
 - In both survival modes, zombies killed by driving into them fall in the direction of impact. Kills count immediately. Reduced motion skips the fall.
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.

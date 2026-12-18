@@ -25,6 +25,9 @@ export type Effect = Position & {
   next: number
 }
 
+export type Stance = { planted: number; hand: number; swell: number }
+export const burstDuration = 0.32
+
 type Visible = (p: Position, radius?: number) => boolean
 const epsilon = 1e-9
 
@@ -36,6 +39,8 @@ export class Run {
   enemies: Enemy[] = []
   effects: Effect[] = []
   hits: Hit[] = []
+  bursts: (Position & { time: number })[] = []
+  readonly stances = new WeakMap<Enemy, Stance>()
   shots: Shot[] = []
   lastShot = -Infinity
   time = 0
@@ -123,9 +128,10 @@ export class Run {
       source: sources[source],
       next: next ?? Infinity,
     }))
-    // Rebuild path caches and discard transient hit labels and falls.
+    // Restored enemies have new identities. Do not replay transient visuals.
     this.paths = new Paths()
     this.hits = []
+    this.bursts = []
   }
 
   get over() {
@@ -221,6 +227,8 @@ export class Run {
   private tick(dt: number, car: Simulation, visible: Visible, impact?: Position, blast?: Position) {
     this.finalLevelFrom = this.progress.level
     this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
+    if (this.bursts.length)
+      this.bursts = this.bursts.filter((b) => this.time - b.time < burstDuration)
     if (this.overhead && this.progress.fire()) {
       this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
       this.lastShot = this.time - dt
@@ -255,7 +263,8 @@ export class Run {
           if (enemy.boss === "mega") this.effect(enemy, enemy, "blast", 14, 1.6)
         }
       } else if (exploded) {
-        // Self-destruction is not a player kill.
+        // Self-destruction is not a player kill or a second damaging effect.
+        this.bursts.push({ x: enemy.x, z: enemy.z, time: this.time })
         enemy.hp = 0
       }
     }
@@ -302,12 +311,26 @@ export class Run {
         return false
       }
     }
-    if (!straight || distance(enemy, car) > enemy.range) {
+    const gap = straight ? distance(enemy, car) - enemy.range : Infinity
+    // Exploders must telegraph on approach: they disappear on the contact tick.
+    const swell = enemy.kind === "exploder" ? Math.max(0, 1 - gap / 3) : 0
+    let stance = this.stances.get(enemy)
+    if (!enemy.boss && !stance && (gap <= 0 || swell > 0)) {
+      stance = { planted: 0, hand: -1, swell: 0 }
+      this.stances.set(enemy, stance)
+    }
+    if (gap > 0) {
+      if (stance) {
+        stance.planted = Math.max(0, stance.planted - dt / 0.18)
+        stance.swell = swell
+      }
       this.paths.move(enemy, car, dt * enemy.speed, straight)
       return false
     }
     enemy.heading = Math.atan2(car.x - enemy.x, enemy.z - car.z)
+    if (stance) stance.planted = 1
     if (this.time + epsilon < enemy.attackAt) return false
+    if (stance && enemy.kind === "walker") stance.hand *= -1
     enemy.attackAt = this.time + enemy.interval
     if (enemy.kind === "spitter") this.effect(enemy, car, "spit", 3, 0.75)
     else this.hurt(enemy.damage)
