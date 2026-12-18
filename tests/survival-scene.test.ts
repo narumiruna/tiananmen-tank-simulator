@@ -2,17 +2,18 @@ import * as T from "three"
 import { afterEach, expect, test, vi } from "vitest"
 import { createOverheadView } from "../src/camera"
 import { Simulation } from "../src/game"
+import { preferences } from "../src/preferences"
 import { pickSurface } from "../src/surfaces"
 import { enemyAt } from "../src/survival/enemies"
-import { preferences } from "../src/survival/options"
 import { rules } from "../src/survival/rules"
 import { type Boss, type Kind, Run } from "../src/survival/run"
 import { createHorde } from "../src/survival/scene"
 import { deckHeight } from "../src/terrain"
 
-const defaults = { ...preferences }
+const defaults = structuredClone(preferences)
 afterEach(() => {
-  Object.assign(preferences, defaults)
+  Object.assign(preferences.survival, defaults.survival)
+  Object.assign(preferences.overhead, defaults.overhead)
 })
 
 function fixture(tuning: typeof rules | "overhead" = rules) {
@@ -92,7 +93,7 @@ test.each(["chase", "overhead"])("%s crush falls follow travel and game time", (
   view.resize(16 / 9)
   view.follow(car, 1)
   const active = overhead ? view.camera : camera
-  preferences.numbers = "all"
+  preferences[overhead ? "overhead" : "survival"].numbers = "all"
   spawn("walker")
   run.step(0, car, () => true)
   expect(run.kills).toBe(1)
@@ -280,21 +281,23 @@ test("the two label preferences are independent and distinguish ordinary enemies
     horde.update(run, camera, false)
     return mesh("Health & damage").count
   }
+  preferences.overhead.bars = true
+  preferences.overhead.numbers = "all"
   expect(count()).toBe(0)
-  preferences.bars = true
+  preferences.survival.bars = true
   expect(count()).toBe(2)
   const backing = new T.Matrix4()
   const fill = new T.Matrix4()
   mesh("Health & damage").getMatrixAt(0, backing)
   mesh("Health & damage").getMatrixAt(1, fill)
   expect(fill.elements[0] / backing.elements[0]).toBeCloseTo(0.47)
-  preferences.bars = false
-  preferences.numbers = "boss"
+  preferences.survival.bars = false
+  preferences.survival.numbers = "boss"
   const one = count()
   expect(one).toBeGreaterThan(0)
   boss.major = true
   expect(count()).toBe(one)
-  preferences.numbers = "all"
+  preferences.survival.numbers = "all"
   expect(count()).toBe(2 * one)
   run.enemies.length = 0
   expect(count()).toBe(2 * one)
@@ -311,7 +314,7 @@ test.each([60, 90, 45] as const)(
     view.resize(16 / 9)
     const walker = spawn("walker")
     walker.z = car.z
-    preferences.bars = true
+    preferences.overhead.bars = true
     const backing = new T.Matrix4()
     for (const zoom of [0.74, 1, 1.6]) {
       view.follow(car, zoom)
@@ -637,8 +640,8 @@ test("a warm crowd reuses its palette but refreshes colors when the order change
 test.each(bosses)("a full wave of %s and a boss fit the shared batches", (kind, minor, major) => {
   const { run, camera, horde, spawn, scene } = fixture()
   camera.position.z = 35
-  preferences.bars = true
-  preferences.numbers = "all"
+  preferences.survival.bars = true
+  preferences.survival.numbers = "all"
   for (let i = 0; i < rules.maxEnemies; i++) spawn(kind)
   for (const enemy of run.enemies) {
     for (const amount of [180, 120, 120, 120, 180])

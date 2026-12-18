@@ -63,20 +63,21 @@ export function openDeveloper(
   active: boolean,
   ammoLimited: HTMLInputElement,
   apply: (settings?: Tuning) => void,
+  onDraft: (dirty: boolean) => void,
 ) {
   const form = get<HTMLFormElement>("#developerForm")
   const mode = get<HTMLInputElement>("#developerMode")
   const fields = get("#developerFields")
   const groups = get("#developerGroups")
-  const submit = get("#applyDeveloper")
   const inputs = {} as Record<Field, HTMLInputElement>
   const outputs = {} as Record<Stat, HTMLOutputElement>
   groups.replaceChildren()
 
-  function group(title: string) {
+  function group(title: keyof typeof m) {
     const details = document.createElement("details")
     const summary = document.createElement("summary")
-    summary.textContent = title
+    summary.dataset.i18n = title
+    summary.textContent = m[title]
     details.append(summary)
     groups.append(details)
     return details
@@ -100,12 +101,16 @@ export function openDeveloper(
     return control
   }
 
-  const stats = group(m.playerStats)
+  const stats = group("playerStats")
   stats.open = true
   const heading = document.createElement("div")
   heading.className = "statRow statHead"
   const rank = caption("statMax", "")
-  heading.append(caption("statBase", m.statBase), caption("statStep", m.statStep), rank)
+  const baseLabel = caption("statBase", m.statBase)
+  const stepLabel = caption("statStep", m.statStep)
+  baseLabel.dataset.i18n = "statBase"
+  stepLabel.dataset.i18n = "statStep"
+  heading.append(baseLabel, stepLabel, rank)
   stats.append(heading)
   for (const stat of statKeys) {
     const row = document.createElement("div")
@@ -124,7 +129,7 @@ export function openDeveloper(
   }
 
   function addFields(
-    title: string,
+    title: keyof typeof m,
     keys: typeof growthFields | typeof supplyFields | typeof waveFields,
   ) {
     const details = group(title)
@@ -132,17 +137,20 @@ export function openDeveloper(
       const control = input(field)
       const label = document.createElement("label")
       label.htmlFor = control.id
-      label.textContent = m[field]
-      label.append(control)
+      const text = document.createElement("span")
+      text.dataset.i18n = field
+      text.textContent = m[field]
+      label.append(text, control)
       details.append(label)
     }
   }
-  addFields(m.growthFields, growthFields)
-  addFields(m.supplies, supplyFields)
-  addFields(m.waveFields, waveFields)
+  addFields("growthFields", growthFields)
+  addFields("supplies", supplyFields)
+  addFields("waveFields", waveFields)
 
   const hint = document.createElement("p")
   hint.className = "ammoHint"
+  hint.dataset.i18n = "ammoRequired"
   hint.textContent = m.ammoRequired
   for (const field of ["capacity", "ammoBox"] as const) {
     inputs[field].parentElement?.before(hint.cloneNode(true))
@@ -167,6 +175,7 @@ export function openDeveloper(
       const text = Number.isFinite(max) ? String(max) : "–"
       if (output.value !== text) output.value = text
     }
+    onDraft(mode.checked !== active || tuningFields.some((field) => draft[field] !== saved[field]))
     const issue = problem(draft)
     const showError = submit || Boolean(invalid)
     if (invalid) {
@@ -199,7 +208,6 @@ export function openDeveloper(
 
   function sync() {
     fields.hidden = !mode.checked
-    get("#back").classList.toggle("primary", Boolean(submit.hidden))
     for (const field of tuningFields) {
       const locked = !ammoLimited.checked && isAmmoField(field)
       if (locked) inputs[field].value = String(saved[field])
@@ -208,13 +216,15 @@ export function openDeveloper(
     preview()
   }
   mode.checked = active
-  submit.hidden = !active
   mode.onchange = () => {
-    submit.hidden = false
     sync()
     if (mode.checked) form.scrollIntoView({ block: "start" })
   }
   fields.oninput = () => preview()
+  // Editing a number must not implicitly submit the whole draft.
+  fields.onkeydown = (event) => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
+  }
   get("#resetDeveloper").onclick = () => {
     for (const field of tuningFields) {
       if (!inputs[field].disabled) inputs[field].value = String(rules[field])
@@ -228,5 +238,12 @@ export function openDeveloper(
     else apply(Object.freeze(draft))
   }
   sync()
-  return sync
+  return {
+    sync,
+    translate() {
+      for (const field of tuningFields) inputs[field].title = rangeHint(field)
+      for (const stat of statKeys) get(`#stat-${stat}`).textContent = statName(stat)
+      preview()
+    },
+  }
 }

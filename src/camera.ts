@@ -1,6 +1,6 @@
 import { MathUtils, OrthographicCamera, PerspectiveCamera, type Vector3 } from "three"
 import { monumentZ, type Simulation } from "./game"
-import type { OverheadAngle } from "./survival/options"
+import type { OverheadAngle } from "./preferences"
 import { bridgeNorth, flagZ, hallSteps } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera

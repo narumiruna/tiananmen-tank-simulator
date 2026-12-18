@@ -104,7 +104,7 @@ button,
 .language {
   position: relative;
 }
-#language {
+.language select {
   position: absolute;
   inset: 0;
   width: 100%;

@@ -3,19 +3,15 @@ import type { OverheadAim } from "./camera"
 import { get } from "./dom"
 import { type Simulation, startHeading } from "./game"
 import { clearNotice, showNotice } from "./i18n"
+import { preferences } from "./preferences"
 import type { Engine } from "./sound"
 import { bindStick } from "./stick"
-import { preferences } from "./survival/options"
 
 const minHeight = -0.15
 const maxHeight = 0.62
 
 function stickRate(axis: number) {
   return axis * (0.32 + 0.68 * Math.abs(axis))
-}
-
-function mouseDelta(pixels: number) {
-  return pixels * (preferences.mouseSensitivity / 100)
 }
 
 // Normalize each side of the neutral view independently, with positive values looking up.
@@ -45,8 +41,8 @@ export function controls(
   const touches = new Map<number, { x: number; y: number }>()
   const keys = new Set<string>()
   const initialView = {
+    survival: false,
     overhead: false,
-    assisted: false,
     cursor: undefined as OverheadAim | undefined,
     // Only player input moves this point. Camera tracking and driving must not break a lock.
     aimX: 0,
@@ -61,7 +57,16 @@ export function controls(
     initial: true,
     aiming: false,
   }
-  const view = { ...initialView }
+  const view = {
+    ...initialView,
+    get assisted(): boolean {
+      return this.survival && preferences[this.overhead ? "overhead" : "survival"].autoAim
+    },
+  }
+  function mouseDelta(pixels: number) {
+    const mode = view.survival ? "survival" : "free"
+    return pixels * (preferences[mode].mouseSensitivity / 100)
+  }
   const driveStick = bindStick(get("#driveStick"), paused)
   const aimStick = bindStick(get("#aimStick"), paused, ({ x, y }) => {
     if (view.overhead) {

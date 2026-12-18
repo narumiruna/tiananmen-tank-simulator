@@ -2,10 +2,11 @@ import * as T from "three"
 import type { GameCamera } from "../camera"
 import type { Position, Simulation } from "../game"
 import type { controls } from "../input"
+import { preferences } from "../preferences"
 import { gameSaveKey } from "../save-key"
 import { AimAssist } from "./aim"
 import { createSurvivalSave } from "./checkpoint"
-import { developerSettings, preferences } from "./options"
+import { developerSettings } from "./options"
 import { Run } from "./run"
 import { createHorde } from "./scene"
 import { createSurvivalUI } from "./ui"
@@ -23,7 +24,7 @@ export function prepareSurvival(overhead = false) {
   return {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
-      const run = new Run(Math.random, preferences.ammoLimited, settings)
+      const run = new Run(Math.random, preferences.survival.ammoLimited, settings)
       if (checkpoint) {
         Object.assign(car, checkpoint.pose)
         run.restore(checkpoint.run)
@@ -65,7 +66,7 @@ function attachSurvival(
     horde,
     save,
     aim(input: ReturnType<typeof controls>, now: number) {
-      if (!preferences.autoAim) {
+      if (!input.view.assisted) {
         assist = undefined
         return
       }

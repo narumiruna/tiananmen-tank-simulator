@@ -1,13 +1,12 @@
 import { connectBridge } from "./dev/bridge"
 import { get } from "./dom"
 import { setupLanguage, translate } from "./i18n"
+import { type GameMode, preferences } from "./preferences"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
-import { preferences, setupOptions } from "./survival/options"
+import { setupOptions } from "./survival/options"
 
 if (import.meta.hot) connectBridge()
-
-setupLanguage()
 
 const menu = get("#menu")
 const game = get("#game")
@@ -25,6 +24,8 @@ const garage = get<HTMLButtonElement>("#itasha")
 const options = get<HTMLButtonElement>("#options")
 const buttons = [start, overhead, free, garage, options]
 const audio = get<HTMLButtonElement>("#sound")
+const optionsAudio = get<HTMLButtonElement>("#optionsSound")
+const muted = get<HTMLInputElement>("#muted")
 const error = get("#loadError")
 const sound = new Engine()
 let session: Awaited<ReturnType<typeof createSession>> | undefined
@@ -36,30 +37,47 @@ try {
 } catch {
   // Keep the default when browser settings block storage.
 }
-audio.setAttribute("aria-pressed", String(sound.enabled))
-audio.onclick = () => {
-  sound.toggle()
-  audio.setAttribute("aria-pressed", String(sound.enabled))
-  try {
-    if (sound.enabled) localStorage.removeItem(muteKey)
-    else localStorage.setItem(muteKey, "true")
-  } catch {
-    // The toggle still applies to the current page.
-  }
+function syncAudio() {
+  for (const button of [audio, optionsAudio])
+    button.setAttribute("aria-pressed", String(sound.enabled))
+  muted.checked = !sound.enabled
+}
+syncAudio()
+audio.onclick =
+  optionsAudio.onclick =
+  muted.onchange =
+    () => {
+      sound.toggle()
+      syncAudio()
+      try {
+        if (sound.enabled) localStorage.removeItem(muteKey)
+        else localStorage.setItem(muteKey, "true")
+      } catch {
+        // The toggle still applies to the current page.
+      }
+    }
+
+function gameMode(button: HTMLButtonElement): GameMode {
+  return button === free ? "free" : button === overhead ? "overhead" : "survival"
 }
 
-function updateAimHelp(survival: boolean) {
+function updateAimHelp(mode: GameMode) {
+  const assisted = mode !== "free" && preferences[mode].autoAim
   for (const id of ["aimInput", "overheadAim"]) {
-    get(`#${id}`).dataset.i18n = survival && preferences.autoAim ? "autoAimInput" : id
+    get(`#${id}`).dataset.i18n = assisted ? "autoAimInput" : id
   }
 }
 
-setupOptions(() => {
-  if (game.hasAttribute("data-survival")) {
-    updateAimHelp(true)
-    translate(get("#pauseDialog"))
-  }
-})
+const refreshOptions = setupOptions(
+  () => gameMode(opener),
+  () => {
+    if (!game.hidden) {
+      updateAimHelp(gameMode(opener))
+      translate(get("#pauseDialog"))
+    }
+  },
+)
+setupLanguage(refreshOptions)
 
 function backToMenu() {
   session?.stop()
@@ -109,7 +127,7 @@ async function play(button: HTMLButtonElement) {
     for (const { element, label } of modeLabels) {
       element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
     }
-    updateAimHelp(!!survival)
+    updateAimHelp(gameMode(button))
     translate(game)
     session.start(survival?.create, design, button === overhead)
     opener = button
