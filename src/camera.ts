@@ -52,9 +52,9 @@ export function createOverheadView(angle: OverheadAngle) {
   }
 }
 
-export function chaseAngle(from: number, to: number, dt: number) {
+export function chaseAngle(from: number, to: number, dt: number, focus = 1) {
   const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from))
-  const step = 2 * Math.PI * dt
+  const step = Math.min(2 * Math.PI * dt, Math.abs(delta) * focus)
   return Math.abs(delta) <= step ? to : from + Math.sign(delta) * step
 }
 
@@ -62,30 +62,36 @@ export function positionCamera(
   camera: PerspectiveCamera,
   car: Pick<Simulation, "x" | "z" | "ground" | "flagFallAngle">,
   angle: number,
-  view: { high: boolean; height: number; zoom: number },
+  view: { high: boolean; height: number; zoom: number; assisted?: boolean },
   target?: Vector3,
+  focus = 1,
 ) {
   const dx = -Math.sin(angle)
   const dz = Math.cos(angle)
-  let distance =
+  const distance =
     (view.high ? 14 + 14 * view.zoom : 13.85 * view.zoom) * Math.max(1, 0.62 / camera.aspect)
-  if (target && car.flagFallAngle === undefined) {
-    // Pull in before the flagpole if it would block the reticle from behind the vehicle.
-    const pole = -car.x * dx + (flagZ - car.z) * dz
-    const gap = Math.abs(car.x * dz + (flagZ - car.z) * dx)
-    if (pole > 0 && pole < distance + 0.5 && gap < 2) {
-      const weight = MathUtils.smoothstep(pole, 0, 10) * (1 - MathUtils.smoothstep(gap, 0.5, 2))
-      distance = MathUtils.lerp(distance, Math.max(10, pole - 0.5), weight)
-    }
-  }
-  // Keep the center of the high view clear of the model, including at maximum zoom.
-  const offset = view.high ? Math.asin(6.4 / distance) : 0.164 * Math.min(1, view.zoom)
-  // Raise the sight line above the turret for close targets and lower it for
-  // distant ones so the vehicle stays in the high view.
+  // Keep the same clearance before, during and after a lock, including at close zoom.
+  const turretOffset = Math.asin(2.2 / distance)
+  const offset = view.high
+    ? Math.asin(6.4 / distance)
+    : Math.max(0.164 * Math.min(1, view.zoom), view.assisted ? turretOffset : 0)
+  const manualLift = (view.high ? 0.76 : 0.073) + view.height + offset
+  const pivot = 1.05 + car.ground.height
   const range = target ? Math.hypot(target.x - car.x, target.z - car.z) : 0
-  const liftAngle = target
-    ? Math.atan2(3.8, range) + Math.asin(Math.min(0.32, (view.high ? 7 : 3.2) / distance))
-    : (view.high ? 0.76 : 0.073) + view.height + offset
+  let liftAngle = manualLift
+  if (target) {
+    // Keep the manual orbit unless the center ray would clip the turret or the
+    // vehicle would leave the bottom of the frame. The offset at the camera
+    // and the opposite angle at the target are related by the sine rule.
+    const rise = target.y - pivot
+    const span = Math.hypot(range, rise)
+    const slope = Math.atan2(rise, range)
+    const liftAt = (angle: number) =>
+      angle + Math.asin(Math.min(1, (distance * Math.sin(angle)) / span)) - slope
+    const min = liftAt(turretOffset)
+    const max = liftAt(MathUtils.degToRad(camera.fov / 2))
+    liftAngle = MathUtils.lerp(manualLift, MathUtils.clamp(manualLift, min, max), focus)
+  }
   // Lift the camera over the vehicle instead of backing through a building.
   const sideRoom = (hallSteps.start + hallSteps.depth - car.x * Math.sign(dx)) / Math.abs(dx)
   const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
@@ -104,13 +110,24 @@ export function positionCamera(
     const weight = 1 - MathUtils.smoothstep(stepOffset, 7.5, 9.5)
     lift += Math.max(0, raised - lift) * weight
   }
-  const radius = distance * Math.cos(lift)
+  let radius = distance * Math.cos(lift)
+  if (view.assisted && car.flagFallAngle === undefined) {
+    // Only pull in when the pole is actually between the camera and the vehicle.
+    const pole = -car.x * dx + (flagZ - car.z) * dz
+    const gap = Math.abs(car.x * dz + (flagZ - car.z) * dx)
+    if (pole > 0 && pole < radius + 0.5 && gap < 2) {
+      const weight = MathUtils.smoothstep(pole, 0, 10) * (1 - MathUtils.smoothstep(gap, 0.5, 2))
+      radius = MathUtils.lerp(radius, Math.max(0, pole - 0.5), weight)
+    }
+  }
   camera.position.set(
     car.x - radius * Math.sin(angle),
-    1.05 + car.ground.height + distance * Math.sin(lift),
+    pivot + distance * Math.sin(lift),
     car.z + radius * Math.cos(angle),
   )
   // While turning, the reticle and the center-ray hit test must follow the turret, not lead it.
-  if (target) camera.lookAt(car.x - dx * range, target.y, car.z - dz * range)
-  else camera.rotation.set(offset - lift, -angle, 0, "YXZ")
+  const pitch = target
+    ? MathUtils.lerp(offset - lift, Math.atan2(target.y - camera.position.y, radius + range), focus)
+    : offset - lift
+  camera.rotation.set(pitch, -angle, 0, "YXZ")
 }

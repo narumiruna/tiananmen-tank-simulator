@@ -46,7 +46,13 @@ export function controls(
   const keys = new Set<string>()
   const initialView = {
     overhead: false,
+    assisted: false,
     cursor: undefined as OverheadAim | undefined,
+    // Only player input moves this point. Camera tracking and driving must not break a lock.
+    aimX: 0,
+    aimY: 0,
+    aimTime: -Infinity,
+    aimSource: "direct" as "direct" | "mouse" | "touch",
     orbit: -startHeading,
     orbiting: false,
     height: 0,
@@ -58,7 +64,11 @@ export function controls(
   const view = { ...initialView }
   const driveStick = bindStick(get("#driveStick"), paused)
   const aimStick = bindStick(get("#aimStick"), paused, ({ x, y }) => {
-    if (view.overhead) view.cursor = { dx: x, dy: y }
+    if (view.overhead) {
+      view.cursor = { dx: x, dy: y }
+      view.aimTime = performance.now()
+      view.aimSource = "direct"
+    }
   })
   const locked = () => document.pointerLockElement === canvas
   let right: { id: number; x: number; y: number; dragged: boolean } | undefined
@@ -85,10 +95,16 @@ export function controls(
     previousX = undefined
     canvas.toggleAttribute("data-aiming", active)
   }
-  function aim(dx: number, dy: number) {
+  function aim(dx: number, dy: number, source: typeof view.aimSource = "direct") {
+    if (!dx && !dy) return
     setAim(true)
-    car.azimuth += dx * 0.0026
-    view.height = MathUtils.clamp(view.height + dy * 0.0017, minHeight, maxHeight)
+    view.aimTime = performance.now()
+    view.aimSource = source
+    view.aimX += dx
+    view.aimY += dy
+    const scale = source === "mouse" ? mouseDelta(1) : source === "touch" ? 2.4 : 1
+    car.azimuth += dx * scale * 0.0026
+    view.height = MathUtils.clamp(view.height + dy * scale * 0.0017, minHeight, maxHeight)
   }
   function aimKeys(dt: number) {
     const dx = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))
@@ -331,10 +347,17 @@ export function controls(
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onmousemove = (e) => {
-    if (!paused() && locked() && view.aiming) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
+    if (!paused() && locked() && view.aiming) aim(e.movementX, e.movementY, "mouse")
   }
   function point(e: PointerEvent) {
-    if (!aimStick.value.lengthSq()) view.cursor = { x: e.clientX, y: e.clientY }
+    if (aimStick.value.lengthSq()) return
+    const { clientX: x, clientY: y } = e
+    if (view.cursor && "x" in view.cursor && x === view.cursor.x && y === view.cursor.y) return
+    view.cursor = { x, y }
+    view.aimX = x
+    view.aimY = y
+    view.aimTime = performance.now()
+    view.aimSource = e.pointerType === "mouse" ? "mouse" : "touch"
   }
   canvas.onpointerenter = (e) => {
     if (view.overhead && !paused() && e.pointerType === "mouse") point(e)
@@ -409,7 +432,7 @@ export function controls(
     if (finger) {
       const dx = e.clientX - finger.x
       if (touches.size > 1) orbit(dx * 0.5, (e.clientY - finger.y) * 0.5)
-      else if (!orbitGesture) aim(dx * 2.4, (e.clientY - finger.y) * 2.4)
+      else if (!orbitGesture) aim(dx, e.clientY - finger.y, "touch")
       finger.x = e.clientX
       finger.y = e.clientY
     } else if (right && e.pointerId === right.id) {
@@ -423,7 +446,7 @@ export function controls(
         }
       }
     } else if (e.pointerType === "mouse" && view.aiming) {
-      if (e.buttons & 1) aim(mouseDelta(e.movementX), mouseDelta(e.movementY))
+      if (e.buttons & 1) aim(e.movementX, e.movementY, "mouse")
     } else if (e.pointerType === "mouse") {
       if (previousX !== undefined) car.azimuth += mouseDelta(e.clientX - previousX) * 0.006
       previousX = e.clientX

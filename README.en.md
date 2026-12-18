@@ -19,9 +19,9 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
-**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. When enabled, the cannon tracks the nearest eligible enemy without steering the vehicle. In **Survival Mode**, it keeps a valid target until another enemy is about 10% closer. The camera and turret turn together. You still fire manually. Shots follow the reticle, even during the turn. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
+**Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. With auto-aim on, hold your aim briefly near an enemy to track the eligible target closest to the reticle. Sweeping past an enemy does not lock on. Small movements keep the lock. Move the mouse 10 px or your finger 14 px from the lock position to release it. Move out of range and back before locking onto the same enemy again.
 
-In either survival mode, push the right stick past its center dead zone to override auto-aim. When you release or center it, tracking resumes only if auto-aim is on and there’s an eligible target. Otherwise, the cannon keeps pointing in the last direction you aimed.
+In either survival mode, push the right stick to aim manually. Release it to assist only near the current aim point or direction. In **Survival Mode**, enter aiming mode and fire manually. The turret and camera turn together, and shots follow the reticle. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
 
 **Mouse sensitivity:** In **Game Options**, use the slider to adjust how fast you aim, turn the turret, and look around by dragging with the right mouse button in **Survival Mode** and **Free Mode**. The range is 25% to 200% in steps of 5%. The default is 100%. The browser saves your setting. It does not affect Overhead Survival, mouse wheel zoom, keyboard controls, or touch controls.
 
@@ -50,7 +50,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
 - Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed.
 - On touchscreens, use both sticks at once. The left stick moves the vehicle in the direction you push on screen. The right stick sets the firing direction, not the turn rate. The game accounts for the camera angle, so pushing up and right always aims toward the upper right of the screen. Release it to keep that direction unless auto-aim resumes.
-- With auto-aim off or no eligible target, you can also point with the mouse or touch the scene to aim independently of movement. The pointer stays unlocked. The cannon fires continuously with unlimited ammo. There’s no **Fire** button.
+- You can also point with the mouse or touch the scene to aim independently of movement. The pointer stays unlocked. The cannon fires continuously with unlimited ammo. There’s no **Fire** button.
 - Right-click to throw the Red Book at the cursor without stopping auto-fire.
 
 ### Developer mode
