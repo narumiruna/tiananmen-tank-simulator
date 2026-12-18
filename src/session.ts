@@ -183,6 +183,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   let lastViewAngle = 0
   function follow(dt: number) {
+    view.assisted = !!survival && preferences.autoAim
     if (view.initial && (car.speed || car.turnRate)) {
       view.orbit = T.MathUtils.damp(view.orbit, 0, 2.3, dt)
       if (Math.abs(view.orbit) < 0.002) {
@@ -247,7 +248,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     let angle = overhead ? car.azimuth : follow(dt)
     const target = paused ? undefined : survival?.aim(input, now)
     // Ease the framing for 100 ms, but give steering back on the release frame.
-    focus = T.MathUtils.clamp(focus + (target ? 10 : -10) * dt, 0, 1)
+    focus = preferences.autoAim ? T.MathUtils.clamp(focus + (target ? 10 : -10) * dt, 0, 1) : 0
     if (target) {
       focusPoint.copy(target)
       const bearing = Math.atan2(target.x - car.x, car.z - target.z)
@@ -337,7 +338,6 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   function begin(create: CreateSurvival) {
     view.overhead = !!overhead
-    view.assisted = preferences.autoAim && !overhead
     game.toggleAttribute("data-survival", true)
     game.toggleAttribute("data-overhead", view.overhead)
     world.pedestrians.visible = false

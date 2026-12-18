@@ -19,6 +19,8 @@ Open the URL that Vite prints. To preview the production build, run `npm run bui
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
+**Adjust settings during play:** In any mode, open **Game Options** from the pause menu. Choose **Back to Pause Menu** or press `Esc` once to return focus to **Game Options** without resuming. Both menus share the same settings. Mouse sensitivity, auto-aim, damage numbers and health bars take effect when you resume in a mode that uses them.
+
 **Auto-aim:** Toggle it in **Game Options**. It defaults to off on desktops and on for phones and other touch-first devices. The browser remembers your choice. With auto-aim on, hold your aim briefly near an enemy to track the eligible target closest to the reticle. Sweeping past an enemy does not lock on. Small movements keep the lock. Move the mouse 10 px or your finger 14 px from the lock position to release it. Move out of range and back before locking onto the same enemy again.
 
 In either survival mode, push the right stick to aim manually. Release it to assist only near the current aim point or direction. In **Survival Mode**, enter aiming mode and fire manually. The turret and camera turn together, and shots follow the reticle. **Overhead Survival** keeps firing automatically. **Free Mode** always uses manual aim.
@@ -37,7 +39,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 - Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
 - Each book explosion deals 500 damage to every zombie and boss within 15 m. Aim at an enemy to target the ground at its feet. The book does not track moving enemies.
-- **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. **Limit ammo** in **Game Options** applies only to **Survival Mode**. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
+- **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. **Limit ammo** in **Game Options** takes effect the next time you enter, restart or retry **Survival Mode**. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
 - Survival Mode uses the current ammo setting when you start, resume, or retry a run. Switching to unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume Survival Mode, select **Resume** and aim by dragging or using the arrow keys.
 - **Restart:** In either survival mode, open the pause menu and choose **Restart**. Choose **Cancel** or press `Esc` to stay paused without losing progress. Confirm to start at wave 1 and replace only this mode’s save. Your best scores, options, and active design stay the same.
@@ -46,7 +48,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 
 ### Overhead Survival
 
-- In **Game Options** → **Overhead Survival view**, choose 60° perspective (default), 90° top-down perspective, or 45° orthographic (2.5D). The game remembers your choice.
+- In **Game Options** → **Overhead Survival view**, choose 60° perspective (default), 90° top-down perspective, or 45° orthographic (2.5D). The game saves your choice for the next time you enter Overhead Survival.
 - The camera follows the vehicle with north always up. Scroll to zoom. Press `Esc` to pause.
 - Use `W`, `A`, `S`, and `D` to move up, left, down, and right on the screen. Diagonal movement uses the same speed.
 - On touchscreens, use both sticks at once. The left stick moves the vehicle in the direction you push on screen. The right stick sets the firing direction, not the turn rate. The game accounts for the camera angle, so pushing up and right always aims toward the upper right of the screen. Release it to keep that direction unless auto-aim resumes.
@@ -59,7 +61,7 @@ Developer settings apply to **Survival Mode** only. They do not affect **Overhea
 
 At the bottom of **Game Options**, enable **Developer mode** to adjust player stats, upgrades, supplies, and waves. The preview shows stats at maximum rank as you edit. Unlimited ammo leaves 31 fields editable. Enable **Limit ammo** for all [37 fields, units, ranges, and steps](docs/prd/survival-mode.md#開發者模式數值限制) (Traditional Chinese). Disabled fields retain their last applied values.
 
-- The switch and your edits take effect only when you select **Apply settings**. **Restore defaults** changes only the draft. Press `Esc` to discard it. Scroll through upgrade cards on mobile or press the matching number key (up to `9`).
+- Select **Apply settings** to save your edits. They take effect the next time you enter Survival Mode from the main menu. **Restore defaults** changes only the draft. Press `Esc` to discard it. Scroll through upgrade cards on mobile or press the matching number key (up to `9`).
 - Test runs have a separate save and never count toward your best score. Matching values resume the run. If values differ, you’ll be asked to confirm a restart before play. Changing **Limit ammo** alone won’t restart the run.
 - Returning to the menu keeps the switch as set. Reloading turns it off but keeps the last applied values in your browser. To resume normal play, turn developer mode off and apply.
 

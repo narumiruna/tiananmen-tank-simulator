@@ -8,7 +8,6 @@ import { preferences, setupOptions } from "./survival/options"
 if (import.meta.hot) connectBridge()
 
 setupLanguage()
-setupOptions()
 
 const menu = get("#menu")
 const game = get("#game")
@@ -48,6 +47,19 @@ audio.onclick = () => {
     // The toggle still applies to the current page.
   }
 }
+
+function updateAimHelp(survival: boolean) {
+  for (const id of ["aimInput", "overheadAim"]) {
+    get(`#${id}`).dataset.i18n = survival && preferences.autoAim ? "autoAimInput" : id
+  }
+}
+
+setupOptions(() => {
+  if (game.hasAttribute("data-survival")) {
+    updateAimHelp(true)
+    translate(get("#pauseDialog"))
+  }
+})
 
 function backToMenu() {
   session?.stop()
@@ -97,9 +109,7 @@ async function play(button: HTMLButtonElement) {
     for (const { element, label } of modeLabels) {
       element.dataset.label = button === overhead ? element.dataset.overheadLabel : label
     }
-    for (const id of ["aimInput", "overheadAim"]) {
-      get(`#${id}`).dataset.i18n = survival && preferences.autoAim ? "autoAimInput" : id
-    }
+    updateAimHelp(!!survival)
     translate(game)
     session.start(survival?.create, design, button === overhead)
     opener = button
@@ -118,7 +128,7 @@ async function play(button: HTMLButtonElement) {
 }
 
 // Back restores focus here while Enter may still be repeating.
-for (const button of buttons) {
+for (const button of [...buttons, get<HTMLButtonElement>("#pauseOptions")]) {
   button.onkeydown = (event) => {
     if (event.key === "Enter" && event.repeat) event.preventDefault()
   }

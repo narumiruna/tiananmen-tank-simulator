@@ -144,14 +144,17 @@ function showRules() {
   )
 }
 
-export function setupOptions() {
+export function setupOptions(onAimChange?: () => void) {
   const dialog = get<HTMLDialogElement>("#optionsDialog")
   const bars = get<HTMLInputElement>("#bars")
   bars.checked = preferences.bars
   bars.onchange = () => set("bars", bars.checked)
   const autoAim = get<HTMLInputElement>("#autoAim")
   autoAim.checked = preferences.autoAim
-  autoAim.onchange = () => set("autoAim", autoAim.checked)
+  autoAim.onchange = () => {
+    set("autoAim", autoAim.checked)
+    onAimChange?.()
+  }
   const sensitivity = get<HTMLInputElement>("#mouseSensitivity")
   const sensitivityValue = get("#mouseSensitivityValue")
   function showSensitivity() {
@@ -183,7 +186,13 @@ export function setupOptions() {
     input.checked = value === preferences.numbers
     input.onchange = () => set("numbers", value)
   }
-  get("#options").onclick = () => {
+  const main = get("#options")
+  const pause = get("#pauseOptions")
+  main.onclick = () => open(main)
+  pause.onclick = () => open(pause)
+
+  function open(button: HTMLElement) {
+    get("#back").textContent = button === pause ? m.backToPause : m.backToMenu
     showRules()
     syncDeveloper = openDeveloper(
       saved,
@@ -199,6 +208,8 @@ export function setupOptions() {
       },
     )
     for (const input of radios) input.autofocus = input.checked
+    // Touch and pointer clicks don't focus buttons in every browser.
+    button.focus()
     dialog.showModal()
     get(".scrollPanel", dialog).scrollTop = 0
   }
