@@ -1369,6 +1369,43 @@ for (const mode of ["free", "start"]) {
   })
 }
 
+test("free mode: hold-to-fire starts on the second press and stops on release", async ({
+  page,
+}) => {
+  await page.locator("#free").click()
+  const stage = page.locator("#stage")
+  await expect(stage).toBeFocused()
+  const reticle = page.locator("#reticle")
+  const shots = await reticle.evaluateHandle((el) => {
+    const state = { count: 0 }
+    new MutationObserver(() => {
+      const burst = el.getAttribute("data-burst")
+      if (burst === "pending" || burst === "miss") state.count++
+    }).observe(el, { attributes: true, attributeFilter: ["data-burst"] })
+    return state
+  })
+
+  await page.mouse.move(480, 320)
+  await page.mouse.down()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  await page.mouse.move(510, 320)
+  await page.mouse.up()
+  expect(await shots.evaluate((s) => s.count)).toBe(0)
+  await page.mouse.click(510, 320)
+  await page.waitForFunction((s) => s.count === 1, shots)
+  await expect(reticle).not.toHaveAttribute("data-burst")
+
+  await page.mouse.down()
+  await page.waitForFunction((s) => s.count >= 3, shots)
+  // Holding right changes the left release from pointerup to pointermove.
+  await page.mouse.down({ button: "right" })
+  await page.mouse.up()
+  const after = await shots.evaluate((s) => s.count)
+  await expect(reticle).not.toHaveAttribute("data-burst")
+  expect(await shots.evaluate((s) => s.count)).toBe(after)
+  await page.mouse.up({ button: "right" })
+})
+
 test("free mode shows the left-click hint only while the pointer is locked", async ({ page }) => {
   await page.locator("#free").click()
   const stage = page.locator("#stage")
@@ -1502,6 +1539,57 @@ test("an empty cannon still allows a throw; upgrades freeze it and retry clears 
   await page.locator("#retry").click()
   await expect(page.locator("#bookHud")).toHaveAttribute("data-cooldown", "0")
   expect(await page.evaluate(() => window.run.book.checkpoint())).toBeUndefined()
+})
+
+test("survival: hold-to-fire respects upgrades and ammo while driving and aiming", async ({
+  page,
+}) => {
+  await setAmmoLimit(page, true)
+  await start(page)
+  const stage = page.locator("#stage")
+  await stage.click()
+  await expect(stage).toHaveAttribute("data-locked", "")
+  const shots = await page.evaluateHandle(() => {
+    const { run } = window
+    const { progress } = run
+    progress.ranks.rate = 5
+    progress.ammo = 2
+    const state = { refillStart: run.time, times: [] as number[] }
+    const fire = progress.fire.bind(progress)
+    progress.fire = () => {
+      if (!fire()) return false
+      state.times.push(run.time)
+      return true
+    }
+    return state
+  })
+  const before = await page.evaluate(() => ({ z: window.car.z, angle: window.car.azimuth }))
+  await page.keyboard.down("w")
+  await page.mouse.down()
+  await stage.evaluate((el) => el.dispatchEvent(new MouseEvent("mousemove", { movementX: 100 })))
+  await page.waitForFunction((s) => s.times.length >= 2, shots)
+  await page.keyboard.up("w")
+  const [first, second] = (await shots.jsonValue()).times
+  // The first frame after cooldown can be up to one 100 ms simulation step late.
+  expect(second - first).toBeGreaterThanOrEqual(1 / 1.8 - 1e-9)
+  expect(second - first).toBeLessThanOrEqual(1 / 1.8 + 0.1)
+  expect(await page.evaluate(() => window.car.z)).not.toBe(before.z)
+  expect(await page.evaluate(() => window.car.azimuth)).not.toBe(before.angle)
+  await expect(page.locator("#ammo")).toHaveText("0/10")
+
+  // Still held: wait for the next round to regenerate and fire, not just the cooldown.
+  await page.waitForFunction((s) => s.times.length >= 3, shots)
+  const { refillStart, times } = await shots.jsonValue()
+  expect(times[2] - refillStart).toBeGreaterThanOrEqual(4 - 1e-9)
+  await page.keyboard.press("Tab")
+  await expect(stage).not.toHaveAttribute("data-locked")
+  const time = await page.evaluate(() => {
+    window.run.progress.ammo = 5
+    return window.run.time
+  })
+  await page.waitForFunction((t) => window.run.time > t + 1, time)
+  await page.mouse.up()
+  expect((await shots.jsonValue()).times).toHaveLength(3)
 })
 
 test("a locked right click throws without consuming ammunition or blocking cannon fire", async ({

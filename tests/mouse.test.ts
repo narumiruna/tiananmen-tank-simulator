@@ -11,21 +11,104 @@ afterEach(() => {
 
 function setup(percent: number) {
   preferences.mouseSensitivity = percent
-  vi.stubGlobal("window", new EventTarget())
-  vi.stubGlobal("document", {
-    addEventListener() {},
-    querySelector: () => new EventTarget(),
-    querySelectorAll: () => [],
-  })
+  const pause = new EventTarget()
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { clearTimeout() {} }))
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), {
+      exitPointerLock: () => Object.assign(document, { pointerLockElement: null }),
+      querySelector: (id: string) =>
+        id === "#pause" ? pause : Object.assign(new EventTarget(), { dataset: {}, showModal() {} }),
+      querySelectorAll: () => [],
+    }),
+  )
   const canvas = Object.assign(new EventTarget(), {
     requestPointerLock() {},
+    focus() {},
     setPointerCapture() {},
     toggleAttribute() {},
   }) as HTMLCanvasElement
   const car = new Simulation()
-  const { view } = controls(canvas, car, new Engine(), () => {})
-  return { canvas, car, view }
+  const input = controls(canvas, car, new Engine(), () => {})
+  return { canvas, car, view: input.view, input, pause }
 }
+
+function mouseButton(button: number, buttons: number) {
+  return { pointerType: "mouse", pointerId: 1, button, buttons } as PointerEvent
+}
+
+test("only a fresh locked press fires, once for a quick click and repeatedly for a hold", () => {
+  const { canvas, input } = setup(100)
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  canvas.onpointermove?.(mouseButton(-1, 1))
+  expect(input.takeShot()).toBe(false)
+  Object.assign(document, { pointerLockElement: canvas })
+  canvas.onpointermove?.(mouseButton(-1, 1))
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(false)
+
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(false)
+
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  expect(input.takeShot()).toBe(true)
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(false)
+})
+
+test("releasing left stops fire even if right stays down, and releasing right does not", () => {
+  const { canvas, input } = setup(100)
+  Object.assign(document, { pointerLockElement: canvas })
+  canvas.onpointerdown?.(mouseButton(0, 1))
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointermove?.(mouseButton(2, 3))
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointermove?.(mouseButton(0, 2))
+  expect(input.takeShot()).toBe(false)
+  canvas.onpointermove?.(mouseButton(0, 3))
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointermove?.(mouseButton(2, 1))
+  expect(input.takeShot()).toBe(true)
+  canvas.onpointerup?.(mouseButton(0, 0))
+  expect(input.takeShot()).toBe(false)
+})
+
+const interruptions: Record<string, (game: ReturnType<typeof setup>) => void> = {
+  cancel: ({ canvas }) => canvas.onpointercancel?.(mouseButton(-1, 0)),
+  "capture loss": ({ canvas }) => canvas.onlostpointercapture?.(mouseButton(-1, 0)),
+  blur: () => window.dispatchEvent(new Event("blur")),
+  unlock() {
+    document.exitPointerLock()
+    document.dispatchEvent(new Event("pointerlockchange"))
+  },
+  "hidden tab"() {
+    Object.assign(document, { hidden: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+    Object.assign(document, { hidden: false })
+  },
+  pause: ({ pause }) => pause.dispatchEvent(new Event("click")),
+  upgrade({ input, canvas }) {
+    input.suspend()
+    input.resume()
+    Object.assign(document, { pointerLockElement: canvas })
+    document.dispatchEvent(new Event("pointerlockchange"))
+  },
+}
+
+test.each(Object.entries(interruptions))(
+  "%s discards pending and held mouse fire",
+  (_, interrupt) => {
+    const game = setup(100)
+    Object.assign(document, { pointerLockElement: game.canvas })
+    game.canvas.onpointerdown?.(mouseButton(0, 1))
+    interrupt(game)
+    game.canvas.onpointermove?.(mouseButton(-1, 1))
+    expect(game.input.takeShot()).toBe(false)
+  },
+)
 
 test.each([25, 100, 200])("mouse rotation scales at %i percent sensitivity", (percent) => {
   const { canvas, car, view } = setup(percent)
