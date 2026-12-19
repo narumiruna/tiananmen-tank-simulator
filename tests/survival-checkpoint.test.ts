@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { flagZ, monumentZ, Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
-import { enemyAt } from "../src/survival/enemies"
+import { enemyAt, leader } from "../src/survival/enemies"
 import { rules } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
 
@@ -22,6 +22,19 @@ function fixture() {
   const run = new Run(() => 0.25)
   run.step(1, car, neverVisible)
   return { records, access, store, car, run }
+}
+
+function majorFixture(wave: number) {
+  const setup = fixture()
+  const { car, run } = setup
+  run.wave = wave
+  run.cleared = wave - 1
+  const random = () => 0.25
+  const { kind, boss } = leader(wave, random)
+  const source = enemyAt({ x: 20, z: 20 }, car, wave, run.time, random, kind, boss)
+  if (!source.encounter) throw new Error("Missing encounter")
+  run.enemies = [source, run.enemies[0]]
+  return { ...setup, source, encounter: source.encounter }
 }
 
 describe("survival checkpoints", () => {
@@ -222,6 +235,192 @@ describe("survival checkpoints", () => {
     restored.restore(save.run)
     expect(restored.checkpoint()).toEqual(run.checkpoint())
     expect(restored.effects[0].source).toBe(restored.boss)
+  })
+
+  it.each([
+    [5, 1],
+    [10, 1],
+    [15, 1],
+    [20, 1],
+    [25, 1],
+    [30, 1],
+    [35, 1],
+    [40, 1],
+    [45, 1],
+    [45, 2],
+    [50, 1],
+    [50, 2],
+    [55, 1],
+    [55, 2],
+    [55, 3],
+    [55, 4],
+    [60, 1],
+  ])("resumes wave %i phase %i without rerolling a major", (wave, phase) => {
+    const { car, store, run, source, encounter } = majorFixture(wave)
+    expect(encounter.enhanced).toBe(wave >= 60)
+    encounter.phase = phase
+    if (phase > 1) encounter.revives = 0
+    expect(encounter.revives).toBe(wave === 50 && phase === 1 ? 1 : 0)
+    if (wave === 35) encounter.hiddenUntil = run.time + 2
+    if (phase > 1) encounter.transitionUntil = run.time + 1
+    source.hp -= 123
+    source.abilityIndex = 1
+    run.enemies[1].buffUntil = run.time + 4
+    for (const kind of source.abilities) {
+      run.effects.push({
+        kind,
+        source,
+        x: car.x,
+        z: car.z,
+        origin: { x: source.x, z: source.z },
+        radius: 5,
+        start: run.time,
+        active: run.time + 1,
+        end: run.time + 3,
+        next: run.time + 2,
+      })
+    }
+    store.write(car, run)
+    const saved = store.load()
+    if (!saved) throw new Error("Missing major save")
+    const restored = new Run(() => 0.99)
+    restored.restore(saved.run)
+    expect(restored.boss).toEqual(source)
+    expect(restored.enemies[1].buffUntil).toBe(run.time + 4)
+    expect(restored.effects).toEqual(run.effects)
+    for (const effect of restored.effects) expect(effect.source).toBe(restored.boss)
+  })
+
+  it("isolates mutable encounter state at checkpoint and restore", () => {
+    const { run, encounter } = majorFixture(50)
+    const snapshot = run.checkpoint()
+    expect(snapshot.sources[0].encounter).not.toBe(encounter)
+    run.restore(snapshot)
+    expect(run.boss?.encounter).not.toBe(snapshot.sources[0].encounter)
+  })
+
+  it("keeps separate enhanced encounters in the survival and overhead slots", () => {
+    const { car, access, run, store } = majorFixture(60)
+    const overhead = createSurvivalSave(gameSaveKey("/game/", "overhead"), access, "overhead")
+    const random = () => 0.9
+    const other = new Run(random, false, "overhead")
+    other.wave = 60
+    other.cleared = 59
+    const { kind, boss } = leader(other.wave, random)
+    other.enemies.push(enemyAt({ x: 5, z: 6 }, car, other.wave, other.time, random, kind, boss))
+    expect(other.boss?.boss).not.toBe(run.boss?.boss)
+    store.write(car, run)
+    overhead.write(car, other)
+    const saved = overhead.load()
+    if (!saved) throw new Error("Missing overhead encounter")
+    const restored = new Run(() => 0, false, "overhead")
+    restored.restore(saved.run)
+    expect(restored.boss).toEqual(other.boss)
+    expect(store.load()?.run).toEqual(run.checkpoint())
+    run.enemies.push(...other.enemies)
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
+  })
+
+  it.each(["behemoth", "mother", "plague", "abomination", "mutant"] as const)(
+    "keeps a legacy %s fight without encounter state",
+    (boss) => {
+      const { car, store, run } = fixture()
+      const source = enemyAt({ x: 20, z: 20 }, car, 5, run.time, () => 0.25, "brute", boss)
+      run.enemies = [source]
+      store.write(car, run)
+      const saved = store.load()
+      if (!saved) throw new Error("Missing legacy save")
+      const restored = new Run()
+      restored.restore(saved.run)
+      expect(restored.boss).toEqual(source)
+      expect(restored.boss?.encounter).toBeUndefined()
+    },
+  )
+
+  it("keeps lingering attacks from a defeated major alongside the next boss", () => {
+    const { car, store, run, records } = majorFixture(60)
+    const { source: dead, encounter } = majorFixture(55)
+    dead.hp = 0
+    encounter.phase = 4
+    run.effects.push({
+      kind: "sunfall",
+      source: dead,
+      x: 0,
+      z: 0,
+      origin: { x: dead.x, z: dead.z },
+      radius: 4,
+      start: run.time,
+      active: run.time,
+      end: run.time + 3,
+      next: Infinity,
+    })
+    store.write(car, run)
+    const saved = store.load()
+    if (!saved) throw new Error("Missing lingering attack")
+    const restored = new Run()
+    restored.restore(saved.run)
+    expect(restored.effects[0].source).toEqual(dead)
+    expect(restored.enemies).not.toContain(restored.effects[0].source)
+    expect(restored.boss).toEqual(run.boss)
+    for (const change of [
+      { kind: "phaseChange" },
+      { kind: "sonic", radius: 1e12 },
+      { kind: "leap", active: run.time },
+    ]) {
+      const effects = [{ ...saved.run.effects[0], ...change }]
+      records.set(key, JSON.stringify({ pose: car, run: { ...saved.run, effects } }))
+      expect(store.load()).toBeUndefined()
+    }
+    encounter.phase = 5
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
+  })
+
+  it("rejects invalid encounters, ability lists and buff timers", () => {
+    const { records, car, store, run, source } = majorFixture(50)
+    const state = run.checkpoint()
+    const regular = run.enemies[1]
+    const { encounter, abilities } = source
+    for (const change of [
+      { encounter: undefined },
+      { encounter: null },
+      { encounter: [] },
+      { encounter: { ...encounter, extra: true } },
+      { encounter: { ...encounter, enhanced: 1 } },
+      { encounter: { ...encounter, hiddenUntil: -1 } },
+      { encounter: { ...encounter, transitionUntil: Infinity } },
+      { encounter: { ...encounter, phase: 0 } },
+      { encounter: { ...encounter, phase: 1.5 } },
+      { encounter: { ...encounter, phase: 2 } },
+      { encounter: { ...encounter, revives: 0 } },
+      { encounter: { ...encounter, revives: 2 } },
+      { major: false },
+      { abilities: [] },
+      { abilities: [...abilities].reverse() },
+      { abilities: [...abilities, "dash"] },
+      { ...regular, encounter },
+      { ...regular, encounter: undefined, buffUntil: -1 },
+      { ...regular, encounter: undefined, buffUntil: "2" },
+      { buffUntil: 1 },
+    ]) {
+      const sources = [{ ...source, ...change }, regular]
+      records.set(key, JSON.stringify({ pose: car, run: { ...state, sources } }))
+      expect(store.load(), JSON.stringify(change)).toBeUndefined()
+    }
+  })
+
+  it.each([
+    [5, 2, 0],
+    [45, 3, 0],
+    [50, 3, 0],
+    [55, 5, 0],
+    [55, 1, 1],
+  ])("rejects wave %i phase %i with %i revives", (wave, phase, revives) => {
+    const { car, store, run, encounter } = majorFixture(wave)
+    Object.assign(encounter, { phase, revives })
+    store.write(car, run)
+    expect(store.load()).toBeUndefined()
   })
 
   it("rejects extra regular enemies and multiple living bosses", () => {

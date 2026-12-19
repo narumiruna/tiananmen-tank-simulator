@@ -310,7 +310,7 @@ export function drawEnemy(
     light(glow, sway + 0.065, head - 0.48 - open / 2, lean + 0.45, 0.05, 0.24, 0.046)
   }
 
-  if (!boss) return
+  if (!boss || enemy.encounter) return
   // Boss crests extend above the horde and read from the overhead view too.
   for (let side = -1; side <= 1; side += 2) {
     if (boss === "king") {

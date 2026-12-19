@@ -231,5 +231,5 @@ test("custom wave quotas, a partial last batch, summons and the boss slot share 
   run.enemies.shift()
   step(0)
   expect(run.enemies).toHaveLength(4)
-  expect(run.boss).toMatchObject({ boss: "behemoth", major: true })
+  expect(run.boss).toMatchObject({ boss: "exemplar", major: true })
 })

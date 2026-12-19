@@ -99,6 +99,11 @@
   background: var(--danger);
   transform: rotate(45deg);
 }
+#bossStatus:not(:empty) {
+  color: var(--gold);
+  font-size: max(0.75rem, 0.85em);
+  margin-top: 2px;
+}
 #bossHp {
   --fill: var(--danger);
   margin-top: 6px;
@@ -271,7 +276,7 @@ progress::-moz-progress-bar {
 @media (max-width: 690px) {
   #events {
     top: 46px;
-    width: min(216px, 100% - 260px);
+    width: min(244px, 100% - 260px);
   }
 }
 @media (max-width: 540px) and (orientation: portrait) {
@@ -312,6 +317,16 @@ progress::-moz-progress-bar {
     top: 140px;
   }
 }
+/* Leave space for the Japanese wave label and three digits beside the controls. */
+@media (max-width: 360px) {
+  #runStatus {
+    min-height: 42px;
+    padding-inline: 5px;
+  }
+  .wave {
+    font-size: 0.8rem;
+  }
+}
 @media (max-width: 540px) and (orientation: portrait) and (max-height: 565px) {
   #resources {
     justify-self: end;
@@ -332,6 +347,20 @@ progress::-moz-progress-bar {
     max-width: min(440px, 100% - 330px);
     padding: 4px;
     font-size: 0.76rem;
+  }
+}
+
+/* Keep the phase line and its warning above the reticle on short phones. */
+@media (max-height: 360px) and (orientation: landscape) {
+  #events {
+    line-height: 1.15;
+  }
+  #boss {
+    padding-block: 3px;
+  }
+  #bossHp {
+    height: 5px;
+    margin-top: 3px;
   }
 }
 

@@ -1,6 +1,15 @@
 import { BookThrow, bookDamage, bookRadius } from "../book"
 import { footprint } from "../footprint"
 import { clear, contactHeading, type Position, type Simulation } from "../game"
+import {
+  attackDamage,
+  castMajor,
+  hasNextPhase,
+  inEffect,
+  nextPhase,
+  resolveMajor,
+  warning,
+} from "./encounters"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
 import { direct, distance, Paths } from "./paths"
 import { Progress } from "./progress"
@@ -30,6 +39,14 @@ export const burstDuration = 0.32
 
 type Visible = (p: Position, radius?: number) => boolean
 const epsilon = 1e-9
+
+function copyEnemy(enemy: Enemy): Enemy {
+  return {
+    ...enemy,
+    abilities: [...enemy.abilities],
+    encounter: enemy.encounter && { ...enemy.encounter },
+  }
+}
 
 export class Run {
   readonly overhead: boolean
@@ -100,7 +117,7 @@ export class Run {
       book: this.book.checkpoint(),
       shots: this.overhead ? this.shots.map((shot) => ({ ...shot })) : undefined,
       living: this.enemies.length,
-      sources: sources.map((source) => ({ ...source, abilities: [...source.abilities] })),
+      sources: sources.map(copyEnemy),
       effects,
     }
   }
@@ -120,7 +137,7 @@ export class Run {
       : []
     this.lastShot = -Infinity
     this.finalLevelFrom = this.progress.level
-    const sources = state.sources.map((source) => ({ ...source, abilities: [...source.abilities] }))
+    const sources = state.sources.map(copyEnemy)
     this.enemies = sources.slice(0, state.living)
     this.effects = state.effects.map(({ source, next, origin, ...effect }) => ({
       ...effect,
@@ -146,7 +163,29 @@ export class Run {
     return this.wave === this.cleared ? Math.max(0, this.due - this.time) : 0
   }
 
-  get warning(): "arrival" | Ability | null {
+  get targets() {
+    const boss = this.boss
+    return boss?.encounter && this.time < boss.encounter.hiddenUntil
+      ? this.enemies.filter((enemy) => enemy !== boss)
+      : this.enemies
+  }
+
+  get roadblocks() {
+    return this.effects.filter((e) => e.kind === "barricade" && this.time >= e.active)
+  }
+
+  speedScale(car: Position) {
+    const slowed = this.effects.some(
+      (e) =>
+        (e.kind === "domain" || e.kind === "lockdown" || e.kind === "spotlight") &&
+        this.time >= e.active &&
+        inEffect(e, car, this.time),
+    )
+    return (this.progress.stat("speed") / 100) * (slowed ? 0.55 : 1)
+  }
+
+  get warning(): "arrival" | "phaseChange" | Ability | null {
+    if (this.time + epsilon < (this.boss?.encounter?.transitionUntil ?? 0)) return "phaseChange"
     for (const effect of this.effects) {
       if (effect.kind !== "spit" && this.time + epsilon < effect.active) return effect.kind
     }
@@ -233,13 +272,18 @@ export class Run {
       this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
       this.lastShot = this.time - dt
     }
-    const impacts = this.overhead ? advanceShots(this.shots, this.enemies, dt, car) : []
+    const impacts = this.overhead ? advanceShots(this.shots, this.targets, dt, car) : []
     if (impact) impacts.push(impact)
     const body = Math.abs(car.speed) > 0.5 ? footprint(car.heading) : undefined
     let xp = 0
     for (const enemy of this.enemies) {
       // Resolve both sides of a contact before deciding who survived.
       const exploded = enemy.hp > 0 && this.attack(enemy, car, dt)
+      if (
+        enemy.encounter &&
+        this.time + epsilon < Math.max(enemy.encounter.hiddenUntil, enemy.encounter.transitionUntil)
+      )
+        continue
       if (blast && distance(blast, enemy) <= bookRadius) this.hit(enemy, bookDamage)
       for (const point of impacts) {
         if (distance(point, enemy) <= this.progress.stat("radius"))
@@ -254,6 +298,10 @@ export class Run {
         enemy.crushAt = this.time + 0.35
       }
       if (enemy.hp <= 0) {
+        if (nextPhase(enemy, this.time)) {
+          this.effects = this.effects.filter((e) => e.source !== enemy)
+          continue
+        }
         xp += enemy.xp
         this.kills++
         if (enemy.boss) {
@@ -279,10 +327,11 @@ export class Run {
 
   private hit(enemy: Enemy, amount: number, car?: Simulation) {
     if (enemy.hp <= 0) return
+    if (enemy.boss === "duality" && enemy.encounter?.phase === 2) amount = Math.ceil(amount / 2)
     enemy.hp = Math.max(0, enemy.hp - amount)
     const hit: Hit = { x: enemy.x, z: enemy.z, enemy, amount, time: this.time }
     // Only this hit can claim the kill, even if other hits share its time.
-    if (car && !enemy.hp) hit.crushHeading = contactHeading(car, enemy)
+    if (car && !enemy.hp && !hasNextPhase(enemy)) hit.crushHeading = contactHeading(car, enemy)
     this.hits.push(hit)
   }
 
@@ -293,7 +342,21 @@ export class Run {
   private attack(enemy: Enemy, car: Simulation, dt: number) {
     const straight = direct(enemy, car)
     if (enemy.boss) {
-      this.special(enemy, car, straight)
+      if (enemy.encounter) {
+        if (this.time + epsilon < enemy.encounter.transitionUntil) return false
+        castMajor(enemy, car, this.time, straight, this.effects, () => this.place(car))
+        const leap = this.effects.find((e) => e.source === enemy && e.kind === "leap")
+        if (leap) {
+          const t = Math.min(1, (this.time - leap.start) / (leap.active - leap.start))
+          enemy.x = leap.origin.x + (leap.x - leap.origin.x) * t
+          enemy.z = leap.origin.z + (leap.z - leap.origin.z) * t
+          return false
+        }
+        if (
+          this.effects.some((e) => e.source === enemy && e.kind !== "dash" && this.time <= e.active)
+        )
+          return false
+      } else this.special(enemy, car, straight)
       const dash = this.effects.find((e) => e.kind === "dash" && e.source === enemy)
       if (dash) {
         const t = Math.min(1, Math.max(0, (this.time - dash.active) / (dash.end - dash.active)))
@@ -304,7 +367,7 @@ export class Run {
           enemy.z = z
         }
         if (this.time + epsilon >= dash.next && distance(enemy, car) <= dash.radius) {
-          this.hurt(enemy.damage)
+          this.hurt(attackDamage(enemy, this.time))
           dash.next = Infinity
           enemy.attackAt = this.time + enemy.interval
         }
@@ -324,7 +387,8 @@ export class Run {
         stance.planted = Math.max(0, stance.planted - dt / 0.18)
         stance.swell = swell
       }
-      this.paths.move(enemy, car, dt * enemy.speed, straight)
+      const speed = enemy.speed * ((enemy.buffUntil ?? 0) > this.time ? 1.5 : 1)
+      this.paths.move(enemy, car, dt * speed, straight)
       return false
     }
     enemy.heading = Math.atan2(car.x - enemy.x, enemy.z - car.z)
@@ -333,7 +397,7 @@ export class Run {
     if (stance && enemy.kind === "walker") stance.hand *= -1
     enemy.attackAt = this.time + enemy.interval
     if (enemy.kind === "spitter") this.effect(enemy, car, "spit", 3, 0.75)
-    else this.hurt(enemy.damage)
+    else this.hurt(attackDamage(enemy, this.time))
     return enemy.kind === "exploder" && !enemy.boss
   }
 
@@ -363,27 +427,15 @@ export class Run {
     delay: number,
     duration = 0.35,
   ) {
-    const active = this.time + delay
-    this.effects.push({
-      kind,
-      radius,
-      source,
-      origin: { x: source.x, z: source.z },
-      x: target.x,
-      z: target.z,
-      start: this.time,
-      active,
-      end: active + duration,
-      next: active,
-    })
+    this.effects.push(warning(source, target, kind, radius, this.time, delay, duration))
   }
 
   private resolveEffects(car: Simulation, visible: Visible) {
     this.effects = this.effects.filter((effect) => {
       const { source, kind } = effect
-      if (this.time + epsilon >= effect.end) return false
-      // Stop summons on clear. A quake that lands on the lethal tick still
-      // counts, as do already launched projectiles, pools and death blasts.
+      if (this.time + epsilon >= effect.end || (source.encounter && !source.hp)) return false
+      // Legacy and mini-boss quakes landing on the lethal tick still count,
+      // as do already launched projectiles, pools and death blasts.
       if (
         !source.hp &&
         (kind === "summon" ||
@@ -400,11 +452,14 @@ export class Run {
         for (let i = 0; i < count; i++) {
           const point = this.place(car, visible)
           if (!point) break
-          const kind = ordinary(this.wave, this.random)
+          const kind = source.boss === "marshal" ? "walker" : ordinary(this.wave, this.random)
           this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind))
         }
+      } else if (source.encounter) {
+        this.hurt(resolveMajor(effect, this.time, this.enemies, car))
+        return true
       } else if (distance(effect, car) <= effect.radius) {
-        this.hurt(kind === "acid" ? Math.round(source.damage / 3) : source.damage)
+        this.hurt(kind === "acid" ? Math.round(source.damage / 3) : attackDamage(source, this.time))
       }
       effect.next = kind === "acid" ? effect.next + 1 : Infinity
       return true

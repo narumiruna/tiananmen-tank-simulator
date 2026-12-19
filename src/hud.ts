@@ -174,7 +174,7 @@ function markers(c: CanvasRenderingContext2D, run: Run) {
     }
   }
   const boss = run.boss
-  if (boss) {
+  if (boss && (boss.encounter?.hiddenUntil ?? 0) <= run.time) {
     c.translate(boss.x * 1.17, boss.z * 1.17)
     c.rotate(Math.PI / 4)
     c.fillStyle = "#d30c39"

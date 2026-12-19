@@ -3,6 +3,9 @@ import type { GameCamera } from "../camera"
 import { preferences } from "../preferences"
 import { pickSurface, type Surface } from "../surfaces"
 import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from "../terrain"
+import { colors, createBossEffects, leapHeight } from "./boss-effects"
+import { createBossProps } from "./boss-props"
+import { effectRadius } from "./encounters"
 import { drawEnemy, type Part, reducedStrike, size, spitMouth } from "./figures"
 import { rules, value } from "./rules"
 import { burstDuration, type Effect, type Enemy, type Run } from "./run"
@@ -13,13 +16,8 @@ const mint = 0x52f3b3
 const dark = 0x14212d
 const maxFalls = 12
 const fallDuration = 0.72
-const colors = {
-  summon: 0xb34bff,
-  quake: 0xff8226,
-  dash: 0xff314b,
-  blast: 0xff3d1d,
-  acid: 0x89e414,
-  spit: 0x89e414,
+function hidden(enemy: Enemy, time: number) {
+  return (enemy.encounter?.hiddenUntil ?? 0) > time
 }
 
 // A seven-segment font shares the same camera-facing quads as health bars.
@@ -58,7 +56,7 @@ function contactShadow() {
 
 // Only warnings near the bridges need individual curved surfaces. Reuse each
 // layer across frames, including when a different effect takes its place.
-function bridgeLayers(root: T.Group, fill: boolean) {
+function bridgeLayers(root: T.Group, fill: boolean, large: boolean) {
   const layers: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>[] = []
   let used = 0
   return {
@@ -68,8 +66,14 @@ function bridgeLayers(root: T.Group, fill: boolean) {
     draw(x: number, z: number, radius: number, lift: number, color: number) {
       let mesh = layers[used++]
       if (!mesh) {
-        // At the largest radius (14), each triangle spans less than 1.5 along z.
-        const geometry = new T.RingGeometry(fill ? 0 : 0.94, 1, 72, fill ? 18 : 1)
+        // Keep triangles short across the crest without paying the 25 m
+        // frenzy cost for every smaller splash in a barrage.
+        const geometry = new T.RingGeometry(
+          fill ? 0 : 0.94,
+          1,
+          large ? 128 : 72,
+          fill ? (large ? 30 : 18) : 1,
+        )
         geometry.rotateX(-Math.PI / 2)
         const material = new T.MeshBasicMaterial({
           transparent: fill,
@@ -192,16 +196,20 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     "Boundaries",
     new T.RingGeometry(0.94, 1, 48).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial(),
-    crowd * 4 + maxSupplies + 1,
+    crowd * 6 + maxSupplies + 48,
   )
   const pool = batch(
     "Hazards",
     new T.CircleGeometry(1, 36).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.36 }),
-    crowd * 2,
+    crowd * 2 + 24,
   )
-  const bridgePools = bridgeLayers(root, true)
-  const bridgeRims = bridgeLayers(root, false)
+  const props = createBossProps(root)
+  const bossEffects = createBossEffects(scene, root, batch, place, rim)
+  const bridges = [false, true].map((large) => ({
+    pools: bridgeLayers(root, true, large),
+    rims: bridgeLayers(root, false, large),
+  }))
   const drop = batch(
     "Spores",
     new T.IcosahedronGeometry(0.5),
@@ -209,12 +217,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     // Spit and boss effects may outlive their sources during a wave of bursts.
     crowd * (12 + 8),
   )
-  const mark = batch(
-    "Indicators",
-    new T.BoxGeometry(),
-    new T.MeshBasicMaterial(),
-    maxSupplies * 12 + 10,
-  )
+  const mark = batch("Indicators", new T.BoxGeometry(), new T.MeshBasicMaterial(), maxSupplies * 12)
   const box = batch("Supplies", new T.BoxGeometry(), new T.MeshLambertMaterial(), maxSupplies * 24)
   const streak = batch(
     "Overhead shots",
@@ -240,6 +243,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     frame.rotation.set(tilt, yaw, 0)
     frame.scale.setScalar(scale)
     frame.updateMatrix()
+    return frame
   }
 
   function figures(run: Run, camera: GameCamera, feet?: Map<T.Object3D, T.Vector3[]>) {
@@ -248,10 +252,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     frustum.setFromProjectionMatrix(projection)
     for (const mesh of targets) mesh.count = 0
     for (const enemy of run.enemies) {
+      if (hidden(enemy, run.time)) continue
       const { x, z } = enemy
       const scale = size(enemy)
       const { height } = groundAt(x, z, 0.3)
-      bounds.center.set(x, height + 1.5 * scale, z)
+      const lift = leapHeight(enemy, run, still)
+      bounds.center.set(x, height + lift + 1.5 * scale, z)
       bounds.radius = 2.2 * scale
       if (!frustum.intersectsSphere(bounds)) continue
       let offset = offsets.get(enemy)
@@ -259,7 +265,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         offset = serial++ * 2.4
         offsets.set(enemy, offset)
       }
-      place(x, height, z, scale, Math.PI - enemy.heading)
+      place(x, height + lift, z, scale, Math.PI - enemy.heading)
       drawEnemy(
         enemy,
         run.time,
@@ -357,51 +363,44 @@ export function createHorde(scene: T.Scene, tuning = rules) {
 
   function effect(e: Effect, now: number) {
     if (now < e.start || now >= e.end) return
-    const { x, z, radius, kind, origin } = e
+    const { x, z, kind, origin } = e
+    const radius = effectRadius(e, now)
     const color = colors[kind]
     const warning = now < e.active
     const progress = warning
       ? (now - e.start) / (e.active - e.start)
       : (now - e.active) / (e.end - e.active)
+    if (kind === "sonic" || kind === "tongue" || kind === "dash") {
+      bossEffects.draw(e, warning, progress, radius, still)
+      return
+    }
     const { height, tilt } = groundAt(x, z, 0.4)
     place(x, height + 0.047, z, 1, 0, tilt)
-    const r = radius * (warning ? 1 - 0.88 * progress : 0.12 + 0.85 * progress)
+    const r = radius * (warning ? 1 - 0.88 * progress : still ? 0.84 : 0.12 + 0.85 * progress)
     const inner = warning ? 0xfff6dc : color
     if (
       z - radius < bridgeSouth &&
       z + radius > bridgeNorth &&
       Math.abs(x) - radius < approachWidth / 2
     ) {
-      bridgePools.draw(x, z, radius, 0.047, color)
-      bridgeRims.draw(x, z, radius, 0.058, color)
-      bridgeRims.draw(x, z, r, 0.07, inner)
+      const { pools, rims } = bridges[e.radius > 14 ? 1 : 0]
+      pools.draw(x, z, radius, 0.047, color)
+      rims.draw(x, z, radius, 0.058, color)
+      rims.draw(x, z, r, 0.07, inner)
     } else {
       pool(color, 0, 0, 0, radius, 1, radius)
       rim(color, 0, 0.011, 0, radius, 1, radius)
       rim(inner, 0, 0.023, 0, r, 1, r)
     }
 
-    if (kind === "dash") {
-      const dx = x - origin.x
-      const dz = z - origin.z
-      const length = Math.hypot(dx, dz)
-      const heading = Math.atan2(dx, dz)
-      place(origin.x, height + 0.073, origin.z, 1, heading)
-      for (let side = -1; side <= 1; side += 2) {
-        mark(color, radius * side, 0, length / 2, 0.13, 0.055, length)
-        for (let i = 1; i <= 4; i++)
-          mark(
-            color,
-            side * 0.53,
-            0,
-            (length * i) / 5,
-            1.44,
-            0.21,
-            0.074,
-            Math.PI / 2,
-            -side * 0.69,
-          )
-      }
+    if (
+      kind !== "spit" &&
+      kind !== "acid" &&
+      kind !== "summon" &&
+      kind !== "blast" &&
+      kind !== "quake"
+    ) {
+      bossEffects.draw(e, warning, progress, radius, still)
     } else if (kind === "spit" && warning) {
       const start = groundAt(origin.x, origin.z, 0.3).height + 1.77 * size(e.source)
       // Join the existing arc just beyond the mouth. The locked endpoints keep
@@ -473,8 +472,15 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       (2 * T.MathUtils.clamp(screen * 0.023, 13, 22)) /
       (camera.projectionMatrix.elements[5] * screen)
     function above(enemy: Enemy) {
+      if (hidden(enemy, run.time)) return false
       const { x, z, boss } = enemy
-      frame.position.set(x, groundAt(x, z, 0.3).height + (boss ? 3.25 : 2.64) * size(enemy), z)
+      frame.position.set(
+        x,
+        groundAt(x, z, 0.3).height +
+          leapHeight(enemy, run, still) +
+          (boss ? 3.25 : 2.64) * size(enemy),
+        z,
+      )
       // At 90° a vertical lift alone would draw the bar on the enemy's head.
       if (run.overhead) frame.position.z -= size(enemy)
       const depth = -local.copy(frame.position).applyMatrix4(camera.matrixWorldInverse).z
@@ -510,12 +516,17 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       still = reduced
       for (const mesh of batches) mesh.count = 0
       figures(run, camera)
+      const boss = run.boss
+      props.update(boss, run.time, boss ? leapHeight(boss, run, reduced) : 0)
+      bossEffects.environment(run, camera, reduced)
       for (const enemy of run.enemies) {
+        if (hidden(enemy, run.time)) continue
         const { x, z } = enemy
         const { height, tilt } = groundAt(x, z, 0.3)
         place(x, height + 0.017, z, size(enemy), 0, tilt)
         shade(0x2a2025, 0.16, 0, -0.12, 1.11, 1, 0.9)
         if (enemy.boss) rim(0xff395c, 0, 0.02, 0, 1.18, 1, 1.18)
+        bossEffects.actor(enemy, run.time, reduced)
       }
       for (const shot of run.shots) {
         if (shot.age * shotSpeed < 4.8) continue
@@ -525,9 +536,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       }
       for (const item of run.progress.supplies)
         supply(item.x, item.z, item.kind === "repair", camera, reduced ? 0 : run.time)
-      bridgePools.clear()
-      bridgeRims.clear()
+      for (const { pools, rims } of bridges) {
+        pools.clear()
+        rims.clear()
+      }
       for (const e of run.effects) effect(e, run.time)
+      bossEffects.finish()
       bursts(run)
       // Fallen figures can use spare shadow slots after all live actors and supplies.
       if (reduced) skipFallsThrough = run.time
@@ -561,8 +575,12 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     },
     dispose() {
       root.removeFromParent()
-      bridgePools.dispose()
-      bridgeRims.dispose()
+      props.dispose()
+      bossEffects.dispose()
+      for (const { pools, rims } of bridges) {
+        pools.dispose()
+        rims.dispose()
+      }
       for (const mesh of batches) {
         mesh.dispose()
         mesh.geometry.dispose()

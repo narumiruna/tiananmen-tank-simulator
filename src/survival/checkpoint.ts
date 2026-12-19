@@ -1,6 +1,6 @@
 import { type BookPoint, bookCooldown, flightTime, releaseTime } from "../book"
 import { type DrivePose, validPose } from "../drive-save"
-import { isAbility, isBoss, isKind } from "./enemies"
+import { isAbility, isBoss, isKind, isMajor, majorAbilities } from "./enemies"
 import {
   overheadRules,
   parseTuning,
@@ -91,6 +91,27 @@ function progress(value_: unknown, tuning: Tuning): value_ is State["progress"] 
   )
 }
 
+function validEncounter({ boss, major, abilities, encounter, buffUntil }: Record<string, unknown>) {
+  if (!Array.isArray(abilities)) return false
+  if (buffUntil !== undefined && (boss !== null || !number(buffUntil))) return false
+  if (!isMajor(boss)) {
+    return encounter === undefined && abilities.length <= 4 && abilities.every(isAbility)
+  }
+  if (major !== true || !record(encounter) || Object.keys(encounter).length !== 5) return false
+  const { enhanced, phase, revives, hiddenUntil, transitionUntil } = encounter
+  const phases = boss === "redSun" ? 4 : boss === "duality" || boss === "emperor" ? 2 : 1
+  const expected = majorAbilities[boss]
+  return (
+    typeof enhanced === "boolean" &&
+    integer(phase, 1, phases) &&
+    revives === (boss === "emperor" && phase === 1 ? 1 : 0) &&
+    number(hiddenUntil) &&
+    number(transitionUntil) &&
+    abilities.length === expected.length &&
+    expected.every((ability, index) => abilities[index] === ability)
+  )
+}
+
 function enemy(value: unknown): value is State["sources"][number] {
   return (
     record(value) &&
@@ -106,9 +127,7 @@ function enemy(value: unknown): value is State["sources"][number] {
     number(value.range) &&
     number(value.damage) &&
     number(value.xp) &&
-    Array.isArray(value.abilities) &&
-    value.abilities.length <= 4 &&
-    value.abilities.every(isAbility) &&
+    validEncounter(value) &&
     integer(value.abilityIndex) &&
     number(value.abilityAt) &&
     number(value.attackAt) &&
@@ -153,10 +172,12 @@ function isRun(value: unknown, tuning: Tuning): value is State {
         point(effect.origin) &&
         (isAbility(effect.kind) || effect.kind === "spit") &&
         integer(effect.source, 0, sources.length - 1) &&
-        number(effect.radius, Number.MIN_VALUE) &&
+        number(effect.radius, Number.MIN_VALUE, 30) &&
         number(effect.start, 0, time) &&
         number(effect.active, effect.start) &&
+        (effect.kind !== "leap" || effect.active > effect.start) &&
         number(effect.end, effect.active) &&
+        effect.end > effect.active &&
         deadline(effect.next),
     ) &&
     (value.book === undefined || validBook(value.book)) &&

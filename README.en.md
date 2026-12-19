@@ -51,15 +51,39 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 
 - When they stop to attack, Walkers alternate hands to grab, Runners crouch and pounce, and Brutes slam both fists down. An Exploder’s shoulders swell before it bursts in orange and yellow. Spitters open their mouths to launch acid. Drive out of the warning circle to dodge it. Reduced motion keeps a smaller pose change to signal each attack.
 - In both survival modes, zombies killed by driving into them fall in the direction of impact. Kills count immediately. Reduced motion skips the fall.
-- Defeat the boss to clear each wave. Every fifth wave has a major boss. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
+- Defeat the boss to clear each wave. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
-- Each book explosion deals 500 damage to every zombie and boss within 15 m. Aim at an enemy to target the ground at its feet. The book does not track moving enemies.
+- Each book explosion deals 500 base damage within 15 m. The white cat takes half damage. Bosses are immune while invisible, reviving, or changing Red Sun phases. Aim at an enemy to target the ground at its feet. The book does not track moving enemies.
 - **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. In **Game Options** → **Survival Mode**, expand **Survival rules** for a read-only summary. **Limit ammo** takes effect the next time you enter this mode from the main menu, restart, or retry. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
 - Resuming from pause keeps the current ammo limit. Loading a saved run with unlimited ammo removes existing ammo boxes. Turning the limit back on restores the run’s previous ammo count and refill progress.
 - The game pauses when you level up. Click a card, press `1`–`3`, or use the arrow keys and press `Enter`. Choose **Save points** to spend them the next time you level up. If the browser blocks pointer lock when you resume Survival Mode, select **Resume** and aim by dragging or using the arrow keys.
 - **Restart:** In either survival mode, open the pause menu and choose **Restart**. Choose **Cancel** or press `Esc` to stay paused without losing progress. Confirm to start at wave 1 and replace only this mode’s save. Your best scores, options, and active design stay the same.
 - The run ends when your armor reaches zero. Only cleared waves count toward your best score. **Try Again** resets the run but keeps your record, preferences, and active design. The browser stores your best score and game options locally. If storage is blocked, they last only for the current page.
 - **Autosave:** The same browser and game URL retain the vehicle position, wave, armor, ammo, upgrades, active encounters, any throw in progress and its remaining cooldown. After reloading or returning to the menu, select the same mode to resume. Time away does not count. Finishing the run clears its checkpoint but keeps your best score.
+
+### Major bosses
+
+Both survival modes have one boss per wave. Every fifth wave, a major boss replaces the mini-boss. The boss title and health bar appear at the top of the screen. Watch for attack and phase change warnings. Drive clear of marked paths and impact zones. Oil, spotlights, lockdown zones, the expanding domain, and the red sun deal damage over time.
+
+| Wave | Title                    | Attacks and warning signs                                                                                          |
+| ---- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| 5    | Undying Exemplar         | Heals nearby zombies and spends HP to strengthen them. The sacrifice can’t kill the boss.                          |
+| 10   | Iron Giant               | Charges in a straight line, slams the ground, and triggers oil eruptions.                                          |
+| 15   | Red Song Conductor       | Blasts a cone of sound ahead and boosts nearby zombies’ speed and damage.                                          |
+| 20   | Revolutionary Empress    | Creates illusions. Spotlights show which areas will become dangerous.                                              |
+| 25   | Martial Law Enforcer     | Sets up temporary barricades and lockdown zones. Drive through the gap.                                            |
+| 30   | Fallen Marshal           | Summons zombies and calls in airstrikes. Avoid the marked areas for bombs and falling wreckage.                    |
+| 35   | Lost Chairman            | Vanishes, teleports, and leaves decoys. Watch for the marker where the boss will reappear.                         |
+| 40   | Toad Lord                | Leaps and slams down, pulls you in with its tongue, and sends out a ring of sound.                                 |
+| 45   | Black and White Cat King | Switches forms in smoke and creates decoys. The black cat hits harder and dashes. The white cat takes less damage. |
+| 50   | Infinite Emperor         | Expands a danger zone and releases shockwaves. Revives once. Check ∞ for revives left.                             |
+| 55   | Red Sun                  | Dodge a Red Book barrage, fight frenzied zombies, then escape the red sun’s danger zone. Finally, face all three.  |
+
+Red Sun has four phases, each with its own bar worth a quarter of total HP. Only the real boss’s final defeat counts as a kill, clears the wave, and awards boss XP. Decoys, revivals, and phase changes don’t count.
+
+The run continues to wave 56. **Starting at wave 60**, you face one of the 11 bosses at random every fifth wave. It keeps its moves and gains 25% more HP and damage on top of normal wave scaling.
+
+Resuming keeps the same boss, HP, phase, remaining revivals, and attacks in progress. A boss already on the field in an older save keeps its original rules until defeated.
 
 ### Overhead Survival
 
@@ -72,7 +96,7 @@ In both modes, you drive the Kestrel 27 with your active design through the same
 
 ### Developer mode
 
-Developer settings apply to **Survival Mode** only. They do not affect **Overhead Survival**.
+Developer settings apply to **Survival Mode** only. They do not affect **Overhead Survival**. Changing the major boss interval keeps the same order. The 12th major boss and all later ones are random enhanced versions.
 
 In **Game Options** → **Survival Mode** → **Advanced**, enable **Developer mode** to adjust player stats, upgrades, supplies, and waves. The preview shows stats at maximum rank as you edit. Unlimited ammo leaves 31 fields editable. Enable **Limit ammo** for all [37 fields, units, ranges, and steps](docs/prd/survival-mode.md#開發者模式數值限制) (Traditional Chinese). Disabled fields retain their last applied values.
 
@@ -164,7 +188,7 @@ North is always up on the minimap. The arrow shows the vehicle’s heading, and 
 - The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
 - [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The main flag and the eight flags on the gate share one texture. The five yellow stars move with the red cloth and are visible on both sides. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
-- The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Bosses wear corresponding outfits and have additional mutations.
+- The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Major bosses add distinctive [mutation props](art/bosses/) to these fictional zombie models. The game loads only the current boss’s [GLB](public/models/bosses/).
 - In Free Mode, [pedestrians](src/pedestrians.ts) walk along the riverbanks on either side of the bridges and on the paths outside the flower beds. They stay clear of bridge approaches, stop when the game pauses, and return to their starting positions on reset. They remain still when reduced motion is enabled.
 - Requirements and acceptance tests (in Traditional Chinese): [Survival Mode](docs/prd/survival-mode.md) · [Overhead Survival](docs/prd/overhead-survival.md) · [Free Mode](docs/prd/free-mode.md) · [Garage](docs/prd/itasha-mode.md)
 - [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)

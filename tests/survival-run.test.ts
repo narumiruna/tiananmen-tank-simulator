@@ -79,7 +79,7 @@ test("fixed waves 1–6 unlock each species and boss; earned points, survivors a
   const { run, car, step } = game()
   const { progress } = run
   const kinds = ["walker", "runner", "brute", "exploder", "spitter"]
-  const bosses = ["king", "alpha", "titan", "mega", "behemoth", "toxic"]
+  const bosses = ["king", "alpha", "titan", "mega", "exemplar", "toxic"]
   let survivor: Enemy | undefined
   step(0)
   for (const [n, name] of bosses.entries()) {
@@ -205,7 +205,7 @@ test("partial final batch waits for two slots, then the boss uses its independen
 
 test("simultaneous wave 5 deaths award only 330 XP and show level 6 → 7, without healing or drawing", () => {
   const { run, boss, car, step } = encounter(5)
-  expect(boss).toMatchObject({ hp: 2368, damage: 45, xp: 330, abilities: ["dash", "quake"] })
+  expect(boss).toMatchObject({ hp: 2368, damage: 45, xp: 330, abilities: ["heal", "sacrifice"] })
   const { progress } = run
   progress.armor = boss.damage
   progress.level = 6
@@ -241,18 +241,14 @@ test("a surviving boss does not award the current wave on death", () => {
   expect(run.progress.xp).toBe(0)
 })
 
-test("major schedule continues past 25, rerolls enhanced combinations and resets after intermission death", () => {
-  expect(encounter(10).boss.boss).toBe("mother")
-  expect(encounter(15).boss.boss).toBe("plague")
-  expect(encounter(20).boss.abilities).toEqual(["quake", "summon", "acid", "dash"])
+test("the fifth major has a fixed kit and an intermission death resets the run", () => {
+  expect(encounter(10).boss.boss).toBe("driller")
+  expect(encounter(15).boss.boss).toBe("conductor")
+  expect(encounter(20).boss.abilities).toEqual(["illusion", "spotlight"])
   const { run, boss, car, step } = encounter(25)
-  const later = encounter(30, () => 0).boss
-  expect(boss.boss).toBe("mutant")
-  expect(later.boss).toBe("mutant")
-  expect(new Set(boss.abilities).size).toBe(3)
-  expect(boss.abilities).not.toEqual(later.abilities)
-  expect(boss.kind).not.toBe(later.kind)
-  expect(later.hp).toBeGreaterThan(boss.hp)
+  expect(boss.boss).toBe("warden")
+  expect(boss.abilities).toEqual(["barricade", "lockdown"])
+  expect(encounter(30).boss.boss).toBe("marshal")
   boss.hp = 0
   step(0)
   const { progress } = run
@@ -437,7 +433,7 @@ test("only self-destruction leaves a temporary burst, not a player kill on the s
   expect(run.progress.armor).toBeCloseTo(56.5)
 })
 
-test.each([1, 10])("wave %i summons respect the normal cap and stop at boss death", (wave) => {
+test.each([1, 30])("wave %i summons respect the normal cap and stop at boss death", (wave) => {
   const { run, boss, car, step } = encounter(wave)
   run.enemies.push(...reserves(car, 59))
   step(3)
@@ -449,9 +445,10 @@ test.each([1, 10])("wave %i summons respect the normal cap and stop at boss deat
   const summon = run.enemies[60]
   expect(visible(summon)).toBe(false)
   expect(summon.boss).toBeNull()
-  expect(summon.maxHp).toBe(Math.round((wave === 1 ? 80 : 90) * (1 + 0.12 * (wave - 1))))
+  expect(summon.maxHp).toBe(Math.round(80 * (1 + 0.12 * (wave - 1))))
   run.enemies = [boss]
-  step(wave === 10 ? 2.8 : 4.8)
+  if (wave === 30) boss.abilityIndex = 0
+  step(wave === 30 ? 3.8 : 4.8)
   expect(run.warning).toBe("summon")
   boss.hp = 0
   step(0)
@@ -476,6 +473,9 @@ test("Alpha's telegraphed dash moves to its locked target and hits only once", (
 
 test.each([3, 6, 15])("wave %i area attacks warn before damage; acid persists", (wave) => {
   const { run, boss, car, step } = encounter(wave)
+  // A checkpoint saved with the old wave-15 boss still finishes its acid attack.
+  if (wave === 15)
+    Object.assign(boss, enemyAt(boss, car, wave, run.time, fixed, "spitter", "plague"))
   Object.assign(boss, { x: 10, z: car.z, abilityAt: run.time, attackAt: Infinity })
   step(0)
   expect(run.warning).toBe(wave === 3 ? "quake" : "acid")
