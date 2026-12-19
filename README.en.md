@@ -174,6 +174,8 @@ In the scene, press `Esc` or `Tab` to leave aim mode and keep driving without re
 | Pause / view controls                               | Leave aim mode and press Esc, or use the pause button    | Pause button                       |
 | Reset the vehicle, view, and props (Free Mode only) | R                                                        | Pause → **Reset scene**            |
 
+**Reverse steering:** In Free Mode and Survival Mode, press `S+A` to back left or `S+D` to back right. On touchscreens, push the left stick down and to the side you want the rear of the tank to move.
+
 In all three modes, if two fingers touch the same stick, the first finger controls it. When you lift that finger, the other takes over immediately.
 
 On the scene, drag with one finger to aim or two fingers to orbit. Lifting one finger during an orbit keeps the camera still. Lift both fingers before starting a new one-finger drag.

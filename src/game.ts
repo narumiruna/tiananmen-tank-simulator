@@ -358,7 +358,9 @@ export class Simulation {
   ) {
     const motion = integrate(this.speed, target, rate, dt)
     const meanSpeed = Math.abs(motion.travel / dt)
-    const steering = integrate(this.turnRate, turn * (1.14 - meanSpeed * 0.046), 4.2, dt)
+    // Follow travel, not throttle: the hull can still be coasting or braking in reverse.
+    const hullTurn = motion.travel < 0 ? -turn : turn
+    const steering = integrate(this.turnRate, hullTurn * (1.14 - meanSpeed * 0.046), 4.2, dt)
     // Limit the turn separately so a blocked pivot still permits backing away.
     const rotation = limitTravel(steering.travel, (angle) =>
       clear(this.x, this.z, this.heading + angle),

@@ -30,6 +30,14 @@ test.each([-1, 1])("changing direction from %i uses only the time left after sto
   expect(startZ - car.z).toBeCloseTo((sign * (0.04 * 0.004 - 4.7 * 0.006 ** 2)) / 2, 10)
 })
 
+test.each([-1, 1])("steering switches at the stop when reversing from %i", (sign) => {
+  const car = new Simulation()
+  car.speed = sign * 0.04
+  car.step({ forward: -sign, turn: 1, brake: false }, 0.01, vi.fn())
+  // The first 4 ms brake in the old direction. Only the last 6 ms steer the other way.
+  expect(car.turnRate).toBeCloseTo(sign * 4.2 * (0.004 - 0.006), 10)
+})
+
 test("a short final braking step still moves the vehicle and both tracks", () => {
   const car = new Simulation()
   car.heading = 0
