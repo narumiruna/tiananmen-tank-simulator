@@ -1,5 +1,5 @@
 import { get } from "./dom"
-import { messages as m, resolveLocale } from "./i18n"
+import { followsBrowserLanguage, messages as m, resolveLocale } from "./i18n"
 import { defaults, type OptionTab, preferences } from "./preferences"
 
 type Setting = { [Tab in OptionTab]: keyof (typeof defaults)[Tab] }[OptionTab]
@@ -42,7 +42,8 @@ export function confirmReset(tab: OptionTab, reset: () => void) {
     const language = get<HTMLSelectElement>("#sharedLanguage")
     const browser = resolveLocale(null, navigator.languages)
     const option = Array.from(language.options).find((item) => item.value === browser)
-    if (option) row(m.language, language.selectedOptions[0].text, option.text)
+    if (option && !followsBrowserLanguage)
+      row(m.language, language.selectedOptions[0].text, `${option.text} (${m.browserDefault})`)
     row(m.mute, display(get<HTMLInputElement>("#muted").checked), m.optionOff)
   }
   const unchanged = !list.childElementCount

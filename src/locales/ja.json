@@ -14,6 +14,7 @@
     "overheadStage": "天安門広場の俯瞰サバイバル",
     "webgl": "WebGL 2 対応のブラウザを使用してください。",
     "menu": "シミュレーターの操作",
+    "browserDefault": "ブラウザーの設定に従う",
     "language": "言語",
     "sound": "効果音",
     "camera": "視点切り替え",

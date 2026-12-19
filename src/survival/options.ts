@@ -2,6 +2,7 @@ import { get } from "../dom"
 import { messages as m } from "../i18n"
 import { setupPreview } from "../option-preview"
 import { confirmReset } from "../option-reset"
+import { temporaryPreferences } from "../preference-storage"
 import {
   type GameMode,
   type OptionTab,
@@ -9,7 +10,6 @@ import {
   preferences,
   resetPreferences,
   setPreference,
-  temporaryPreferences,
 } from "../preferences"
 import type { Engine } from "../sound"
 import { openDeveloper, readDeveloper, saveDeveloper } from "./developer"
@@ -143,6 +143,7 @@ export function setupOptions(
       ? m.soundLevel.replace("{n}", String(level))
       : m.soundMuted
     testSound.disabled = !sound.enabled || !level
+    actions()
   }
   for (const key of volumes) {
     const slider = get<HTMLInputElement>(`#${key}`)
@@ -150,7 +151,6 @@ export function setupOptions(
       setPreference("shared", key, slider.valueAsNumber)
       showPercent(slider, preferences.shared[key])
       updateSound()
-      actions()
     }
   }
   get("#optionsSound").addEventListener("click", updateSound)

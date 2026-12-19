@@ -423,3 +423,44 @@ test.describe("responsive options", () => {
     })
   }
 })
+
+test("shared reset can clear a language override matching the browser", async ({ page }) => {
+  await page.click("#options")
+  await page.selectOption("#sharedLanguage", "ja")
+  await page.selectOption("#sharedLanguage", "en")
+  await page.reload()
+  await page.click("#options")
+  await page.click("#resetTab")
+  await expect(page.locator("#resetChanges")).toContainText("English → English (Browser default)")
+  const saved = () => page.evaluate(() => localStorage.getItem("tiananmen-tank-simulator.language"))
+  await page.click("#cancelReset")
+  expect(await saved()).toBe("en")
+  await page.click("#resetTab")
+  await page.click("#confirmReset")
+  await expect.poll(saved).toBeNull()
+  await page.click("#resetTab")
+  await expect(page.locator("#confirmReset")).toBeDisabled()
+})
+
+test("readable storage can still reject mute and language changes", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError")
+    }
+  })
+  await page.reload()
+  await page.click("#options")
+  const status = page.locator("#optionStatus")
+  await expect(status).toContainText("automatically")
+  await page.check("#muted")
+  await expect(status).toContainText("until reload")
+  await page.click("#back")
+  await page.click("#options")
+  await expect(page.locator("#muted")).toBeChecked()
+  await page.reload()
+  await page.click("#options")
+  await expect(status).toContainText("automatically")
+  await page.selectOption("#sharedLanguage", "zh-TW")
+  await expect(status).toContainText("無法儲存")
+  await expect(page.locator("#optionsLanguage")).toHaveValue("zh-TW")
+})

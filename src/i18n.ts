@@ -2,13 +2,14 @@ import { get } from "./dom"
 import en from "./locales/en.json"
 import ja from "./locales/ja.json"
 import zhTW from "./locales/zh-TW.json"
+import { readPreference, writePreference } from "./preference-storage"
 
 const catalogs = { en, ja, "zh-TW": zhTW }
 type Locale = keyof typeof catalogs
 type Message = keyof typeof en.messages
 type Notice = "contextLost" | "pointerLockError"
 const locales = Object.keys(catalogs) as Locale[]
-const storageKey = "tiananmen-tank-simulator.language"
+export let followsBrowserLanguage = true
 export let messages = en.messages
 export let compassLabels = en.compass
 
@@ -66,12 +67,8 @@ export function setupLanguage(onChange: () => void) {
   const selectors = document.querySelectorAll<HTMLSelectElement>(
     "#language, #optionsLanguage, #sharedLanguage",
   )
-  let saved = null
-  try {
-    saved = localStorage.getItem(storageKey)
-  } catch {
-    // Browser privacy settings can block storage access.
-  }
+  const saved = readPreference("language")
+  followsBrowserLanguage = !locales.some((locale) => locale === saved)
   const initial = resolveLocale(saved, navigator.languages)
   function change(locale: Locale) {
     for (const select of selectors) select.value = locale
@@ -87,22 +84,16 @@ export function setupLanguage(onChange: () => void) {
     select.value = initial
     select.onchange = () => {
       const locale = select.value as Locale
+      followsBrowserLanguage = false
+      writePreference("language", locale)
       change(locale)
       if (select.id === "language" && !select.matches(":focus-visible")) select.blur()
-      try {
-        localStorage.setItem(storageKey, locale)
-      } catch {
-        // Keep the selection for this page even if it cannot be saved.
-      }
     }
   }
   applyLocale(initial)
   return () => {
+    followsBrowserLanguage = true
+    writePreference("language", null)
     change(resolveLocale(null, navigator.languages))
-    try {
-      localStorage.removeItem(storageKey)
-    } catch {
-      // Revert to the browser language for this page.
-    }
   }
 }

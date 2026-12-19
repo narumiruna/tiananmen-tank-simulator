@@ -1,6 +1,7 @@
 import { connectBridge } from "./dev/bridge"
 import { get } from "./dom"
 import { setupLanguage, translate } from "./i18n"
+import { readPreference, writePreference } from "./preference-storage"
 import { type GameMode, preferences } from "./preferences"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
@@ -32,12 +33,7 @@ sound.setVolume(preferences.shared.masterVolume, preferences.shared.effectsVolum
 let session: Awaited<ReturnType<typeof createSession>> | undefined
 let opener = start
 
-const muteKey = "tiananmen-tank-simulator.muted"
-try {
-  sound.enabled = localStorage.getItem(muteKey) !== "true"
-} catch {
-  // Keep the default when browser settings block storage.
-}
+sound.enabled = readPreference("muted") !== "true"
 function syncAudio() {
   for (const button of [audio, optionsAudio])
     button.setAttribute("aria-pressed", String(sound.enabled))
@@ -47,12 +43,7 @@ syncAudio()
 function toggleSound() {
   sound.toggle()
   syncAudio()
-  try {
-    if (sound.enabled) localStorage.removeItem(muteKey)
-    else localStorage.setItem(muteKey, "true")
-  } catch {
-    // The toggle still applies to the current page.
-  }
+  writePreference("muted", sound.enabled ? null : true)
 }
 audio.onclick = optionsAudio.onclick = muted.onchange = toggleSound
 

@@ -1,3 +1,5 @@
+import { readPreference, writePreference } from "./preference-storage"
+
 export type OverheadAngle = 60 | 90 | 45
 export type EffectQuality = "low" | "medium" | "high"
 
@@ -21,39 +23,19 @@ type Preferences = {
 export type OptionTab = keyof Preferences
 export type GameMode = Exclude<OptionTab, "shared">
 
-const prefix = "tiananmen-tank-simulator."
-export let temporaryPreferences = false
-
 function storageKey(mode: OptionTab, key: string) {
   if (key === "ammoLimited" || key === "overheadAngle") return `survival.${key}`
   return `options.${mode}.${key}`
 }
 
-function read(key: string) {
-  try {
-    return localStorage.getItem(prefix + key)
-  } catch {
-    temporaryPreferences = true
-    return null
-  }
-}
-
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(prefix + key, String(value))
-  } catch {
-    temporaryPreferences = true
-  }
-}
-
 // Only the four previously shared controls have a legacy value to import.
 function load<T>(mode: OptionTab, key: string, parse: (raw: string | null) => T | undefined) {
   const name = storageKey(mode, key)
-  const saved = parse(read(name))
+  const saved = parse(readPreference(name))
   if (saved !== undefined || !["autoAim", "bars", "numbers", "mouseSensitivity"].includes(key))
     return saved
-  const initial = parse(read(`survival.${key}`))
-  if (initial !== undefined) write(name, initial)
+  const initial = parse(readPreference(`survival.${key}`))
+  if (initial !== undefined) writePreference(name, initial)
   return initial
 }
 
@@ -143,11 +125,12 @@ export function setPreference<M extends OptionTab, K extends keyof Preferences[M
   value: Preferences[M][K],
 ) {
   preferences[mode][key] = value
-  write(storageKey(mode, key), value)
+  writePreference(storageKey(mode, key), value)
 }
 
 export function resetPreferences(tab: OptionTab) {
   Object.assign(preferences[tab], defaults[tab])
   // Deleting keys would import the old shared preferences again on the next load.
-  for (const [key, value] of Object.entries(defaults[tab])) write(storageKey(tab, key), value)
+  for (const [key, value] of Object.entries(defaults[tab]))
+    writePreference(storageKey(tab, key), value)
 }
