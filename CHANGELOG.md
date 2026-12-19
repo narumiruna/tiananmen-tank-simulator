@@ -1,5 +1,45 @@
 # tiananmen-tank-simulator
 
+## 0.3.0
+
+### Minor Changes
+
+- f615114: Save Game Options separately for Survival, Overhead Survival, and Free Mode. Preview aim and display changes while keeping existing preferences, saves, and shared language and sound controls.
+- 1b8cff0: 在「遊戲選項」新增滑鼠靈敏度滑桿，可調整生存模式和自由模式的瞄準、砲塔轉動與拖曳環視速度，並記住設定。
+- 595784d: Hold the left mouse button after entering aim mode to keep firing in Survival Mode and Free Mode. Release it to stop.
+- 3f9617c: 新增車庫，可切換環形轉盤、縮圖展台與塗裝牆，並記住上次選擇的瀏覽模式。
+- 76a4d3b: Add a right-click explosive book throw in all three game modes.
+- 5c466dd: 手機駕駛時可同時按住「開砲」連發或點暫停。放開左搖桿會自動煞車，暫停選單也改為顯示觸控說明。
+- eb3085e: Use Pi with the local Vite development server to inspect the running game, capture 3D frames, and edit Itasha drafts with undo and redo.
+- 7a88566: Add progressive crate breakage, bending flowers, muddy tread marks, and short knockdown animations when driving over zombies in both survival modes.
+- 2f7da29: 在「遊戲選項」加入兩種生存模式共用的「自動瞄準」。桌機預設關閉、手機預設開啟，瀏覽器會記住玩家的選擇。
+- faf0f88: 手機改用雙搖桿：左桿駕駛，右桿控制砲塔與俯仰，俯視生存則直接指向射擊方向。推動右桿可暫時接管自動瞄準，放開後恢復追蹤可用目標。
+- 3ccb582: Open Game Options from the pause menu in all three modes and adjust controls without leaving the current run.
+- 87eb85b: 車庫在原廠塗裝後新增內建的「維尼」塗裝。無須先儲存作品即可預覽與套用。
+- e17bcdb: Let players restart from wave 1 in either survival mode after confirming in the pause menu. Keep best scores, options, the active design, and other modes’ saves.
+- 462978a: 將城樓兩側的八面純紅旗改為與廣場主旗一致的五星紅旗，從正反兩面都能看見五星隨旗面飄動。
+- 4261a59: Give each regular zombie a distinct attack and recovery in both Survival modes, with smaller cues for reduced motion.
+- c7116d4: Face eleven major boss encounters in both survival modes through wave 55, then fight enhanced rematches from wave 60. Resume mid-fight with phases, revives and attack warnings intact.
+- f839e2b: Try firing and compare settings before resuming. Customize mouse fire, vertical aim and camera shake by mode, adjust effects quality and audio levels, show live FPS, and reset one tab without losing game progress.
+- af83cfa: Paint and place stickers on each wheel’s outer face and the barrel in Itasha Studio. Artwork moves with these parts in play, and older designs keep their original appearance.
+- 0693e35: 三種駕駛模式都能撞倒廣場中央的旗桿或用主砲將它擊倒。旗幟會一起倒下，坦克可以駛過旗臺中央。自由模式下按 R 即可復原。
+
+### Patch Changes
+
+- 2734210: Double regular zombie spawns in Overhead Survival to 6 per batch and 36 in the first wave, with 12 more each wave. Standard Survival is unchanged.
+- f82c57b: 調整兩種生存模式的自動瞄準：只鎖定準心附近的敵人。輕微手震時持續追蹤，明顯移動即可解鎖，快速掃過敵人不會鎖定。
+- edfe283: 放大「俯視生存」的滑鼠準星，加上黑邊並保留透明中心，讓玩家在明暗背景和爆炸特效中都能看清瞄準位置。
+- 922e0a4: 痛車工作室移除頂欄與標題，改用左右分組的浮動按鈕。右上角的「工具配置」以縮圖和名稱切換三種配置，不再顯示字母編號。
+- 1e3319d: 手機版的裝甲與彈藥列縮小並移到兩支搖桿之間，不再遮住準星或砲塔。空間不足時依序隱藏名稱和數字，保留進度條與警示。
+- ad6ba1b: Keep stickers in place when using the arrow keys to rotate the view in Itasha Studio.
+- 174477d: Prevent an old Survival results screen from deleting a newer run saved in another tab.
+- ecac14b: 移除塗裝工作室的「我的作品」按鈕，改在車庫管理和刪除已儲存的塗裝。
+- b03ad87: Allow resetting an explicit language choice to follow the browser even when both languages match. Warn when mute or language changes cannot be saved.
+- 5c466dd: 穩定生存模式的自動瞄準：與目標距離相近的敵人不再讓鏡頭來回翻轉，切換目標時砲塔和鏡頭會一起轉向。
+- f82c57b: 修正生存模式在自動瞄準鎖定或解除時，即使敵人已在準星中央，追車和高視角鏡頭仍會跳動的問題。
+- bdd8994: Keep diagonal driving in Overhead Survival on a straight path past the flagpole at different frame rates.
+- 4378996: Keep the game paused when you hold Esc to open the pause menu. Release Esc and press it again to resume.
+
 ## 0.2.0
 
 ### Minor Changes
