@@ -14,6 +14,7 @@
     "overheadStage": "天安門廣場俯視生存",
     "webgl": "請使用支援 WebGL 2 的瀏覽器。",
     "menu": "模擬器選單",
+    "browserDefault": "跟隨瀏覽器",
     "language": "語言",
     "sound": "音效",
     "camera": "切換視角",
