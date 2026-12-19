@@ -53,6 +53,21 @@ export type Prop = Position & {
   practiceShed?: boolean
 }
 export type Drive = { forward: number; turn: number; brake: boolean }
+type Barrier = Position & { radius: number }
+
+// A warned barrier can become solid under the tank. Always let it back out.
+function passable(car: Simulation, x: number, z: number, barriers: readonly Barrier[]) {
+  if (!clear(x, z, car.heading)) return false
+  for (const b of barriers) {
+    const body = footprint(car.heading)
+    if (
+      body.touchesCircle(b.x - x, b.z - z, b.radius) &&
+      Math.hypot(b.x - x, b.z - z) < Math.hypot(b.x - car.x, b.z - car.z)
+    )
+      return false
+  }
+  return true
+}
 
 export function createProps() {
   const props: Prop[] = []
@@ -267,7 +282,13 @@ export class Simulation {
     return true
   }
 
-  step(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
+  step(
+    input: Drive,
+    seconds: number,
+    crush: (index: number) => void,
+    speedScale = 1,
+    barriers: readonly Barrier[] = [],
+  ) {
     this.slideHeading = undefined
     // Keep even a slow frame from stepping over the edge of a prop.
     if (seconds <= 0) return
@@ -279,14 +300,20 @@ export class Simulation {
       let remaining = dt
       if (target * this.speed < 0) {
         const braking = Math.min(dt, Math.abs(this.speed) / brakeRate)
-        this.advance(input.turn, 0, brakeRate, braking, crush)
+        this.advance(input.turn, 0, brakeRate, braking, crush, barriers)
         remaining -= braking
       }
-      if (remaining > 0) this.advance(input.turn, target, rate, remaining, crush)
+      if (remaining > 0) this.advance(input.turn, target, rate, remaining, crush, barriers)
     }
   }
 
-  stepOverhead(input: Drive, seconds: number, crush: (index: number) => void, speedScale = 1) {
+  stepOverhead(
+    input: Drive,
+    seconds: number,
+    crush: (index: number) => void,
+    speedScale = 1,
+    barriers: readonly Barrier[] = [],
+  ) {
     if (seconds <= 0) return
     this.slideHeading = undefined
     const length = Math.hypot(input.turn, input.forward)
@@ -310,8 +337,8 @@ export class Simulation {
       if (turned) this.heading = heading
 
       // Keep sliding along walls and bridge edges.
-      const x = limitTravel(stepX, (d) => clear(this.x + d, this.z, this.heading))
-      const z = limitTravel(stepZ, (d) => clear(this.x + x, this.z + d, this.heading))
+      const x = limitTravel(stepX, (d) => passable(this, this.x + d, this.z, barriers))
+      const z = limitTravel(stepZ, (d) => passable(this, this.x + x, this.z + d, barriers))
       this.speed = speed * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
       if (!x && !z && !turned) return
       this.x += x
@@ -327,6 +354,7 @@ export class Simulation {
     rate: number,
     dt: number,
     crush: (index: number) => void,
+    barriers: readonly Barrier[],
   ) {
     const motion = integrate(this.speed, target, rate, dt)
     const meanSpeed = Math.abs(motion.travel / dt)
@@ -341,7 +369,7 @@ export class Simulation {
     const dx = Math.sin(direction)
     const dz = -Math.cos(direction)
     const distance = limitTravel(motion.travel, (d) =>
-      clear(this.x + d * dx, this.z + d * dz, this.heading),
+      passable(this, this.x + d * dx, this.z + d * dz, barriers),
     )
     this.speed = distance === motion.travel ? motion.next : 0
     if (!distance && !rotation) return

@@ -4,6 +4,7 @@ import { createOverheadView } from "../src/camera"
 import { Simulation } from "../src/game"
 import { preferences } from "../src/preferences"
 import { pickSurface } from "../src/surfaces"
+import { effectRadius, inEffect, warning } from "../src/survival/encounters"
 import { enemyAt } from "../src/survival/enemies"
 import { rules } from "../src/survival/rules"
 import { type Boss, type Kind, Run } from "../src/survival/run"
@@ -28,7 +29,7 @@ function fixture(tuning: typeof rules | "overhead" = rules) {
     return enemy
   }
   function mesh(name: string) {
-    return scene.getObjectByName(name) as T.InstancedMesh
+    return scene.getObjectByName(name) as T.InstancedMesh<T.BufferGeometry, T.Material>
   }
   return { scene, camera, horde, run, spawn, mesh }
 }
@@ -162,6 +163,185 @@ test("supply markers and warning effects do not intercept the crosshair", () => 
   horde.update(run, camera, false)
   for (const name of ["Spores", "Hazards", "Boundaries", "Supplies", "Indicators"])
     expect(mesh(name).count).toBe(0)
+})
+
+test.each(["sonic", "tongue"] as const)("%s warnings match the attack on a bridge", (kind) => {
+  const { run, horde, scene, camera, spawn } = fixture()
+  const source = spawn("walker", kind === "sonic" ? "conductor" : "toad", 15)
+  source.z = -73
+  const effect = warning(source, { x: 0, z: -101 }, kind, kind === "sonic" ? 30 : 2.5, 1, 1)
+  run.effects.push(effect)
+  const path = scene.getObjectByName("Attack paths") as T.Mesh
+  horde.update(run, camera, true)
+  expect(path.visible).toBe(false)
+  for (const time of [1.5, 2]) {
+    run.time = time
+    horde.update(run, camera, true)
+    expect(path.visible).toBe(true)
+    scene.updateMatrixWorld()
+    const ray = new T.Raycaster()
+    ray.ray.direction.set(0, -1, 0)
+    for (const [x, z] of [
+      [0.3, -71],
+      [0.2, -77],
+      [0.1, -89],
+      [2, -90],
+      [3, -85],
+      [9, -80],
+      [12, -89],
+      [1, -102],
+      [0.1, -104],
+    ]) {
+      ray.ray.origin.set(x, 5, z)
+      const hit = ray.intersectObject(path)[0]
+      expect(!!hit, `${x},${z}`).toBe(inEffect(effect, { x, z }, time))
+      if (hit) expect(Math.abs(hit.point.y - deckHeight(z))).toBeLessThan(0.14)
+    }
+    expect((scene.getObjectByName("Hazards") as T.InstancedMesh).count).toBe(0)
+  }
+  run.time = effect.end
+  horde.update(run, camera, false)
+  expect(path.visible).toBe(false)
+  horde.dispose()
+})
+
+test.each(["illusion", "clones"] as const)(
+  "%s creates a visible decoy but never a pick or a second enemy",
+  (kind) => {
+    const { run, camera, horde, mesh, spawn } = fixture()
+    const source = spawn("walker", kind === "illusion" ? "empress" : "phantom", 20)
+    source.x = 15
+    run.effects.push(warning(source, { x: 0, z: 0 }, kind, 3, 0, 1, 4))
+    horde.update(run, camera, false)
+    expect(mesh("Decoys").count).toBe(0)
+    run.time = 1
+    horde.update(run, camera, true)
+    expect(mesh("Decoys").count).toBeGreaterThan(10)
+    expect(horde.pick(run, camera)).toBeUndefined()
+    expect(run.enemies).toEqual([source])
+    run.time = 5
+    horde.update(run, camera, false)
+    expect(mesh("Decoys").count).toBe(0)
+    horde.dispose()
+  },
+)
+
+test("vanish hides the source, its shadow, hit labels and pick until reappearance", () => {
+  const { run, camera, horde, mesh, spawn } = fixture()
+  camera.position.y = 3.5
+  const source = spawn("walker", "phantom", 35)
+  if (!source.encounter) throw new Error("Missing encounter")
+  source.encounter.hiddenUntil = 1
+  preferences.survival.numbers = "all"
+  run.hits.push({ ...source, enemy: source, amount: 25, time: 0 })
+  run.effects.push(warning(source, { x: 4, z: 0 }, "vanish", 4, 0, 1))
+  expect(horde.pick(run, camera)).toBeUndefined()
+  horde.update(run, camera, true)
+  for (const name of ["Figures", "Contact shadows", "Health & damage"])
+    expect(mesh(name).count).toBe(0)
+  expect(mesh("Attack markers").count).toBeGreaterThan(0)
+  run.time = 1
+  horde.update(run, camera, true)
+  expect(horde.pick(run, camera)).toBeDefined()
+  expect(mesh("Contact shadows").count).toBe(1)
+  horde.dispose()
+})
+
+test("leap lifts the pickable body but not the landing warning", () => {
+  const { run, camera, horde, mesh, spawn } = fixture()
+  camera.position.y = 3.5
+  const source = spawn("brute", "toad", 40)
+  run.effects.push(warning(source, { x: 0, z: 5 }, "leap", 8, 0, 1))
+  run.time = 0.5
+  horde.update(run, camera, false)
+  expect(horde.pick(run, camera)).toBeUndefined()
+  const matrix = new T.Matrix4()
+  mesh("Hazards").getMatrixAt(0, matrix)
+  expect(matrix.elements[14]).toBe(5)
+  expect(matrix.elements[13]).toBeLessThan(0.1)
+  horde.update(run, camera, true)
+  expect(horde.pick(run, camera)).toBeDefined()
+  run.time = 1
+  horde.update(run, camera, false)
+  expect(horde.pick(run, camera)).toBeDefined()
+  horde.dispose()
+})
+
+test("domain grows at the simulation radius and buff and revival cues expire on game time", () => {
+  const { run, camera, horde, mesh, spawn } = fixture()
+  const boss = spawn("walker", "emperor", 50)
+  if (!boss.encounter) throw new Error("Missing encounter")
+  boss.encounter.transitionUntil = 1.6
+  spawn("runner").buffUntil = 2
+  const domain = warning(boss, boss, "domain", 24, 0, 1, 7)
+  run.effects.push(domain)
+  const matrix = new T.Matrix4()
+  for (const time of [0.5, 1.6, 2, 4.5, 7.9]) {
+    run.time = time
+    horde.update(run, camera, true)
+    mesh("Hazards").getMatrixAt(0, matrix)
+    expect(matrix.elements[0]).toBeCloseTo(effectRadius(domain, time))
+    expect(mesh("Boundaries").count).toBe(3 + (time < 1.6 ? 3 : 0) + (time < 2 ? 2 : 0))
+  }
+  horde.dispose()
+})
+
+test("the finale restores the sky and lighting on exit and disposal; books reach their marked impact", () => {
+  const { run, scene, camera, horde, mesh, spawn } = fixture()
+  scene.fog = new T.FogExp2(0xe3d7cc, 0.0026)
+  const light = new T.HemisphereLight(0xe2eeff)
+  scene.add(light)
+  const boss = spawn("walker", "redSun", 55)
+  const shot = warning(boss, { x: 12, z: 0 }, "barrage", 2, 0, 1.5)
+  run.effects.push(shot)
+  const matrix = new T.Matrix4()
+  for (const t of [0, 0.5, 0.99]) {
+    run.time = shot.active * t
+    horde.update(run, camera, true)
+    expect(scene.fog.color.getHex()).not.toBe(0xe3d7cc)
+    expect(light.color.getHex()).not.toBe(0xe2eeff)
+    expect(mesh("Red sky").visible).toBe(true)
+    expect(mesh("Attack paths").visible).toBe(true)
+    mesh("Attack markers").getMatrixAt(0, matrix)
+    expect(matrix.elements[12]).toBeCloseTo(12 * t)
+  }
+  run.time = shot.active
+  horde.update(run, camera, true)
+  expect(mesh("Attack paths").visible).toBe(false)
+  expect(mesh("Hazards").count).toBe(1)
+  run.enemies.pop()
+  horde.update(run, camera, false)
+  expect(mesh("Red sky").visible).toBe(false)
+  expect(scene.fog.color.getHex()).toBe(0xe3d7cc)
+  expect(light.color.getHex()).toBe(0xe2eeff)
+  run.enemies.push(boss)
+  horde.update(run, camera, false)
+  horde.dispose()
+  expect(scene.fog.color.getHex()).toBe(0xe3d7cc)
+  expect(light.color.getHex()).toBe(0xe2eeff)
+})
+
+test("the combined finale fits a small crowd budget without clipping warnings or impacts", () => {
+  const { run, camera, horde, spawn, mesh, scene } = fixture({ ...rules, maxEnemies: 1 })
+  const boss = spawn("walker", "redSun", 55)
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6
+    const target = { x: 32 * Math.sin(angle), z: 32 * Math.cos(angle) }
+    run.effects.push(warning(boss, target, "barrage", 2, 0, 1.5))
+  }
+  run.effects.push(warning(boss, boss, "frenzy", 25, 0, 1.3))
+  run.effects.push(warning(boss, { x: 10, z: 10 }, "sunfall", 16, 0, 2.4, 4))
+  for (const time of [0.5, 1.5]) {
+    run.time = time
+    horde.update(run, camera, false)
+    expect(mesh("Hazards").count).toBe(14)
+    scene.traverseVisible((item) => {
+      if (!(item instanceof T.InstancedMesh)) return
+      expect(item.count, item.name).toBeLessThan(item.instanceMatrix.count)
+      expect(item.instanceMatrix.array.every(Number.isFinite), item.name).toBe(true)
+    })
+  }
+  horde.dispose()
 })
 
 function bridgeLayers(scene: T.Scene) {
@@ -344,12 +524,16 @@ test("animation follows game time, respects reduced motion and releases its scen
   run.time = 1.5
   expect(pose(true)).toEqual(still)
   let disposed = 0
-  const actor = mesh("Figures")
-  for (const resource of [actor, actor.geometry, actor.material])
-    resource.addEventListener("dispose", () => disposed++)
+  const countDisposal = () => disposed++
+  for (const name of ["Figures", "Decoys", "Red sky", "Attack paths"]) {
+    const item = scene.getObjectByName(name) as T.Mesh<T.BufferGeometry, T.Material>
+    if (item instanceof T.InstancedMesh) item.addEventListener("dispose", countDisposal)
+    item.geometry.addEventListener("dispose", countDisposal)
+    item.material.addEventListener("dispose", countDisposal)
+  }
   horde.dispose()
   expect(scene.children).toHaveLength(0)
-  expect(disposed).toBe(3)
+  expect(disposed).toBe(10)
 })
 
 function attackScene(kind: Kind, distance = 3) {

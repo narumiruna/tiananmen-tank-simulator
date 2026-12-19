@@ -225,9 +225,10 @@ export async function createSession(sound: Engine, menu: () => void) {
     const pole = car.flagFallAngle
     const progress = survival?.run.progress
     const drive = input.drive(dt)
-    const speedScale = progress ? progress.stat("speed") / 100 : 1
-    if (overhead) car.stepOverhead(drive, dt, crush, speedScale)
-    else car.step(drive, dt, crush, speedScale)
+    const speedScale = survival?.run.speedScale(car) ?? 1
+    const barriers = survival?.run.roadblocks
+    if (overhead) car.stepOverhead(drive, dt, crush, speedScale, barriers)
+    else car.step(drive, dt, crush, speedScale, barriers)
     time += dt
     if (car.left !== left || car.right !== right || car.heading !== heading) soil.update(car)
     if (time >= nextRustle && car.changedFlowers.size) {

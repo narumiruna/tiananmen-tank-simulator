@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { gameSaveKey } from "../src/save-key"
 import { rules } from "../src/survival/rules"
+import type { Run } from "../src/survival/run"
 
 const prefix = "tiananmen-tank-simulator.survival."
 
@@ -76,24 +77,25 @@ test("developer values are path-scoped, validated and never turn on the switch a
   }
 })
 
-test("a developer run using defaults never records a clear or a game over", async () => {
-  const records = storage()
-  records.set(`${prefix}best`, "1")
-  const options = await import("../src/survival/scores")
-  const recordBest = vi.spyOn(options, "recordBest")
-  const { Run } = await import("../src/survival/run")
+async function hud(run: Run) {
   const { createSurvivalUI } = await import("../src/survival/ui")
-  const element = {
+  const element = () => ({
+    textContent: "",
     addEventListener: vi.fn(),
     toggleAttribute: vi.fn(),
     setAttribute: vi.fn(),
     hasAttribute: () => false,
     style: { setProperty: vi.fn() },
     showModal: vi.fn(),
+  })
+  const elements = new Map<string, ReturnType<typeof element>>()
+  function get(selector: string) {
+    const node = elements.get(selector) ?? element()
+    elements.set(selector, node)
+    return node
   }
-  vi.stubGlobal("document", { querySelector: () => element })
+  vi.stubGlobal("document", { querySelector: get })
   vi.stubGlobal("window", new EventTarget())
-  const run = new Run(Math.random, false, rules)
   const ui = createSurvivalUI(run, {
     checkpoint: vi.fn(),
     retry: vi.fn(),
@@ -101,11 +103,104 @@ test("a developer run using defaults never records a clear or a game over", asyn
     suspend: vi.fn(),
     resume: vi.fn(),
   })
+  return { get, ui }
+}
+
+test("boss titles and warnings follow the encounter, including legacy saves", async () => {
+  storage()
+  const { Run } = await import("../src/survival/run")
+  const { enemyAt, majors } = await import("../src/survival/enemies")
+  const { warning } = await import("../src/survival/encounters")
+  const run = new Run()
+  run.restore({ ...run.checkpoint(), arrivalUntil: 30 })
+  const { get, ui } = await hud(run)
+  const point = { x: 0, z: 0 }
+  const titles = new Set<string>()
+  for (const boss of [...majors, "behemoth", "alpha"] as const) {
+    const enemy = enemyAt(point, point, 5, 0, Math.random, "brute", boss)
+    run.enemies = [enemy]
+    run.effects = []
+    ui.update()
+    const title = get("#bossName").textContent
+    expect(title).toMatch(/^[A-Z]/)
+    expect(get("#warning").textContent).toContain(title)
+    titles.add(title)
+    for (const ability of enemy.abilities) {
+      run.effects = [warning(enemy, point, ability, 10, run.time, 2.5)]
+      ui.update()
+      expect(get("#warning").textContent).toMatch(/^[A-Z][^{}]+$/)
+      if (ability === "wreck") {
+        expect(get("#warning").textContent).toBe("Wreckage in 3s!")
+        run.time += 1.7
+        ui.update()
+        expect(get("#warning").textContent).toBe("Wreckage in 1s!")
+      }
+    }
+  }
+  expect(titles.size).toBe(13)
+  expect(titles).toContain("The Behemoth")
+  expect(get("#bossStatus").textContent).toBe("")
+  expect(get("#warning").textContent).toBe("Incoming charge!")
+})
+
+test("boss status distinguishes current and incoming forms, revives and finale phases", async () => {
+  storage()
+  const { Run } = await import("../src/survival/run")
+  const { enemyAt } = await import("../src/survival/enemies")
+  const run = new Run()
+  const { get, ui } = await hud(run)
+  const { warning } = await import("../src/survival/encounters")
+  const point = { x: 0, z: 0 }
+  const enemy = enemyAt(point, point, 45, 0, Math.random, "runner", "duality")
+  run.enemies = [enemy]
+  const encounter = enemy.encounter
+  if (!encounter) throw new Error("Missing encounter")
+  run.effects = [warning(enemy, point, "switchForm", 8, run.time, 1.3)]
+  ui.update()
+  expect(get("#bossStatus").textContent).toContain("Black Cat")
+  expect(get("#warning").textContent).toContain("White Cat")
+  encounter.phase = 2
+  ui.update()
+  expect(get("#bossStatus").textContent).toContain("White Cat")
+  expect(get("#warning").textContent).toContain("Black Cat")
+
+  run.effects = []
+  const emperor = enemyAt(point, point, 60, 0, Math.random, "brute", "emperor")
+  run.enemies = [emperor]
+  ui.update()
+  expect(get("#bossStatus").textContent).toBe("Enhanced · Phase 1 · ∞ Revives: 1")
+  if (!emperor.encounter) throw new Error("Missing encounter")
+  Object.assign(emperor.encounter, { phase: 2, revives: 0, transitionUntil: 1.6 })
+  ui.update()
+  expect(get("#bossStatus").textContent).toBe("Enhanced · Phase 2 · ∞ Revives: 0")
+  expect(get("#warning").textContent).toContain("Phase 2")
+
+  const sun = enemyAt(point, point, 55, 0, Math.random, "brute", "redSun")
+  run.enemies = [sun]
+  if (!sun.encounter) throw new Error("Missing encounter")
+  sun.encounter.transitionUntil = 1.6
+  const phases = ["Red Book Barrage", "Mass Frenzy", "Red Sun Descends", "Rampage"]
+  for (const [index, name] of phases.entries()) {
+    sun.encounter.phase = index + 1
+    ui.update()
+    expect(get("#bossStatus").textContent).toContain(`Phase ${index + 1}/4`)
+    expect(get("#warning").textContent).toContain(name)
+  }
+})
+
+test("a developer run using defaults never records a clear or a game over", async () => {
+  const records = storage()
+  records.set(`${prefix}best`, "1")
+  const options = await import("../src/survival/scores")
+  const recordBest = vi.spyOn(options, "recordBest")
+  const { Run } = await import("../src/survival/run")
+  const run = new Run(Math.random, false, rules)
+  const { get, ui } = await hud(run)
   run.cleared = 4
   ui.update()
   run.progress.armor = 0
   ui.update()
-  expect(element.showModal).toHaveBeenCalledOnce()
+  expect(get("#resultsDialog").showModal).toHaveBeenCalledOnce()
   expect(recordBest).not.toHaveBeenCalled()
   expect(options.scores.best).toBe(1)
   expect(records.get(`${prefix}best`)).toBe("1")

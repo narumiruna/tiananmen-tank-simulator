@@ -1,7 +1,7 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
 import type { Stat } from "./rules"
-import type { Run } from "./run"
+import type { Enemy, Run } from "./run"
 import { recordBest, scores, watchBest } from "./scores"
 
 const icons: Record<Stat, string> = {
@@ -46,6 +46,46 @@ function bar(selector: string) {
   }
 }
 
+function phaseLabel(phase: number) {
+  return m.phase.replace("{n}", String(phase))
+}
+
+function encounterStatus({ boss, encounter }: Enemy) {
+  if (!encounter) return ""
+  const { phase, revives, enhanced } = encounter
+  let detail = ""
+  if (boss === "duality") detail = phase === 1 ? m.blackCat : m.whiteCat
+  if (boss === "emperor") {
+    detail = `${phaseLabel(phase)} · ${m.revives.replace("{n}", String(revives))}`
+  }
+  if (boss === "redSun") detail = `${phaseLabel(phase)}/4`
+  if (!enhanced) return detail
+  return detail ? `${m.enhanced} · ${detail}` : m.enhanced
+}
+
+const finale = ["barrage", "frenzy", "sunfall", "rampage"] as const
+
+function warningText(run: Run, boss: Enemy | undefined) {
+  const { warning } = run
+  if (!warning) return ""
+  if (warning === "arrival") return boss?.boss ? m.arrival.replace("{title}", m[boss.boss]) : ""
+  if (warning === "switchForm") {
+    return m.switchForm.replace("{form}", boss?.encounter?.phase === 1 ? m.whiteCat : m.blackCat)
+  }
+  if (warning === "phaseChange") {
+    if (!boss?.encounter) return ""
+    // During the transition the encounter already holds the incoming phase.
+    const { phase } = boss.encounter
+    if (boss.boss === "emperor") return m.revival.replace("{phase}", phaseLabel(phase))
+    return m.phaseChange.replace("{phase}", m[finale[phase - 1]])
+  }
+  if (warning === "wreck") {
+    const wreck = run.effects.find((e) => e.kind === "wreck" && e.active > run.time)
+    return wreck ? m.wreck.replace("{n}", String(Math.ceil(wreck.active - run.time))) : ""
+  }
+  return m[warning]
+}
+
 function createHud(run: Run) {
   get("#ammoRow").hidden = !run.progress.ammoLimited
   get("#ammoLegend").hidden = !run.progress.ammoLimited
@@ -58,6 +98,7 @@ function createHud(run: Run) {
   const nextWave = readout("#nextWave")
   const bossPanel = get("#boss")
   const bossName = readout("#bossName")
+  const bossStatus = readout("#bossStatus")
   const bossHp = bar("#bossHp")
   const warning = readout("#warning")
   const armor = readout("#armor")
@@ -83,9 +124,10 @@ function createHud(run: Run) {
     bossPanel.toggleAttribute("hidden", !boss)
     if (boss?.boss) {
       bossName(m[boss.boss])
+      bossStatus(encounterStatus(boss))
       bossHp(boss.hp, boss.maxHp)
     }
-    warning(run.warning ? m[run.warning] : "")
+    warning(warningText(run, boss))
     const maxArmor = progress.stat("armor")
     const current = armorReadout(progress.armor, maxArmor)
     armor(`${current}/${maxArmor}`)

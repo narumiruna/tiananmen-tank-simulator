@@ -71,7 +71,7 @@ function attachSurvival(
         return
       }
       assist ??= new AimAssist()
-      return assist.update(car, run.enemies, camera, input.view, input.aimingWithStick, now)
+      return assist.update(car, run.targets, camera, input.view, input.aimingWithStick, now)
     },
     step(dt: number, impact?: Position, blast?: Position) {
       camera.updateMatrixWorld()

@@ -46,12 +46,41 @@ const species = {
 } as const
 
 export type Kind = keyof typeof species
-export type Ability = "summon" | "dash" | "quake" | "blast" | "acid"
 const kinds = Object.keys(species) as Kind[]
-const majors = ["behemoth", "mother", "plague", "abomination"] as const
-export type Boss = (typeof species)[Kind]["boss"] | (typeof majors)[number] | "mutant"
 
-const abilities: Record<Exclude<Boss, "mutant">, Ability[]> = {
+// The order here defines the first eleven major encounters. Rematches keep the kit.
+export const majorAbilities = {
+  exemplar: ["heal", "sacrifice"],
+  driller: ["dash", "quake", "oil"],
+  conductor: ["sonic", "rally"],
+  empress: ["illusion", "spotlight"],
+  warden: ["barricade", "lockdown"],
+  marshal: ["summon", "airstrike", "wreck"],
+  phantom: ["vanish", "clones"],
+  toad: ["leap", "tongue", "croak"],
+  duality: ["dash", "switchForm", "clones"],
+  emperor: ["domain", "shockwave"],
+  redSun: ["barrage", "frenzy", "sunfall"],
+} as const
+export type Major = keyof typeof majorAbilities
+export const majors = Object.keys(majorAbilities) as Major[]
+const builds: Record<Major, Kind> = {
+  exemplar: "walker",
+  driller: "brute",
+  conductor: "walker",
+  empress: "runner",
+  warden: "brute",
+  marshal: "walker",
+  phantom: "runner",
+  toad: "brute",
+  duality: "runner",
+  emperor: "brute",
+  redSun: "brute",
+}
+
+// The previous four majors and mutant can still be present in saved encounters.
+const abilities = {
+  ...majorAbilities,
   king: ["summon"],
   alpha: ["dash"],
   titan: ["quake"],
@@ -61,6 +90,13 @@ const abilities: Record<Exclude<Boss, "mutant">, Ability[]> = {
   mother: ["summon"],
   plague: ["acid"],
   abomination: ["quake", "summon", "acid", "dash"],
+} as const
+export type Boss = keyof typeof abilities | "mutant"
+export type Ability = (typeof abilities)[keyof typeof abilities][number]
+const knownAbilities = new Set<string>(Object.values(abilities).flat())
+
+export function isMajor(value: unknown): value is Major {
+  return typeof value === "string" && Object.hasOwn(majorAbilities, value)
 }
 
 export type Enemy = Position & {
@@ -80,6 +116,14 @@ export type Enemy = Position & {
   abilityAt: number
   attackAt: number
   crushAt: number
+  buffUntil?: number
+  encounter?: {
+    enhanced: boolean
+    phase: number
+    revives: number
+    hiddenUntil: number
+    transitionUntil: number
+  }
 }
 
 export function isKind(value: unknown): value is Kind {
@@ -91,13 +135,7 @@ export function isBoss(value: unknown): value is Boss {
 }
 
 export function isAbility(value: unknown): value is Ability {
-  return (
-    value === "summon" ||
-    value === "dash" ||
-    value === "quake" ||
-    value === "blast" ||
-    value === "acid"
-  )
+  return typeof value === "string" && knownAbilities.has(value)
 }
 
 function mutation(random: () => number) {
@@ -122,10 +160,8 @@ export function leader(
   majorEvery = rules.majorEvery,
 ): { kind: Kind; boss: Boss } {
   if (wave % majorEvery === 0) {
-    const boss = majors.at(wave / majorEvery - 1) ?? "mutant"
-    if (boss === "mutant") return { kind: kinds[Math.floor(random() * kinds.length)], boss }
-    const kind = boss === "mother" ? "walker" : boss === "plague" ? "spitter" : "brute"
-    return { kind, boss }
+    const boss = majors[wave / majorEvery - 1] ?? majors[Math.floor(random() * majors.length)]
+    return { kind: builds[boss], boss }
   }
   const pool = kinds.filter((kind) => species[kind].wave <= wave)
   const kind = pool[Math.floor(random() * pool.length)]
@@ -145,7 +181,11 @@ export function enemyAt(
   const base = species[kind]
   const major = !!boss && wave % majorEvery === 0
   const n = wave - 1
-  const hp = Math.round((major ? 1600 : boss ? 650 : base.hp) * (1 + 0.12 * n))
+  const enhanced = isMajor(boss) && wave / majorEvery > majors.length
+  const boost = enhanced ? 1.25 : 1
+  // Each of the four final stages has its own health bar.
+  const health = boss === "redSun" ? 400 : major ? 1600 : boss ? 650 : base.hp
+  const hp = Math.round(health * (1 + 0.12 * n) * boost)
   return {
     x: point.x,
     z: point.z,
@@ -155,12 +195,21 @@ export function enemyAt(
     major,
     hp,
     maxHp: hp,
-    damage: Math.round((major ? 36 : boss ? 24 : base.damage) * (1 + 0.06 * n)),
+    damage: Math.round((major ? 36 : boss ? 24 : base.damage) * (1 + 0.06 * n) * boost),
     xp: Math.round((major ? 250 : boss ? 100 : base.xp) * (1 + 0.08 * n)),
     speed: boss ? base.speed + 1.5 : base.speed,
     interval: boss ? 2.5 : base.interval,
     range: boss && kind !== "spitter" ? 4.8 : base.range,
-    abilities: boss === "mutant" ? mutation(random) : boss ? abilities[boss] : [],
+    encounter: isMajor(boss)
+      ? {
+          enhanced,
+          phase: 1,
+          revives: boss === "emperor" ? 1 : 0,
+          hiddenUntil: 0,
+          transitionUntil: 0,
+        }
+      : undefined,
+    abilities: boss === "mutant" ? mutation(random) : boss ? [...abilities[boss]] : [],
     abilityAt: time + 3,
     abilityIndex: 0,
     attackAt: time,

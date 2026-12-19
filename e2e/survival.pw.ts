@@ -1163,7 +1163,7 @@ for (const [i, locale] of locales.entries()) {
       run.wave = 5
       run.cleared = 4
       run.progress.armor = 1
-      run.enemies = [enemyAt(car, car, 5, run.time, Math.random, "brute", "behemoth")]
+      run.enemies = [enemyAt(car, car, 5, run.time, Math.random, "walker", "exemplar")]
     }, "/src/survival/enemies.ts")
     await expect(page.locator("#resultsTitle")).toBeFocused()
     await page.keyboard.down("Enter")
@@ -1190,12 +1190,12 @@ for (const [i, locale] of locales.entries()) {
       run.wave = 25
       run.cleared = 24
       const { kind, boss } = leader(25, Math.random)
-      const mutant = enemyAt({ x: 0, z: -10 }, car, 25, run.time, Math.random, kind, boss)
-      run.enemies = [mutant]
-      mutant.hp = 1
+      const warden = enemyAt({ x: 0, z: -10 }, car, 25, run.time, Math.random, kind, boss)
+      run.enemies = [warden]
+      warden.hp = 1
       run.progress.ammo = 0
       run.progress.armor = 1
-      run.step(0, car, () => false, mutant)
+      run.step(0, car, () => false, warden)
     }, "/src/survival/enemies.ts")
     await expect(page.locator("#upgradeTitle")).toBeFocused()
     await page.locator("#savePoints").click()
@@ -1242,6 +1242,74 @@ for (const [i, locale] of locales.entries()) {
 }
 
 for (const mode of ["survival", "overhead"] as const) {
+  test(`${mode}: emperor arena warning and post-revival resume`, async ({ page }) => {
+    const start = page.locator(mode === "survival" ? "#start" : "#overhead")
+    await start.click()
+    await page.waitForFunction(() => window.run?.enemies.length > 0)
+    // Skip the ordinary batches, then let the simulation choose and announce the boss.
+    await page.evaluate(async (url) => {
+      const { waveTotal } = await import(url)
+      const { run, car } = window
+      run.enemies = []
+      run.restore({
+        ...run.checkpoint(),
+        wave: 50,
+        cleared: 49,
+        spawned: waveTotal(50, run.progress.tuning),
+        due: run.time,
+      })
+      const step = run.step.bind(run)
+      run.step = (_, car, visible, impact) => step(0, car, visible, impact)
+      run.step(0, car, () => false)
+      if (!run.boss) throw new Error("Missing boss")
+      Object.assign(run.boss, { x: car.x + 4, z: car.z - 10, speed: 0 })
+    }, "/src/survival/rules.ts")
+    const hp = page.locator("#bossHp")
+    const warning = page.locator("#warning")
+    const status = page.locator("#bossStatus")
+    for (const [i, locale] of locales.entries()) {
+      await page.selectOption("#language", locale)
+      const title = ["Infinite Emperor", "無限の帝王", "無限帝王"][i]
+      await expect(hp).toHaveAccessibleName(title)
+      await expect(warning).toContainText(title)
+    }
+    await page.selectOption("#language", "en")
+    await expect(status).toHaveText("Phase 1 · ∞ Revives: 1")
+    await expect(warning).toHaveText("Incoming: Infinite Emperor!")
+    await page.evaluate(() => {
+      const { run } = window
+      if (!run.boss) throw new Error("Missing boss")
+      run.boss.abilityAt = run.time
+    })
+    await expect(warning).toHaveText("Expanding domain!")
+    await page.screenshot({ path: test.info().outputPath(`${mode}-domain.png`) })
+    await page.evaluate(() => {
+      const { run, car } = window
+      const boss = run.boss
+      if (!boss) throw new Error("Missing boss")
+      boss.hp = 1
+      run.step(0, car, () => false, boss)
+    })
+    await expect(warning).toHaveText("Revival! Phase 2")
+    await expect(status).toHaveText("Phase 2 · ∞ Revives: 0")
+    await expect(page.locator("#intermission")).toBeHidden()
+    // Keep the damaged boss outside automatic firing range on resume.
+    await page.evaluate(() => {
+      const { run } = window
+      if (!run.boss) throw new Error("Missing boss")
+      Object.assign(run.boss, { hp: 1234, x: 65 })
+    })
+    await page.click("#pause")
+    await page.click("#backToMenu")
+    await page.reload()
+    await observeRun(page)
+    await start.click()
+    await expect(page.locator("#wave")).toHaveText("50")
+    await expect(hp).toHaveAccessibleName("Infinite Emperor")
+    await expect(hp).toHaveJSProperty("value", 1234)
+    await expect(status).toHaveText("Phase 2 · ∞ Revives: 0")
+  })
+
   test(`${mode}: pause options keep the checkpoint frozen and return focus one layer at a time`, async ({
     page,
   }) => {
@@ -1985,8 +2053,9 @@ test("map range, wave 5 mutual defeat and best score after reload", async ({ pag
     run.wave = 5
     run.cleared = 4
     const survivor = enemyAt({ x: 45, z: car.z }, car, 4, run.time, Math.random, "walker")
-    const boss = enemyAt({ x: 0, z: 60 }, car, 5, run.time, Math.random, "brute", "behemoth")
+    const boss = enemyAt({ x: 0, z: 60 }, car, 5, run.time, Math.random, "walker", "exemplar")
     survivor.speed = boss.speed = 0
+    boss.abilityAt = run.time + 60
     run.enemies = [survivor, boss]
     run.progress.supplies.push({ kind: "repair", x: -60, z: 12 }, { kind: "ammo", x: 60, z: 12 })
   }, "/src/survival/enemies.ts")
@@ -2565,11 +2634,15 @@ test.describe("touch", () => {
     await page.evaluate(async (url) => {
       const { enemyAt } = await import(url)
       const { run, car } = window
-      run.wave = 5
+      run.wave = run.progress.ammoLimited ? 60 : 10
+      run.cleared = run.wave - 1
       run.kills = 42
       run.progress.armor = 10
       run.progress.ammo = 0
-      const boss = enemyAt({ x: 0, z: -8 }, car, 5, run.time, Math.random, "brute", "behemoth")
+      const point = { x: 0, z: -8 }
+      const boss = run.progress.ammoLimited
+        ? enemyAt(point, car, run.wave, run.time, Math.random, "runner", "duality")
+        : enemyAt(point, car, run.wave, run.time, Math.random, "brute", "driller")
       boss.abilityAt = run.time
       run.enemies = [boss]
       const step = run.step.bind(run)
@@ -2582,7 +2655,17 @@ test.describe("touch", () => {
         const height = [844, 568, 667][i]
         await page.setViewportSize(landscape ? { width: height, height: width } : { width, height })
         await expect(page.locator("#bossName")).toHaveText(
-          ["The Behemoth", "ベヒーモス", "巨獸"][i],
+          limited
+            ? ["Black and White Cat King", "黒白の猫王", "黑白貓王"][i]
+            : ["Iron Giant", "鋼鉄の巨人", "鋼鐵巨人"][i],
+        )
+        await expect(page.locator("#bossStatus")).toHaveText(
+          limited
+            ? ["Enhanced · Black Cat · Attack", "強化 · 黒猫・攻撃", "強化版 · 黑貓型態・攻擊"][i]
+            : "",
+        )
+        await expect(page.locator("#warning")).toHaveText(
+          ["Incoming charge!", "突進に注意！", "衝撞警告！"][i],
         )
         await expect(page.locator("#armorLow")).toBeVisible()
         await expect(page.locator("#ammoEmpty")).toBeVisible({ visible: limited })
