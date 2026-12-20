@@ -1,5 +1,6 @@
 import { Vector3 } from "three"
 import { describe, expect, it, vi } from "vitest"
+import { chaseAngle } from "../src/camera"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { flagZ, monumentZ, Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
@@ -126,12 +127,41 @@ describe("survival checkpoints", () => {
     expect(resumed.shots.length).toBeGreaterThan(0)
     expect(resumed.checkpoint()).toEqual(original.checkpoint())
     expect(state.shots).not.toEqual(resumed.shots)
-    for (const shots of [[{ x: 0, z: 0, angle: 0, age: -1 }], Array(500).fill(state.shots?.[0])]) {
+    const shot = { x: 0, z: 0, angle: 0, age: 0 }
+    for (const shots of [
+      [{ ...shot, age: -1 }],
+      [{ ...shot, age: 2 }],
+      [{ ...shot, x: 1001 }],
+      [{ ...shot, angle: null }],
+      [{ ...shot, angle: "0" }],
+      Array(500).fill(shot),
+    ]) {
       records.set(slot, JSON.stringify({ pose: car, run: { ...state, shots } }))
       expect(overhead.load()).toBeUndefined()
     }
     overhead.clear()
     expect(store.load()?.run).toEqual(run.checkpoint())
+  })
+
+  it.each([-1, 1])("resumes overhead shots tracking across south (direction %i)", (sign) => {
+    const { access, car } = fixture()
+    const slot = gameSaveKey("/game/", "overhead")
+    const original = new Run(() => 0.25, false, "overhead")
+    original.wave = 9
+    original.cleared = 8
+    car.azimuth = chaseAngle(sign * 0.99 * Math.PI, -sign * 0.9 * Math.PI, 1 / 30, 1 / 3)
+    original.step(1 / 30, car, neverVisible)
+    expect(sign * original.shots[0].angle).toBeCloseTo((77 / 75) * Math.PI, 12)
+    createSurvivalSave(slot, access, "overhead").write(car, original)
+
+    const saved = createSurvivalSave(slot, access, "overhead").load()
+    expect(saved?.run.wave).toBe(9)
+    if (!saved) throw new Error("Missing overhead checkpoint")
+    const resumed = new Run(() => 0.25, false, "overhead")
+    resumed.restore(saved.run)
+    resumed.step(0.1, car, neverVisible)
+    original.step(0.1, car, neverVisible)
+    expect(resumed.checkpoint()).toEqual(original.checkpoint())
   })
 
   it("applies the larger quota only to overhead saves and resumes old boss fights", () => {

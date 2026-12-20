@@ -188,7 +188,8 @@ function isRun(value: unknown, tuning: Tuning): value is State {
           (shot) =>
             record(shot) &&
             point(shot) &&
-            number(shot.angle, -Math.PI, Math.PI) &&
+            // Auto-aim can turn through ±π before it reaches the target bearing.
+            Number.isFinite(shot.angle) &&
             number(shot.age, 0, shotLifetime),
         ))) &&
     progress(value.progress, tuning)
