@@ -1,5 +1,11 @@
 # tiananmen-tank-simulator
 
+## 0.3.1
+
+### Patch Changes
+
+- 3b0f7b8: Fix the tank passing through the wooden practice shed without knocking it down.
+
 ## 0.3.0
 
 ### Minor Changes
