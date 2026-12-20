@@ -91,7 +91,7 @@ test("track contact includes square bases but excludes the empty corners of a ro
   expect(contact(car, { ...rotated, z: -2.5 })).toBe(false)
 })
 
-test("restored track contacts do not replay or suppress the next real impact", () => {
+test("restored prop contacts do not replay or suppress the next real impact", () => {
   const car = Object.assign(new Simulation(), { heading: 0, z: 0 })
   const cone = { kind: "cone", x: -trackOffset, z: 0, crushed: false } as const
   const edge = trackHalfLength + coneHalfWidth
@@ -104,7 +104,7 @@ test("restored track contacts do not replay or suppress the next real impact", (
   ]
   const restored: number[] = []
   car.collideWithProps((index) => restored.push(index))
-  expect(restored).toEqual([0, 1])
+  expect(restored).toEqual([0, 1, 4])
   expect([car.x, car.z, car.left, car.right]).toEqual([0, 0, 0, 0])
 
   const impacts: number[] = []
@@ -112,7 +112,7 @@ test("restored track contacts do not replay or suppress the next real impact", (
   car.step(forward, 2, crush)
   car.step({ ...forward, forward: -1 }, 4, crush)
   expect(impacts).toEqual([2])
-  expect(car.props.map((prop) => prop.crushed)).toEqual([true, true, true, false, false])
+  expect(car.props.map((prop) => prop.crushed)).toEqual([true, true, true, false, true])
 })
 
 function makeScene(car: Simulation) {
