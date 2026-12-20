@@ -139,6 +139,8 @@ IndexedDB stores your designs, active selection, and browse mode locally for thi
 
 **First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 
+When you resume in any driving mode, the tracks have already crushed any crates or traffic cones beneath them. The impact does not replay when you start moving.
+
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press **S** to back down. Along the avenue, flower beds, monument, and bridges, only the railing sections you hit fall over. You still cannot drive into the river or gate tower.
 
 **Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The monument itself and buildings still block the vehicle. Ram the central flagpole or hit it with the main cannon to bring down the pole and flag together. You can drive straight across the platform. You can also knock down streetlights by ramming or shooting them. In the flower beds, plants bend under the hull and flatten under the tracks. The tracks cut two ruts in the soil and leave fading muddy prints on the paving stones. A shot that hits flowers flattens a small patch. In Free Mode, press **R** to restore the scene.

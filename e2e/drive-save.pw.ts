@@ -37,6 +37,34 @@ function saved(page: Page) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), key)
 }
 
+for (const [index, distance] of [14, 20].entries()) {
+  test(`resuming ${distance} units from the start restores the crushed ${index ? "cone" : "crate"}`, async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await observeDrive(page)
+    const parked = {
+      x: distance * Math.sin(startHeading),
+      z: startZ - distance * Math.cos(startHeading),
+      heading: startHeading,
+    }
+    await page.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [key, JSON.stringify(parked)],
+    )
+    await freeDrive(page)
+    expect(await pose(page)).toEqual(parked)
+    const crushed = () =>
+      page.evaluate(() => {
+        const car = (window as DriveWindow).driveCar as Simulation
+        return car.props.flatMap((prop, i) => (prop.crushed ? [i] : []))
+      })
+    expect(await crushed()).toEqual([index])
+    await page.keyboard.press("r")
+    await expect.poll(crushed).toEqual([])
+  })
+}
+
 test("a cannon hit knocks down the central pole again after R", async ({ page }) => {
   await page.goto("/")
   await observeDrive(page)
