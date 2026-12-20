@@ -272,7 +272,10 @@ export function resolveMajor(e: Effect, time: number, enemies: Enemy[], car: Sim
       source.x = e.x
       source.z = e.z
       source.attackAt = time + source.interval
-      if (kind === "vanish") return 0
+      if (kind === "vanish") {
+        if (source.encounter) source.encounter.hiddenUntil = 0
+        return 0
+      }
       break
     case "clones":
     case "illusion":

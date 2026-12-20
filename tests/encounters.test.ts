@@ -278,6 +278,67 @@ test("the phantom is untargetable while hidden and resumes at the announced dest
   expect(resumed.targets).toContain(resumed.boss)
 })
 
+for (const overhead of [false, true]) {
+  test(`the phantom fights only at its destination on return (overhead=${overhead})`, () => {
+    const { run, boss, car, step } = fight(35, overhead)
+    boss.x = car.x + 4
+    boss.attackAt = run.time
+    car.azimuth = 0
+    // Offset the cast from automatic fire so a single tick crosses the deadline.
+    step(0.01)
+    const { x, z, origin } = run.effects[0]
+    step(1.49)
+    expect(run.targets).not.toContain(boss)
+    expect(run.progress.armor).toBe(100)
+    const saved = run.checkpoint()
+    for (const [blast, damage] of [
+      [origin, 0],
+      [{ x, z }, 500],
+    ] as const) {
+      run.restore(saved)
+      run.step(0.02, car, outside, undefined, blast)
+      expect(run.progress.armor).toBe(100)
+      expect(run.targets).toContain(run.boss)
+      expect(run.boss).toMatchObject({ x, z, hp: boss.maxHp - damage })
+      expect(run.effects[0].next).toBe(Infinity)
+      const attackAt = run.time + boss.interval
+      expect(run.boss?.attackAt).toBe(attackAt)
+      run.restore(run.checkpoint())
+      step(0.05)
+      expect(run.boss?.attackAt).toBe(attackAt)
+      expect(run.boss?.x).not.toBe(x)
+    }
+  })
+}
+
+test("the phantom waits a full melee interval even if the tank reaches the landing site", () => {
+  const { run, car, boss, step } = fight(35)
+  step()
+  const { x, z } = run.effects[0]
+  Object.assign(car, { x: x - 4, z })
+  step(1.5)
+  step(boss.interval - 0.01)
+  expect(run.progress.armor).toBe(100)
+  step(0.01)
+  expect(run.over).toBe(true)
+})
+
+test("overhead shots use the announced destination, even just within the deadline tolerance", () => {
+  const { run, boss, car, step } = fight(35, true)
+  car.azimuth = 0
+  step()
+  const { x, z, origin } = run.effects[0]
+  step(1.49)
+  const oldShot = { ...origin, angle: 0, age: 0.1 }
+  const newShot = { x, z, angle: 0, age: 0.1 }
+  run.shots.push(oldShot, newShot)
+  step(0.01 - 1e-12)
+  expect(run.targets).toContain(boss)
+  expect(run.shots).toContain(oldShot)
+  expect(run.shots).not.toContain(newShot)
+  expect(boss.hp).toBe(boss.maxHp - run.progress.stat("damage"))
+})
+
 test("the tongue locks its path, pulls once, and misses outside the lane", () => {
   for (const dodge of [false, true]) {
     const { car, boss, step } = fight(40)
