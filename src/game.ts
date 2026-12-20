@@ -32,6 +32,7 @@ export const trackOffset = 1.32
 export const trackHalfWidth = 0.375
 export const trackHalfLength = 2.26
 export const coneHalfWidth = 0.26
+export const shedWalls = { width: 3.35, depth: 2.08 }
 const brakeRate = 10
 const stepsPerSecond = 90
 const hallEdge = hallSteps.start + hallSteps.depth
@@ -116,9 +117,11 @@ export function createProps() {
 }
 
 export function contact(car: Position & { heading: number }, prop: Prop) {
-  if (prop.practiceShed) return false
   const dx = prop.x - car.x
   const dz = prop.z - car.z
+  // The shed walls reach the hull, unlike the small props under the tracks.
+  if (prop.practiceShed)
+    return footprint(car.heading).touches(dx, dz, shedWalls.width / 2, shedWalls.depth / 2)
   if (Math.abs(dx) > 4 || Math.abs(dz) > 4) return false
   const c = Math.cos(car.heading)
   const s = Math.sin(car.heading)

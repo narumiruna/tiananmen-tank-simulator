@@ -137,9 +137,9 @@ IndexedDB stores your designs, active selection, and browse mode locally for thi
 
 **Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
-**First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
+**First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Keep going to knock down the wooden practice shed with the hull. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 
-When you resume in any driving mode, the tracks have already crushed any crates or traffic cones beneath them. The impact does not replay when you start moving.
+When you resume in any driving mode, crates and traffic cones under the tracks are already crushed. If the hull touches the practice shed, the shed is already down. The impact does not replay when you start moving.
 
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press **S** to back down. Along the avenue, flower beds, monument, and bridges, only the railing sections you hit fall over. You still cannot drive into the river or gate tower.
 

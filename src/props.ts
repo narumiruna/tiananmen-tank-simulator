@@ -2,7 +2,7 @@ import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { crateBoards } from "./crate"
 import { context2D } from "./dom"
-import { coneHalfWidth, contactHeading, type Simulation } from "./game"
+import { coneHalfWidth, contactHeading, type Simulation, shedWalls } from "./game"
 import { type Aim, pickSurface, type Surface } from "./surfaces"
 import { tint } from "./tint"
 import { trails } from "./trails"
@@ -93,10 +93,12 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     }
     if (prop.practiceShed) {
       // An intentionally fictional wooden stage prop, not one of the modeled landmarks.
+      const thickness = 0.12
+      const wallZ = (shedWalls.depth - thickness) / 2
       for (const sign of [-1, 1]) {
         for (let j = 0; j < 6; j++) {
-          board(0, 0.19 + j * 0.38, sign * 0.98, 3.35, 0.365, 0.12)
-          board(sign * 1.61, 0.19 + j * 0.38, 0, 0.12, 0.365, 1.92)
+          board(0, 0.19 + j * 0.38, sign * wallZ, shedWalls.width, 0.365, thickness)
+          board(sign * 1.61, 0.19 + j * 0.38, 0, thickness, 0.365, 1.92)
         }
         board(sign * 1.49, 1.12, 1.06, 0.16, 2.24, 0.15)
       }

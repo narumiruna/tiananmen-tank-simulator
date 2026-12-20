@@ -79,10 +79,11 @@ test("either track can hit a prop, but neither the gap nor a near miss triggers 
   }
 })
 
-test("the starting drive crushes a crate then a cone only once, including after reversing", () => {
+test("the starting drive hits the crate, cone and shed only once, even after reversing", () => {
   const car = new Simulation()
   expect(drive(car, 2, 1)).toEqual([])
   expect(drive(car, 1, 1).map((i) => car.props[i].kind)).toEqual(["crate", "cone"])
+  expect(drive(car, 0.6, 1)).toEqual([car.props.findIndex((prop) => prop.practiceShed)])
   expect(car.speed).toBeGreaterThan(0)
   const crushed = car.props.filter((p) => p.crushed)
   expect(drive(car, 6, -1)).toEqual([])

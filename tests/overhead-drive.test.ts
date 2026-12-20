@@ -60,6 +60,19 @@ test("a long strafe crushes only props under a track and only once", () => {
   expect(crush.mock.calls).toEqual([[1]])
 })
 
+test("driving east knocks down the practice shed once, when the hull reaches its wall", () => {
+  const car = Object.assign(new Simulation(), { x: 6, z: -15.5 })
+  const shed = car.props.findIndex((prop) => prop.practiceShed)
+  const crush = vi.fn()
+  car.stepOverhead(east, 0.1, crush)
+  expect(crush).not.toHaveBeenCalled()
+  car.stepOverhead(east, 0.01, crush)
+  expect(crush.mock.calls).toEqual([[shed]])
+  car.stepOverhead(east, 1, crush)
+  car.stepOverhead({ ...east, turn: -1 }, 1, crush)
+  expect(crush).toHaveBeenCalledTimes(1)
+})
+
 test.each([10, 30, 60, 144, 240])(
   "a diagonal hit topples the pole without slowing or drifting at %i FPS",
   (fps) => {
