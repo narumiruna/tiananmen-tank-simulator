@@ -18,6 +18,7 @@ import Verifier.Pursuit
 import Verifier.ReverseSteering
 import Verifier.SquareMotion83fde9c
 import Verifier.StickerArrows
+import Verifier.StudioSave
 import Verifier.Supply
 import Verifier.TouchOrbit
 import Verifier.Trail
