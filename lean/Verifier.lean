@@ -15,6 +15,7 @@ import Verifier.PhantomArrival
 import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit
+import Verifier.RestoredProp
 import Verifier.ReverseSteering
 import Verifier.SquareMotion83fde9c
 import Verifier.StickerArrows
