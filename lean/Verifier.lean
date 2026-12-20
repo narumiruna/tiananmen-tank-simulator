@@ -11,6 +11,7 @@ import Verifier.MonumentCamera
 import Verifier.OverheadContact
 import Verifier.OverheadShotSave
 import Verifier.PauseEscape
+import Verifier.PhantomArrival
 import Verifier.Platform
 import Verifier.PropMotion
 import Verifier.Pursuit

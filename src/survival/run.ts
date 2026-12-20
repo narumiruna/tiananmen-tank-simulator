@@ -268,6 +268,12 @@ export class Run {
     this.hits = this.hits.filter((hit) => this.time - hit.time < 1)
     if (this.bursts.length)
       this.bursts = this.bursts.filter((b) => this.time - b.time < burstDuration)
+    // Settle the teleport before either side checks contact. Its visual stays
+    // alive, but resolveMajor consumes the deadline so it cannot fire again.
+    const arrival = this.effects.find(
+      (e) => e.kind === "vanish" && this.time + epsilon >= e.next && this.time + epsilon < e.end,
+    )
+    if (arrival) resolveMajor(arrival, this.time, this.enemies, car)
     if (this.overhead && this.progress.fire()) {
       this.shots.push({ x: car.x, z: car.z, angle: car.azimuth, age: 0 })
       this.lastShot = this.time - dt
@@ -278,7 +284,7 @@ export class Run {
     let xp = 0
     for (const enemy of this.enemies) {
       // Resolve both sides of a contact before deciding who survived.
-      const exploded = enemy.hp > 0 && this.attack(enemy, car, dt)
+      const exploded = enemy.hp > 0 && enemy !== arrival?.source && this.attack(enemy, car, dt)
       if (
         enemy.encounter &&
         this.time + epsilon < Math.max(enemy.encounter.hiddenUntil, enemy.encounter.transitionUntil)
