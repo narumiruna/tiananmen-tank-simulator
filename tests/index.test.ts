@@ -37,13 +37,23 @@ test("drive and reverse follow the new heading after a pivot", () => {
   expect(car.z).toBeGreaterThan(startZ)
 })
 
-test.each([-1, 1])("steering works while driving with input %i", (forward) => {
+test.each([
+  [1, -1, -1],
+  [1, 1, 1],
+  [-1, -1, 1],
+  [-1, 1, -1],
+  [0, -1, -1],
+  [0, 1, 1],
+])("throttle %i and steering %i rotate the hull toward %i", (forward, turn, rotation) => {
   const car = new Simulation()
-  drive(car, 1, forward, -1)
-  expect(car.heading).toBeLessThan(startHeading)
-  expect(car.turnRate).toBeLessThan(0)
-  expect(car.speed * forward).toBeGreaterThan(0)
-  expect(car.left).toBeLessThan(car.right)
+  car.heading = 0
+  drive(car, 1, forward, turn)
+  expect(Math.sign(car.heading)).toBe(rotation)
+  expect(Math.sign(car.turnRate)).toBe(rotation)
+  expect(Math.sign(car.left - car.right)).toBe(rotation)
+  expect(Math.sign(car.speed)).toBe(forward)
+  if (forward) expect(car.x * turn).toBeGreaterThan(0)
+  else expect([car.x, car.z]).toEqual([0, startZ])
   car.step({ forward, turn: 0, brake: true }, 1, vi.fn())
   expect(car.speed).toBe(0)
 })
