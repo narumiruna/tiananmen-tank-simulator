@@ -1,6 +1,15 @@
 import { InstancedMesh, Matrix4, Scene, Sprite, Texture, Vector3 } from "three"
 import { expect, test, vi } from "vitest"
-import { contact, limits, maxSpeed, Simulation, startZ, trackOffset } from "../src/game"
+import {
+  coneHalfWidth,
+  contact,
+  limits,
+  maxSpeed,
+  Simulation,
+  startZ,
+  trackHalfLength,
+  trackOffset,
+} from "../src/game"
 import { createProps } from "../src/props"
 import { rules, value } from "../src/survival/rules"
 
@@ -80,6 +89,30 @@ test("track contact includes square bases but excludes the empty corners of a ro
   expect(contact(car, rotated)).toBe(true)
   expect(contact(car, { ...rotated, angle: 0 })).toBe(false)
   expect(contact(car, { ...rotated, z: -2.5 })).toBe(false)
+})
+
+test("restored track contacts do not replay or suppress the next real impact", () => {
+  const car = Object.assign(new Simulation(), { heading: 0, z: 0 })
+  const cone = { kind: "cone", x: -trackOffset, z: 0, crushed: false } as const
+  const edge = trackHalfLength + coneHalfWidth
+  car.props = [
+    { kind: "crate", x: trackOffset, z: 0, crushed: false },
+    { ...cone, z: edge },
+    { ...cone, z: -edge - 0.0001 },
+    { ...cone, x: 0 },
+    { kind: "crate", x: -trackOffset, z: 0, crushed: false, practiceShed: true },
+  ]
+  const restored: number[] = []
+  car.collideWithProps((index) => restored.push(index))
+  expect(restored).toEqual([0, 1])
+  expect([car.x, car.z, car.left, car.right]).toEqual([0, 0, 0, 0])
+
+  const impacts: number[] = []
+  const crush = (index: number) => impacts.push(index)
+  car.step(forward, 2, crush)
+  car.step({ ...forward, forward: -1 }, 4, crush)
+  expect(impacts).toEqual([2])
+  expect(car.props.map((prop) => prop.crushed)).toEqual([true, true, true, false, false])
 })
 
 function makeScene(car: Simulation) {

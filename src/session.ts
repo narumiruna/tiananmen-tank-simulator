@@ -378,6 +378,8 @@ export async function createSession(sound: Engine, menu: () => void) {
       }
       // Restore contacts without replaying the impact under a saved pose.
       car.collideWithScenery()
+      car.collideWithProps((index) => props.crush(index, true))
+      props.update(0, time, true)
       flowers.update(0, true)
       soil.update(car)
       lights.update(0, true)

@@ -384,6 +384,10 @@ export class Simulation {
     this.collideWithScenery()
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
+    this.collideWithProps(crush)
+  }
+
+  collideWithProps(crush: (index: number) => void) {
     this.props.forEach((prop, index) => {
       if (!prop.crushed && contact(this, prop) && this.breakProp(index)) crush(index)
     })

@@ -127,7 +127,7 @@ Choose **New design** to start with a blank design, or select a saved design to 
 - Choose a round brush, flat marker, or airbrush. Adjust size and opacity, pick a palette color, or enter a hex code. Paint across curved edges, or tap or drag on the vehicle to position a selected sticker. Each wheel’s outer face and the barrel wall accept both paint and stickers. Start a new stroke or tap again to move a sticker to another part. Tracks, inner wheel faces, the muzzle opening, and the background are off limits.
 - The eraser removes only brush marks. Clearing the design removes strokes and stickers from every surface without changing the base color. You can undo and redo edits.
 - Choose a PNG, JPEG, or WebP file or paste an image with `Ctrl+V` or `⌘V`. Drag, resize, rotate, or remove individual stickers. Images stay on your device. Each file can be up to 12 MiB and 16,777,216 pixels. The longest side is reduced to at most 1,024 pixels. Each design supports up to 32 stickers and 4,194,304 total sticker pixels after resizing.
-- Select **Save** in the upper right to name and save your design. After the first save, use **Save a copy** to keep the original, or reopen the design from the Garage. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in Free Mode and both survival modes. The selection survives scene resets, retries, and page reloads.
+- Select **Save** in the upper right to name and save your design. Holding `Enter` opens the dialog without saving. Release the key and press it again to save. After the first save, use **Save a copy** to keep the original, or reopen the design from the Garage. **Save** updates the design without switching the active one. **Save & apply** puts the saved design on your vehicle in Free Mode and both survival modes. The selection survives scene resets, retries, and page reloads.
 
 Artwork turns with each wheel and follows the barrel as you aim. The body color does not recolor these parts. Older designs keep their original artwork positions and start with stock wheels and barrel.
 
@@ -138,6 +138,8 @@ IndexedDB stores your designs, active selection, and browse mode locally for thi
 **Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
 **First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
+
+When you resume in any driving mode, the tracks have already crushed any crates or traffic cones beneath them. The impact does not replay when you start moving.
 
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press **S** to back down. Along the avenue, flower beds, monument, and bridges, only the railing sections you hit fall over. You still cannot drive into the river or gate tower.
 

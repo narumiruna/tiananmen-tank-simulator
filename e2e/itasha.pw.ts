@@ -195,6 +195,45 @@ test("the floating layout picker has unnumbered choices and dismisses without pa
   await expect(toggle).toBeFocused()
 })
 
+test("holding Enter cannot overwrite the original or reopen Save after making a copy", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await openBlankStudio(page)
+  const open = page.locator("#openSave")
+  const name = page.locator("#designName")
+  await open.click()
+  await name.fill("Original")
+  await page.click("#saveApply")
+  await expect(open).toBeFocused()
+  await page.click("#paintModel")
+  await page.fill("#hex", "#ff00ff")
+  await page.click("#setBody")
+
+  await open.focus()
+  await page.keyboard.down("Enter")
+  await expect(name).toBeFocused()
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(page.locator("#studio")).not.toHaveAttribute("inert", "")
+  await expect(name).toBeFocused()
+  await name.fill("Copy")
+  await page.focus("#saveAs")
+  await page.keyboard.down("Enter")
+  await expect(open).toBeFocused()
+  await page.keyboard.down("Enter")
+  await page.keyboard.up("Enter")
+  await expect(page.locator("#saveDialog")).toBeHidden()
+
+  await page.click("#leaveStudio")
+  await expect(page.locator("#garageName")).toHaveText("Copy")
+  await page.reload()
+  await page.click("#itasha")
+  await expect(page.locator("#garageName")).toHaveText("Original")
+  await page.click("#garageEdit")
+  await expect(page.locator("#stockPaint")).toHaveAttribute("aria-pressed", "true")
+})
+
 test("canceling a save keeps the draft; editing and copying preserve garage selection", async ({
   page,
 }) => {

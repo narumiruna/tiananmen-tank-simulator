@@ -98,6 +98,13 @@ export function setupLibrary(
     return choice === "save" || choice === "discard"
   }
 
+  // Focus moves between the opener and the form while Enter may still be held.
+  function preventRepeat(event: KeyboardEvent) {
+    if (event.key === "Enter" && event.repeat && !event.isComposing) event.preventDefault()
+  }
+  openSave.addEventListener("keydown", preventRepeat)
+  saveDialog.addEventListener("keydown", preventRepeat)
+
   name.placeholder = messages.untitled
   openSave.onclick = () => {
     saveError.textContent = notice.textContent = ""
