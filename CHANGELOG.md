@@ -1,5 +1,21 @@
 # tiananmen-tank-simulator
 
+## 0.4.0
+
+### Minor Changes
+
+- [#117](https://github.com/narumiruna/tiananmen-tank-simulator/pull/117) [`ab120b0`](https://github.com/narumiruna/tiananmen-tank-simulator/commit/ab120b01f0219eb772ec36f4d20beb72e636acfd) Thanks [@narumiruna](https://github.com/narumiruna)! - 加入停電夜景、寫實屍群與實際間距的北京中心街區。
+
+- [#120](https://github.com/narumiruna/tiananmen-tank-simulator/pull/120) [`1cbd8b0`](https://github.com/narumiruna/tiananmen-tank-simulator/commit/1cbd8b08567ee300060eb56e7ae4621cf09d15ae) Thanks [@narumiruna](https://github.com/narumiruna)! - Explore a photo-inspired 1989 encampment, the Goddess of Democracy and street barricades across Beijing. Short rows of tents cluster around makeshift awnings, bamboo poles and fallen bicycles. Landmarks, tents and two lengths of period bus now share the tank’s metre scale. Tents buckle, leaflets flutter and flags topple. Bus panels dent locally, and pushing a bus slows the tank and can turn the bus.
+
+- [#119](https://github.com/narumiruna/tiananmen-tank-simulator/pull/119) [`7e08cb3`](https://github.com/narumiruna/tiananmen-tank-simulator/commit/7e08cb32d24fb1e94b77ae5bf9a5e179be671dfd) Thanks [@narumiruna](https://github.com/narumiruna)! - Choose any available upgrade in both survival modes. Face tighter hordes, build most stats to rank 15, and see and hear the difference between cannon hits, group kills, and crushing enemies.
+
+### Patch Changes
+
+- [#117](https://github.com/narumiruna/tiananmen-tank-simulator/pull/117) [`19e7d14`](https://github.com/narumiruna/tiananmen-tank-simulator/commit/19e7d142b195c91cc4c7f89c4275ff61f27da215) Thanks [@narumiruna](https://github.com/narumiruna)! - 主選單封面改為夜晚的天安門與 27 號坦克，移除殭屍並調整直向畫面的構圖。
+
+- [#121](https://github.com/narumiruna/tiananmen-tank-simulator/pull/121) [`ba2ff45`](https://github.com/narumiruna/tiananmen-tank-simulator/commit/ba2ff45ce298bc3a378dd4df6a5e22705db0f678) Thanks [@narumiruna](https://github.com/narumiruna)! - Reduce collision checks on long drives by reusing nearby scenery while tracking moving buses.
+
 ## 0.3.1
 
 ### Patch Changes
