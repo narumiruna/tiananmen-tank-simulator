@@ -3,8 +3,8 @@ import * as T from "three"
 // The outer wall, not the drivable approach. Keep these effects out of the hit-test group.
 const fires = [-63, 62]
 const wallZ = -150
-const roof = new T.Vector3(30, 26.8, -144)
-const lookout = new T.Vector3(-39, 17.55, -156)
+const roof = new T.Vector3(30, 26.7, -144.9)
+const lookout = new T.Vector3(-39, 17.55, -158)
 
 type Air = { noiseMap: T.Uniform<T.Texture>; clock: T.Uniform<number> }
 

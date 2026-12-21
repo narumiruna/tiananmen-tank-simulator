@@ -158,7 +158,8 @@ test("the actual corner intercepts a shell, but its open pavement does not", () 
 })
 
 test("overhead cursor picks a visible body instead of the invisible upper stories in front", () => {
-  const car = Object.assign(new Simulation(), { x: 529.4, z: -37.2 })
+  // Put the cursor ray below the roof of the lower, period-height block.
+  const car = Object.assign(new Simulation(), { x: 529.4, z: -26.2 })
   const buildings = new Group()
   const update = createDistricts(
     buildings,

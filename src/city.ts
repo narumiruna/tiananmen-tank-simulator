@@ -1,4 +1,5 @@
 import network from "./beijing.json" with { type: "json" }
+import { qianmenSite } from "./terrain"
 
 export const cityBounds = { west: -2100, east: 1860, north: -470, south: 935 }
 export const roads = network as { name: string; width: number; points: [number, number][] }[]
@@ -60,7 +61,11 @@ export function cityClear(x: number, z: number, padding: number) {
   if (side <= 235 && z >= -70.6 && z <= 784) {
     if (side > 226 && Math.abs(z - 255) + padding > 75) return onStreet(x, z, padding)
     if (Math.abs(x) < 53 + padding && z > 470 - padding && z < 591 + padding) return false
-    if (Math.abs(x) < 56 + padding && z > 733 - padding && z < 757 + padding) return false
+    if (
+      Math.abs(x) < qianmenSite.width / 2 + padding &&
+      Math.abs(z - qianmenSite.z) < qianmenSite.length / 2 + padding
+    )
+      return false
     return true
   }
   return onStreet(x, z, padding)

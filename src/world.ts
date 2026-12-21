@@ -24,14 +24,23 @@ import {
   flagPoleRadius,
   flagSteps,
   gardenBed,
+  halls as hallDimensions,
   hallSteps,
   monumentCore,
+  monumentHeight,
   monumentSteps,
+  qianmenSite,
+  terrace,
+  terraceHeight,
 } from "./terrain"
 
 const platformHeight = flagSteps.count * flagSteps.rise
-const finialHeight = 23.55 - platformHeight
 const finialRadius = 0.215
+const finialHeight = 22.5 - finialRadius
+const memorialSite = { z: 530.5, width: 106, length: 121, body: 105.5, height: 33.6 }
+const memorialNorth = memorialSite.z - memorialSite.length / 2
+const qianmenNorth = qianmenSite.z - qianmenSite.length / 2
+const hallFront = hallSteps.start + hallSteps.depth
 
 function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const transform = new T.Object3D()
@@ -105,47 +114,106 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const mast = new T.Group()
   mast.position.set(0, platformHeight, flagZ)
   scene.add(mast)
-  const height = 23.45 - platformHeight
+  const height = finialHeight - 0.1
   part(post, 0, height / 2, 0, flagPoleRadius, height, flagPoleRadius, 0xcfc6b7)
   part(globe, 0, finialHeight, 0, finialRadius, finialRadius, finialRadius, 0xcfa149)
   drawParts(mast)
 
-  // Southern colonnade beyond the monument.
-  part(box, 0, 22.3, 166, 45, 5.1, 36, 0xc7b997)
-  part(box, 0, 25.2, 166, 48, 0.73, 38, 0xb07636)
-  for (let i = -13; i <= 13; i++) {
-    part(box, i * 1.5, 22.6, 147.99, 1.12, 2.95, 0.11, 0x466067)
-    part(box, i * 1.5, 9, 146.93, 1.22, 14, 0.13, 0x44382d)
-  }
-  part(box, 0, 8.5, 166, 55, 17, 38, 0x927357)
-  for (let x = -31.5; x <= 31.5; x += 3.5) part(box, x, 9.1, 142, 1.47, 15.55, 1.47, 0xf0d5b6)
-  for (const [y, h, w, color] of [
-    [1, 2, 74, 0xd4c8b4],
-    [16.95, 1.65, 68, 0xd7bd8c],
-    [18.24, 1, 70, 0x974623],
-    [19.5, 1.58, 66, 0xc26a2a],
-  ]) {
-    part(box, 0, y, 164, w, h, 49, color)
-  }
-
-  // Place the original colonnade at the memorial footprint (106 × 121 m).
+  // Mao Memorial Hall. The north and south stairs use the extra depth of the site.
   const memorial = new T.Group()
-  memorial.scale.set(106 / 74, 1.25, 121 / 49)
-  memorial.position.z = 530.5 - 164 * memorial.scale.z
+  memorial.position.z = memorialSite.z
   buildings.add(memorial)
+  for (let i = 0; i < 20; i++) {
+    const depth = T.MathUtils.lerp(memorialSite.length, memorialSite.body, i / 20)
+    part(box, 0, (i + 0.5) * 0.2, 0, memorialSite.width, 0.2, depth, 0xd4c8b4)
+  }
+  part(box, 0, 12.75, 0, 82, 17.5, 82, 0x927357)
+  const octagon = new T.CylinderGeometry(1, 1, 1, 8).toNonIndexed()
+  octagon.computeVertexNormals()
+  for (const s of [-1, 1]) {
+    for (let i = -13; i <= 13; i++) {
+      part(box, i * 2.45, 11.7, s * 41, 2.1, 14.6, 0.26, 0x44382d)
+      part(box, i * 2.45, 27, s * 40, 1.95, 3.2, 0.24, 0x466067)
+      part(box, s * 40, 27, i * 2.45, 0.24, 3.2, 1.95, 0x466067)
+    }
+    // Twelve shafts across each face, counting each corner only once.
+    for (let i = 0; i < 12; i++) {
+      const offset = (i - 5.5) * 8.7
+      part(octagon, offset, 12.75, s * 47.85, 0.75, 17.5, 0.75, 0xf0d5b6)
+      if (i > 0 && i < 11) part(octagon, s * 47.85, 12.75, offset, 0.75, 17.5, 0.75, 0xf0d5b6)
+    }
+  }
+  // Two shallow, square hipped roofs with a glazed storey between them.
+  const hip = new T.CylinderGeometry(0.84, 1, 1, 4, 1, false, Math.PI / 4).toNonIndexed()
+  hip.computeVertexNormals()
+  for (const [y, h, w, color] of [
+    [22.2, 1.4, 101, 0xd7bd8c],
+    [23.25, 0.7, memorialSite.body, 0x974623],
+    [27.1, 4, 80, 0xc7b997],
+    [29.6, 1, 92, 0x974623],
+    [30.45, 0.7, 96, 0xd7bd8c],
+  ])
+    part(box, 0, y, 0, w, h, w, color)
+  for (const [y, h, size] of [
+    [24.35, 1.5, memorialSite.body],
+    [memorialSite.height - 1.4, 2.8, 96],
+  ]) {
+    const radius = size / Math.SQRT2
+    part(hip, 0, y, 0, radius, h, radius, 0xb07636)
+  }
   drawParts(memorial)
 
   // Zhengyangmen sits between the south end of the square and Qianmen.
   const qianmen = createQianmen()
   buildings.add(qianmen)
 
-  // A stepped monument flanked by two colonnaded halls across the square.
+  // Each terrace tread uses three non-overlapping slabs. Match the walkable
+  // cross-shaped landing and leave the four recessed corners open.
+  for (let i = 0; i < terrace.count; i++) {
+    const width = terrace.width - 2 * terrace.run * i
+    const length = terrace.length - 2 * terrace.run * i
+    const y = (i + 0.5) * terrace.rise
+    const stone = i === terrace.count - 1 ? 0xb9aea1 : 0xd7cdbc
+    part(box, 0, y, monumentZ, width, terrace.rise, length - 2 * terrace.inset, stone)
+    for (const side of [-1, 1]) {
+      part(
+        box,
+        0,
+        y,
+        monumentZ + (side * (length - terrace.inset)) / 2,
+        width - 2 * terrace.inset,
+        terrace.rise,
+        terrace.inset,
+        stone,
+      )
+    }
+  }
+  // Stone courses along the four approaches, and recessed relief surrounds.
+  for (let i = -8; i <= 8; i++) {
+    const x = i * 2.4
+    const length = Math.abs(i) < 8 ? 55.7 : 45.7
+    part(box, x, terraceHeight, monumentZ, 0.022, 0.004, length, 0x867f75)
+  }
+  for (let i = -13; i <= 13; i++) {
+    const width = Math.abs(i) < 11 ? 44.6 : 34.6
+    part(box, 0, terraceHeight, monumentZ + 2.1 * i, width, 0.004, 0.021, 0x867f75)
+  }
+  for (const side of [-1, 1]) {
+    for (let i = -1; i <= 1; i++) {
+      part(box, i * 3.82, terraceHeight + 3.72, monumentZ + side * 4.63, 3.55, 2, 0.08, 0xa39985)
+      part(box, i * 3.82, terraceHeight + 3.72, monumentZ + side * 4.68, 3.36, 1.76, 0.08, 0xddd0b9)
+    }
+    for (const i of [-1, 1]) {
+      part(box, side * 6.02, terraceHeight + 3.72, monumentZ + i * 2.18, 0.08, 2, 4.12, 0xa39985)
+      part(box, side * 6.07, terraceHeight + 3.72, monumentZ + i * 2.18, 0.08, 1.76, 3.94, 0xddd0b9)
+    }
+  }
   for (let i = 0; i < monumentSteps.count; i++) {
     const size = monumentBaseSize - 2 * monumentSteps.run * i
     part(
       box,
       0,
-      (i + 0.5) * monumentSteps.rise,
+      terraceHeight + (i + 0.5) * monumentSteps.rise,
       monumentZ,
       size,
       monumentSteps.rise,
@@ -153,27 +221,40 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       0xd7cdbc,
     )
   }
-  part(box, 0, 3.6, monumentZ, monumentCore.width, 3, monumentCore.length, 0xc6bcb0)
+  part(box, 0, terraceHeight + 3.6, monumentZ, monumentCore.width, 3, monumentCore.length, 0xc6bcb0)
   for (const [size, y, h] of [
     [13, 5.3, 0.5],
     [9, 6, 1.1],
     [6.4, 7, 1],
   ])
-    part(box, 0, y, monumentZ, size, h, size * 0.77, 0xc6bcb0)
+    part(box, 0, y + terraceHeight, monumentZ, size, h, size * 0.77, 0xc6bcb0)
   drawParts(buildings)
   const tower = new T.Group()
   buildings.add(tower)
+  const foot = 7.5 + terraceHeight
+  const shoulder = monumentHeight - 3.24
+  const middle = (foot + shoulder) / 2
   for (const [size, y, h] of [
-    [5.8, 19, 23],
-    [6.5, 30.8, 0.68],
-    [7.1, 31.5, 0.73],
-    [6.55, 32.2, 0.8],
+    [5.8, middle, shoulder - foot],
+    [6.5, shoulder + 0.34, 0.68],
+    [7.1, shoulder + 1.04, 0.73],
+    [6.55, shoulder + 1.8, 0.8],
   ])
     part(box, 0, y, monumentZ, size, h, size * 0.77, 0xc6bcb0)
-  for (let y = 8; y < 31; y += 0.86) part(box, 0, y, monumentZ, 5.829, 0.019, 4.51, 0x948a7e)
+  for (let y = foot + 0.5; y < shoulder; y += 0.86)
+    part(box, 0, y, monumentZ, 5.829, 0.019, 4.51, 0x948a7e)
   for (let i = 0; i < 4; i++)
-    part(box, 0, 32.76 + i * 0.28, monumentZ, 6.5 - i * 1.25, 0.29, 4.96 - i * 0.96, 0xa49783)
-  part(box, 0, 19, monumentZ - 2.26, 2.76, 17.4, 0.17, 0xb5a691)
+    part(
+      box,
+      0,
+      monumentHeight - (3.5 - i) * 0.26,
+      monumentZ,
+      6.5 - i * 1.25,
+      0.26,
+      4.96 - i * 0.96,
+      0xa49783,
+    )
+  part(box, 0, middle, monumentZ - 2.26, 2.9, 14.7, 0.17, 0xb5a691)
   const plaque = document.createElement("canvas")
   plaque.width = 180
   plaque.height = 1200
@@ -185,87 +266,120 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   const lettering = new T.CanvasTexture(plaque)
   lettering.colorSpace = T.SRGBColorSpace
   const text = new T.Mesh(
-    new T.PlaneGeometry(2.65, 17),
+    new T.PlaneGeometry(2.55, 14.4),
     new T.MeshBasicMaterial({ map: lettering, transparent: true }),
   )
   text.rotation.y = Math.PI
-  text.position.set(0, 19, monumentZ - 2.36)
+  text.position.set(0, middle, monumentZ - 2.36)
   tower.add(text)
   drawParts(tower)
-  const halls: T.Group[] = []
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < hallSteps.count; i++) {
-      const { start, depth, run, rise, z, length } = hallSteps
+  const halls = hallDimensions.map(({ side, width: depth, length, height }) => {
+    const { start, run, rise, count, z } = hallSteps
+    for (let i = 0; i < count; i++) {
+      const edge = start + i * run
       part(
         box,
-        s * (start + depth / 2 + i * run),
+        (side * (edge + hallFront)) / 2,
         (i + 0.5) * rise,
         z,
-        depth,
+        hallFront - edge,
         rise,
-        length,
+        hallSteps.length,
         0xd8cabb,
       )
     }
     drawParts(buildings)
+
+    // Local x runs back from the playable landing; z is centred on the entrance.
     const hall = new T.Group()
-    halls.push(hall)
-    // Preserve the architectural details around the portico, extend the volume behind it.
-    hall.scale.set(1, 1.4, 335 / 188)
-    hall.position.set(
-      s * (hallSteps.start + hallSteps.depth - 95),
-      0,
-      hallSteps.z - 33 * hall.scale.z,
-    )
+    hall.position.set(side * hallFront, 0, z)
     buildings.add(hall)
-    const west = s < 0
+    const west = side < 0
     const stone = west ? 0xd6c7b1 : 0xd3bf9c
-    part(box, 204.5 * s, 11, 33, 200, 22, 188, stone)
-    part(box, 103 * s, 11, 33, 5, 22, 95, 0x977e65)
-    for (let i = 0; i < 57; i++) {
-      const z = -57 + i * 3.2
-      if (Math.abs(z - 33) < 43) continue
-      part(box, s * 104.4, 11, z, 0.48, 16, 1.88, 0x404751)
-      for (const y of [8, 13, 18]) part(box, s * 104, y, z, 1, 0.38, 2, stone)
+    const floor = west ? 5 : count * rise
+    const lintel = west ? 30 : 25
+    const opening = lintel - floor
+    const middle = (depth + 15) / 2
+    part(box, side * middle, 13.5, 0, depth - 15, 27, length - 1, stone)
+    part(box, side * (middle - 0.5), 27.5, 0, depth - 14, 1, length, 0xc7ad91)
+    for (const end of [-1, 1]) {
+      for (let offset = 77; offset < length / 2 - 3; offset += 5.6) {
+        part(box, side * 15, 14, end * offset, 0.52, 20, 3.3, 0x404751)
+        for (const y of [9, 14, 19]) part(box, side * 14.65, y, end * offset, 0.5, 0.5, 3.4, stone)
+      }
+      for (let x = 20; x < depth - 4; x += 5.6)
+        part(box, side * x, 14, end * (length / 2 - 0.5), 3.3, 20, 0.52, 0x404751)
     }
-    for (const edge of [-1, 1]) {
-      part(box, 100 * s, 12.2, 33 + edge * 42, 10, west ? 19.2 : 24, west ? 12 : 8, stone)
-      if (!west) part(box, 100 * s, 24.7, 33 + edge * 42, 11, 1.18, 9, 0x9d7744)
+
+    if (west) {
+      // The auditorium rises above the north banquet hall and south committee rooms.
+      part(box, side * 92, 34.5, 0, 132, 13, 124, stone)
+      part(box, side * 92, 41.5, 0, 134, 1, 126, 0xc7ad91)
+      part(box, side * 92, (42 + height) / 2, 0, 116, height - 42, 108, 0xb3a58d)
+      for (const [offset, rise] of [
+        [-111, 10],
+        [111, 5],
+      ]) {
+        part(box, side * 98, 28 + rise / 2, offset, 114, rise, 78, stone)
+        part(box, side * 98, 28.5 + rise, offset, 116, 1, 80, 0xc7ad91)
+      }
     }
-    for (let j = -6; j <= 6; j++) {
-      const z = 33 + j * 5.5
-      part(post, 96 * s, 12.25, z, 0.91, 18.4, 0.91, stone)
-      for (const y of [3.35, 20.86]) part(post, 96 * s, y, z, 1.23, 0.9, 1.23, 0xc7ad91)
-      if (j === 6) continue
-      part(box, s * 100.4, 11.7, z + 2.75, 0.57, 17.74, 4.8, west ? 0x304963 : 0x342f2c)
-      for (let y = 4.7; y <= 20; y += 1.54)
-        part(box, s * 100.06, y, z + 2.75, 0.12, 0.09, 4.83, 0x1e252b)
-      for (const k of [1.5, 2.75, 4]) part(box, s * 100, 11.7, z + k, 0.11, 17.76, 0.09, 0x232127)
-      if (!west || Math.abs(j) > 2) part(box, s * 99.9, 15.4, z + 2.75, 0.28, 2.1, 4.93, 0xa39985)
+
+    // Raise the Great Hall plinth behind the last tread without changing the terrain.
+    part(box, side * 7.5, floor / 2, 0, 15, floor, 144, 0xc7ad91)
+    part(box, side * 13.5, floor + opening / 2, 0, 3, opening, 108, 0x977e65)
+    for (const end of [-1, 1]) {
+      // Only the two flanking towers of the 1959 museum reach 39.83 m.
+      const top = west ? 33 : height
+      part(box, side * 8, (top - 1 + floor) / 2, end * 63, 14, top - 1 - floor, 18, stone)
+      part(box, side * 9, top - 0.5, end * 63, 18, 1, 18, 0x9d7744)
+      part(box, side * 1, 17, end * 63, 0.36, 17, 12, 0xc1a889)
     }
-    part(box, 95 * s, 24, 33, 0.26, 0.64, 98, 0x305648)
-    part(globe, 94.6 * s, 22.91, 33, 0.56, 2.13, 2.13, 0xdaa146)
-    part(globe, 94.4 * s, 22.91, 33, 0.55, 1.88, 1.88, 0xb52117)
+    for (let i = 0; i < 12; i++) {
+      const offset = (i - 5.5) * 9
+      if (west) {
+        part(post, side * 3, 17.5, offset, 1, 25, 1, stone)
+        for (const y of [5.5, 29.5]) part(post, side * 3, y, offset, 1.35, 1, 1.35, 0xc7ad91)
+      } else {
+        // Two rows of square piers frame eleven openings.
+        for (const x of [3, 9])
+          part(box, side * x, floor + opening / 2, offset, 2, opening, 2, stone)
+      }
+      if (i === 11) break
+      const center = offset + 4.5
+      const glass = opening - 1.5
+      part(box, side * 12, floor + glass / 2, center, 0.5, glass, 8, west ? 0x304963 : 0x342f2c)
+      for (let y = floor + 2; y < lintel - 1.5; y += 2.1)
+        part(box, side * 11.68, y, center, 0.18, 0.12, 8.04, 0x1e252b)
+      for (const k of [-2, 0, 2])
+        part(box, side * 11.55, floor + glass / 2, center + k, 0.15, glass, 0.14, 0x232127)
+      if (!west || Math.abs(center) > 18)
+        part(box, side * 11.5, lintel - 9, center, 0.38, 2.6, 8.1, 0xa39985)
+    }
+    for (const [y, h, w, color] of [
+      [2.5, 5, 17, 0xdbbf9e],
+      [5.4, 0.8, 19, 0xefcf9d],
+      [6.1, 0.6, 20, 0x805635],
+      [6.9, 1, 16, 0x976b3e],
+    ])
+      part(box, side * 10, lintel + y, 0, w, h, 108, color)
+    part(box, side * 0.5, lintel + 5.4, 0, 0.3, 0.48, 108, 0x305648)
+    part(globe, side * 1.4, lintel + 2.5, 0, 0.56, 2.6, 2.6, 0xdaa146)
+    part(globe, side * 1.14, lintel + 2.5, 0, 0.55, 2.3, 2.3, 0xb52117)
     for (let i = -2; i <= 2; i++)
       part(
         globe,
-        93.91 * s,
-        23.36 - 0.114 * i * i,
-        33 + i * 0.514,
+        side * 0.61,
+        lintel + 3.05 - 0.14 * i * i,
+        i * 0.63,
         0.12,
-        i ? 0.157 : 0.34,
-        i ? 0.157 : 0.34,
+        i ? 0.19 : 0.41,
+        i ? 0.19 : 0.41,
         0xf3b62c,
       )
-    for (const [y, h, w, color] of [
-      [22.5, 2, 9, 0xdbbf9e],
-      [24, 1.1, 10, 0xefcf9d],
-      [24.9, 0.75, 11, 0x805635],
-      [25.75, 1, 8, 0x976b3e],
-    ])
-      part(box, 100 * s, y, 33, w, h, 99, color)
     drawParts(hall)
-  }
+    return { hall, side, depth, height, north: z - length / 2 }
+  })
   // Keep the atlas on the CPU so a hit between branches doesn't stall on a GPU readback.
   const image = elms.image as HTMLImageElement
   const mask = document.createElement("canvas")
@@ -321,11 +435,23 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
         }
       }
     }
-    roof(memorial, reach > 0 && Math.abs(car.x) < 54 && car.z < 470 && car.z + 33 * reach > 470)
-    roof(qianmen, reach > 0 && Math.abs(car.x) < 57 && car.z < 733 && car.z + 36 * reach > 733)
-    for (const h of halls) {
-      const x = car.x * Math.sign(h.position.x)
-      roof(h, reach > 0 && x > 235 && x < 445 && car.z < 88 && car.z + 37 * reach > 87)
+    roof(
+      memorial,
+      reach > 0 &&
+        Math.abs(car.x) < memorialSite.width / 2 + 1 &&
+        car.z < memorialNorth &&
+        car.z + memorialSite.height * reach > memorialNorth,
+    )
+    roof(
+      qianmen,
+      reach > 0 &&
+        Math.abs(car.x) < qianmenSite.width / 2 + 1 &&
+        car.z < qianmenNorth &&
+        car.z + qianmenSite.height * reach > qianmenNorth,
+    )
+    for (const { hall, side, depth, height, north } of halls) {
+      const x = car.x * side - hallFront
+      roof(hall, reach > 0 && x > 0 && x < depth && car.z < north && car.z + height * reach > north)
     }
   }
   return { tower, mast, cutaway }
@@ -420,14 +546,16 @@ function pavementShade() {
   ctx.translate(0, -360)
   ctx.filter = "blur(5px)"
   ctx.fillStyle = "#777777"
-  for (const s of [-1, 1]) {
-    ctx.fillRect(s * 340 - 108, 88, 216, 335)
-    ctx.fillRect(s * 80 - 39, -99, 78, 20)
+  for (const { side, width, length } of hallDimensions) {
+    const { start, z, length: steps } = hallSteps
+    ctx.fillRect(side * (hallFront + 15), z - length / 2, side * (width - 15), length)
+    ctx.fillRect(side * start, z - steps / 2, side * (hallSteps.depth + 15), steps)
+    ctx.fillRect(side * 80 - 39, -99, 78, 20)
   }
-  ctx.fillRect(-53, 470, 106, 121)
-  ctx.fillRect(-56, 733, 112, 24)
+  ctx.fillRect(-memorialSite.width / 2, memorialNorth, memorialSite.width, memorialSite.length)
+  ctx.fillRect(-qianmenSite.width / 2, qianmenNorth, qianmenSite.width, qianmenSite.length)
   ctx.fillRect(-58, -145, 116, 4)
-  ctx.fillRect(-11, monumentZ - 11, 22, 22)
+  ctx.fillRect(-terrace.width / 2, monumentZ - terrace.length / 2, terrace.width, terrace.length)
   ctx.fillRect(-5, flagZ - 5, 10, 10)
   for (const x of gardens) ctx.fillRect(x - 4.25, gardenZ - 28, 8.7, 56)
   ctx.filter = "blur(1px)"
@@ -444,7 +572,7 @@ function pavementShade() {
 
 export async function createWorld(scene: T.Scene) {
   const loader = new T.TextureLoader()
-  const [sky, stone, trees, wood, patina, portrait, earth, blossom, leaves, asphalt] =
+  const [sky, stone, trees, wood, patina, portrait, earth, blossom, leaves, asphalt, cloth] =
     await Promise.all(
       [
         "sky.webp",
@@ -457,9 +585,11 @@ export async function createWorld(scene: T.Scene) {
         "blossom.webp",
         "leaves.webp",
         "asphalt.webp",
+        "camp.webp",
       ].map((name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`)),
     )
-  for (const map of [sky, stone, trees, earth, blossom, leaves, asphalt])
+  cloth.anisotropy = 8
+  for (const map of [sky, stone, trees, earth, blossom, leaves, asphalt, cloth])
     map.colorSpace = T.SRGBColorSpace
   const night = createNight(scene, sky)
   const { sun, dome } = night
@@ -507,6 +637,7 @@ export async function createWorld(scene: T.Scene) {
   let holdUntil = 0
   return {
     wood,
+    cloth,
     patina,
     earth,
     blossom,
@@ -529,7 +660,12 @@ export async function createWorld(scene: T.Scene) {
       cutaway(car, reach)
       const column = monumentZ - car.z
       const pole = flagZ - car.z
-      tower.visible = !(overhead && Math.abs(car.x) < 7 && column > 0 && column < 34 * reach + 6)
+      tower.visible = !(
+        overhead &&
+        Math.abs(car.x) < 7 &&
+        column > 0 &&
+        column < monumentHeight * reach + 6
+      )
       mast.visible = !(
         overhead &&
         mast.rotation.x === 0 &&

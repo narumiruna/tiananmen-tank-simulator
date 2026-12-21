@@ -22,6 +22,9 @@ function layout() {
   function add(x: number, z: number, w: number, h: number, d: number, angle: number) {
     blocks.push({ x, z, w, h, d, angle })
   }
+  // Match the facade shader's shop, cornice and storey heights. The 1980s
+  // planning bands constrain the skyline, not individual surveyed buildings.
+  const height = (floors: number) => 4.6 + 3.45 * floors
   for (const road of roads) {
     const alley = road.width < 20
     for (let i = 1; i < road.points.length; i++) {
@@ -36,7 +39,10 @@ function layout() {
           const along = ((j + 0.5) * length) / count
           const w = length / count - 0.6 - random() * 1.8
           const d = (alley ? 10 : 19) + random() * 6
-          const h = alley ? 7 + random() * 5 : 13 + random() * (road.width > 40 ? 38 : 22)
+          const floors = alley
+            ? Math.floor(2 * random())
+            : 2 + Math.floor(random() * (road.width > 40 ? 9 : 6))
+          const h = height(floors)
           const offset = side * (road.width / 2 + d / 2 + 2 + 2.5 * random())
           const px = x + dx * along - dz * offset
           const pz = z + dz * along + dx * offset
@@ -62,7 +68,10 @@ function layout() {
     }
   }
   // OSM provides these background footprints, not their heights.
-  for (const [x, z, w, d] of landscape.buildings) add(x, z, w, 12 + Math.min(w, d) * random(), d, 0)
+  for (const [x, z, w, d] of landscape.buildings) {
+    const levels = Math.min(10, Math.ceil(Math.min(w, d) / 4))
+    add(x, z, w, height(Math.ceil(levels * random())), d, 0)
+  }
   return blocks
 }
 

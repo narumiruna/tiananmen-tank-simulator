@@ -7,10 +7,10 @@ import {
   releaseTime,
 } from "../book"
 import { cityBounds } from "../city"
-import { type DrivePose, validPose } from "../drive-save"
+import { type DrivePose, savedPose, validPose } from "../drive-save"
 import { clear } from "../game"
 import { legacySaveKey, readSave } from "../save-key"
-import { legacyClear, migrateGround, migratePoint } from "../save-migration"
+import { migrateGround, migratePoint } from "../save-migration"
 import { isAbility, isBoss, isKind, isMajor, majorAbilities } from "./enemies"
 import {
   overheadRules,
@@ -329,7 +329,9 @@ export function createSurvivalSave(
         unavailable = false
         if (!saved || saved.raw === ended || saved.raw.length > 1_000_000) return
         const value: unknown = JSON.parse(saved.raw)
-        if (!record(value) || !validPose(value.pose, saved.legacy ? legacyClear : clear)) return
+        if (!record(value)) return
+        const pose = savedPose(value.pose, saved.legacy)
+        if (!pose) return
         const tuning = developerSettings ? parseTuning(value.tuning) : defaults
         const bounds = saved.legacy ? legacyBounds : cityBounds
         if (
@@ -342,7 +344,7 @@ export function createSurvivalSave(
           replacing = true
           return
         }
-        const { x, z, heading } = value.pose
+        const { x, z, heading } = pose
         const checkpoint = { pose: { x, z, heading }, run: value.run }
         if (saved.legacy) {
           failed = true

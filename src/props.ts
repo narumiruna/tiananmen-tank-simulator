@@ -1,5 +1,7 @@
 import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { isBus, rigidProp } from "./camp-layout"
+import { createCamp } from "./camp-mesh"
 import { crateBoards } from "./crate"
 import { context2D } from "./dom"
 import { coneHalfWidth, contactHeading, type Simulation, shedWalls } from "./game"
@@ -30,13 +32,17 @@ function coneGeometry() {
   return mergeGeometries(parts)
 }
 
-export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
+export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture, cloth?: T.Texture) {
+  const camp = car.props.some((p) => p.kind !== "crate" && p.kind !== "cone")
+    ? createCamp(car.props, cloth)
+    : undefined
+  if (camp) scene.add(camp.mesh, camp.shade, camp.coaches)
   wood.colorSpace = T.SRGBColorSpace
   wood.anisotropy = 4
   const cones = new T.InstancedMesh(
     coneGeometry(),
     new T.MeshStandardMaterial({ vertexColors: true }),
-    car.props.length,
+    car.props.filter((p) => p.kind === "cone").length,
   )
   const tracks = trails(scene)
   const cloud = document.createElement("canvas")
@@ -127,6 +133,7 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
   const landing = new T.Quaternion()
   const spin = new T.Euler(0, 0, 0, "YXZ")
   function reset() {
+    camp?.reset()
     tracks.reset()
     cursor = 0
     for (const sprite of dust) sprite.visible = false
@@ -150,20 +157,29 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     reset,
     mud: tracks.mud,
     puff,
+    cutaway(camera: T.Camera) {
+      camp?.cutaway(car, camera, car.props)
+    },
     pick(camera: T.Camera, scenery: T.Group, aim?: Aim): Surface | undefined {
-      const hit = pickSurface(camera, [scenery, pieces, cones], aim)
+      const surfaces: T.Object3D[] = [scenery, pieces, cones]
+      if (camp) surfaces.push(camp.mesh, camp.coaches)
+      const hit = pickSurface(camera, surfaces, aim)
       if (!hit) return
       const { object, instanceId: id } = hit
       let kind: Surface["kind"] = "masonry"
       if (object instanceof T.Sprite || object.userData.flowers) kind = "foliage"
       else if (object.userData.pavement) kind = "pavement"
-      let index = -1
-      if (id !== undefined && (object === pieces || object === cones)) {
+      let index = object.userData.propIndex ?? -1
+      if (id !== undefined && camp && object === camp.mesh) {
+        index = camp.indices[id]
+        const prop = car.props[index]
+        if (prop.kind !== "crate" && prop.kind !== "cone" && !rigidProp(prop.kind)) kind = "foliage"
+      } else if (id !== undefined && (object === pieces || object === cones)) {
         kind = object === pieces ? "wood" : "plastic"
         index = starts.findIndex(({ start, end }, i) =>
           car.props[i].kind === "crate"
             ? object === pieces && id >= start * 2 && id < end * 2
-            : object === cones && id === start,
+            : car.props[i].kind === "cone" && object === cones && id === start,
         )
       }
       return { ...hit, index, kind }
@@ -175,7 +191,21 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
       const s = Math.sin(heading)
       const split = driving && prop.kind === "crate" && !prop.practiceShed
       if (split) puff(prop.x - 0.4 * s, 0.24, prop.z + 0.4 * c, 0.46)
-      else if (driving) puff(prop.x, 0.24, prop.z, 0.24)
+      else if (driving && prop.dent) {
+        const { x, z, depth } = prop.dent
+        const a = prop.angle ?? 0
+        puff(
+          prop.x + x * Math.cos(a) + z * Math.sin(a),
+          0.32,
+          prop.z - x * Math.sin(a) + z * Math.cos(a),
+          depth * 0.62,
+        )
+      } else if (driving && prop.kind !== "leaflets") {
+        const heavy = prop.kind === "goddess"
+        puff(prop.x, 0.24, prop.z, heavy ? 0.55 : 0.24)
+        if (heavy)
+          for (const side of [-1, 1]) puff(prop.x + side * c, 0.42, prop.z + side * s, 0.36)
+      }
       fallen[index] = {
         time: 0,
         heading,
@@ -185,6 +215,7 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
     },
     update(dt: number, time: number, reduced = false) {
       tracks.update(car, time)
+      if (camp) camp.wind.value = reduced ? 0 : time
       for (const sprite of dust) {
         if (!sprite.visible) continue
         if (reduced) {
@@ -197,9 +228,14 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
         sprite.visible = sprite.material.opacity > 0.015
       }
       fallen.forEach((hit, i) => {
-        if (hit.time < 0 || hit.time >= 1 || (!dt && !reduced)) return
-        hit.time = reduced ? 1 : hit.time + dt
+        if (hit.time < 0 || (!dt && !reduced)) return
         const { x, z, kind } = car.props[i]
+        if (hit.time >= 1 && !car.props[i].pushing) return
+        hit.time = reduced ? 1 : hit.time + dt
+        if (isBus(kind)) {
+          camp?.updateBus(i, car.props[i], hit.time)
+          return
+        }
         const { start, end } = starts[i]
         if (kind === "cone") {
           const t = Math.min(1, hit.time * 3)
@@ -221,6 +257,8 @@ export function createProps(scene: T.Scene, car: Simulation, wood: T.Texture) {
           m[13] = coneHalfWidth * (Math.abs(m[1]) + Math.abs(m[9])) - Math.min(0, baseHeight * m[5])
           cones.setMatrixAt(start, pose.matrix)
           cones.instanceMatrix.needsUpdate = true
+        } else if (kind !== "crate") {
+          camp?.press(i, hit.heading, hit.time)
         } else if (hit.split) {
           boards.press(starts[i], car.props[i], hit)
         } else {

@@ -1,3 +1,5 @@
+import { busDent, busTouches, type Dent, pushBus } from "./bus-contact"
+import { type CampKind, camp, campSize, isBus } from "./camp-layout"
 import { cityClear } from "./city"
 import { flowers, plazaBeds } from "./flowers"
 import { footprint } from "./footprint"
@@ -59,10 +61,12 @@ export const maxSpeed = 12
 
 export type Position = { x: number; z: number }
 export type Prop = Position & {
-  kind: "crate" | "cone"
+  kind: "crate" | "cone" | CampKind
   crushed: boolean
   angle?: number
   practiceShed?: boolean
+  dent?: Dent
+  pushing?: boolean
 }
 export type Drive = { forward: number; turn: number; brake: boolean }
 type Barrier = Position & { radius: number }
@@ -97,39 +101,23 @@ export function createProps() {
   }
   onPath(14, 1, "crate")
   onPath(20, -1, "cone")
-  for (const [x, z] of [
-    [-7, 5],
-    [16, -24],
-    [-21, -30],
-    [-8, -52],
-    [5, 40],
-    [-26, 53],
-    [57, 12],
-    [-60, -12],
-    [37, 106],
-  ]) {
-    add(x, z, "crate")
-    add(x - 1.35, z - 0.5, "crate")
-    add(x + 1.6, z + 0.4, "cone")
-  }
-  for (const [x, z] of [
-    [-9.8, 2],
-    [6.9, 6],
-    [10.5, 3],
-    [-12, 0],
-    [-16, -6],
-    [4, -32],
-    [-1, -34],
-    [-6, -36],
-  ])
-    add(x, z, "cone")
   props.push({ x: 12, z: -15, kind: "crate", crushed: false, practiceShed: true })
+  for (const item of camp) props.push({ ...item, crushed: false })
   return props
 }
 
 export function contact(car: Position & { heading: number }, prop: Prop) {
   const dx = prop.x - car.x
   const dz = prop.z - car.z
+  if (Math.abs(dx) > 13 || Math.abs(dz) > 13) return false
+  if (prop.kind !== "crate" && prop.kind !== "cone") {
+    // Rotate the hull into the object's frame, including for diagonal street barriers.
+    const [w, d] = campSize[prop.kind]
+    const angle = prop.angle ?? 0
+    const c = Math.cos(angle)
+    const s = Math.sin(angle)
+    return footprint(car.heading + angle).touches(dx * c - dz * s, dx * s + dz * c, w / 2, d / 2)
+  }
   // The shed walls reach the hull, unlike the small props under the tracks.
   if (prop.practiceShed)
     return footprint(car.heading).touches(dx, dz, shedWalls.width / 2, shedWalls.depth / 2)
@@ -210,6 +198,7 @@ export class Simulation {
   speed = 0
   turnRate = 0
   slideHeading: number | undefined
+  pushNormal: Position | undefined = undefined
   left = 0
   right = 0
   props = createProps()
@@ -287,9 +276,11 @@ export class Simulation {
     }
   }
 
-  breakProp(index: number) {
+  breakProp(index: number, point?: Position) {
     const prop = this.props[index]
-    if (!prop || prop.crushed) return false
+    if (!prop) return false
+    if (isBus(prop.kind)) prop.dent = busDent(prop, point ?? this, 0.64)
+    else if (prop.crushed) return false
     prop.crushed = true
     return true
   }
@@ -341,21 +332,32 @@ export class Simulation {
     const stride = (speed * seconds) / steps
     const dx = input.turn / length
     const dz = -input.forward / length
-    const stepX = dx * stride
-    const stepZ = dz * stride
     for (let i = 0; i < steps; i++) {
+      const load = this.pushNormal
+      const resistance = load ? 1 - 0.55 * Math.max(0, dx * load.x + dz * load.z) : 1
+      const stepX = dx * stride * resistance
+      const stepZ = dz * stride * resistance
       // Keep strafing in the old pose until there is room to face the new direction.
+      const before = this.heading
       const turned = heading !== this.heading && clear(this.x, this.z, heading)
       if (turned) this.heading = heading
 
       // Keep sliding along walls and bridge edges.
       const x = limitTravel(stepX, (d) => passable(this, this.x + d, this.z, barriers))
       const z = limitTravel(stepZ, (d) => passable(this, this.x + x, this.z + d, barriers))
-      this.speed = speed * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
+      this.speed = speed * resistance * Math.hypot(x === stepX ? dx : 0, z === stepZ ? dz : 0)
       if (!x && !z && !turned) return
       this.x += x
       this.z += z
       this.slideHeading = x || z ? Math.atan2(x, -z) : undefined
+      const stop = this.pushBuses(crush)
+      if (stop) {
+        this.x -= x
+        this.z -= z
+        this.heading = before
+        this.speed = 0
+        return
+      }
       this.updateContacts(Math.hypot(x, z), 0, crush)
     }
   }
@@ -389,19 +391,74 @@ export class Simulation {
     if (!distance && !rotation) return
     this.x += distance * dx
     this.z += distance * dz
+    const stop = this.pushBuses(crush)
+    if (stop) {
+      // A full substep of rollback would leave a gap, causing the tank to
+      // accelerate into the same trapped coach and replay its impact.
+      this.x -= distance * dx
+      this.z -= distance * dz
+      this.heading -= rotation
+      const fraction = limitTravel(
+        1,
+        (f) =>
+          !contact(
+            {
+              x: this.x + distance * dx * f,
+              z: this.z + distance * dz * f,
+              heading: this.heading + rotation * f,
+            },
+            stop,
+          ),
+      )
+      this.x += distance * dx * fraction
+      this.z += distance * dz * fraction
+      this.heading += rotation * fraction
+      this.turnRate = this.speed = 0
+      if (fraction) this.updateContacts(distance * fraction, rotation * fraction, crush)
+      return
+    }
     this.updateContacts(distance, rotation, crush)
+  }
+
+  private pushBuses(crush: (index: number) => void, restoring = false) {
+    this.pushNormal = undefined
+    for (let i = 0; i < this.props.length; i++) {
+      const prop = this.props[i]
+      if (!isBus(prop.kind)) continue
+      if (!contact(this, prop)) {
+        if (prop.pushing) prop.pushing = false
+        continue
+      }
+      const result = pushBus(this, prop, restoring)
+      if (result === "impact" || result === "pinned") crush(i)
+      if (result === "blocked" || result === "pinned") return prop
+      if (result) {
+        const half = campSize[prop.kind][0] / 2
+        this.props.forEach((other, j) => {
+          if (
+            !other.crushed &&
+            !isBus(other.kind) &&
+            busTouches(prop.x, prop.z, prop.angle ?? 0, half, other) &&
+            this.breakProp(j)
+          )
+            crush(j)
+        })
+      }
+    }
   }
 
   private updateContacts(distance: number, rotation: number, crush: (index: number) => void) {
     this.collideWithScenery()
     this.left += distance + rotation * trackOffset
     this.right += distance - rotation * trackOffset
-    this.collideWithProps(crush)
+    this.collideWithProps(crush, false)
   }
 
-  collideWithProps(crush: (index: number) => void) {
+  collideWithProps(crush: (index: number) => void, restoring = true) {
+    if (restoring) this.pushBuses(crush, true)
     this.props.forEach((prop, index) => {
-      if (!prop.crushed && contact(this, prop) && this.breakProp(index)) crush(index)
+      if (!prop.crushed && !isBus(prop.kind) && contact(this, prop) && this.breakProp(index))
+        crush(index)
     })
   }
 }

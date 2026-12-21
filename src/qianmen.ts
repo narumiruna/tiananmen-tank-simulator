@@ -1,5 +1,6 @@
 import * as T from "three"
 import { context2D } from "./dom"
+import { qianmenSite } from "./terrain"
 
 const sides = [-1, 1]
 const { PI, cos, sin } = Math
@@ -7,6 +8,7 @@ const stone = 0xb5aa95
 const timber = 0x541f17
 const jade = 0x29605c
 const gold = 0xd5a153
+const deck = 14.7
 
 type Point = [number, number, number]
 
@@ -234,8 +236,15 @@ function rampart(group: T.Group, box: Box) {
   const sign = surfaces()
   const radius = 4
   const spring = 4.6
-  const height = 12.8
-  const face = 11.76
+  const { width, length } = qianmenSite
+  const half = width / 2
+  const front = length / 2
+  const face = front - 0.24
+  const recess = front - 2
+  const height = deck - 0.13
+  const repeat = 2 * height
+  const rail = front - 0.5
+  const pitch = (width - 2) / 40
   for (const s of sides) {
     const z = face * s
     function bricks(a: Point, b: Point, c: Point, d: Point) {
@@ -245,25 +254,25 @@ function rampart(group: T.Group, box: Box) {
         c,
         d,
         0xffffff,
-        [a, b, c, d].flatMap(([x, y]) => [x / 25.6, y / height]),
+        [a, b, c, d].flatMap(([x, y]) => [x / repeat, y / height]),
       )
     }
     for (const edge of sides) {
       const x = edge * radius
-      bricks([x, 0, z], [edge * 56, 0, z], [edge * 56, height, z], [x, height, z])
+      bricks([x, 0, z], [edge * half, 0, z], [edge * half, height, z], [x, height, z])
       for (let j = 0; j < 8; j++)
         box(
           edge * 4.54,
           ((j + 0.5) * spring) / 8,
-          s * 11.74,
+          z - s * 0.02,
           1.09,
           spring / 8 - 0.025,
           0.48,
           j % 3 ? stone : 0x938978,
         )
-      box(edge * 4.56, 0.31, s * 11.75, 1.34, 0.62, 0.5, 0x827867)
-      box(edge * 4.56, spring, s * 11.74, 1.28, 0.18, 0.5, stone)
-      trim.quad([x, 0, z], [x, 0, s * 10], [x, spring, s * 10], [x, spring, z], 0x4f433b)
+      box(edge * 4.56, 0.31, z - s * 0.01, 1.34, 0.62, 0.5, 0x827867)
+      box(edge * 4.56, spring, z - s * 0.02, 1.28, 0.18, 0.5, stone)
+      trim.quad([x, 0, z], [x, 0, s * recess], [x, spring, s * recess], [x, spring, z], 0x4f433b)
     }
     const arc = (i: number, r: number, depth: number): Point => [
       r * cos((i * PI) / 31),
@@ -274,64 +283,78 @@ function rampart(group: T.Group, box: Box) {
       const a = arc(i, radius, face)
       const b = arc(i + 1, radius, face)
       bricks(a, b, [b[0], height, z], [a[0], height, z])
-      trim.quad(arc(i, 4, 12), arc(i + 1, 4, 12), arc(i + 1, 4, 10), arc(i, 4, 10), 0x4b3d35)
       trim.quad(
-        arc(i, 4, 11.96),
-        arc(i + 1, 4, 11.96),
-        arc(i + 1, 5.16, 11.96),
-        arc(i, 5.16, 11.96),
+        arc(i, radius, front),
+        arc(i + 1, radius, front),
+        arc(i + 1, radius, recess),
+        arc(i, radius, recess),
+        0x4b3d35,
+      )
+      trim.quad(
+        arc(i, radius, front - 0.04),
+        arc(i + 1, radius, front - 0.04),
+        arc(i + 1, 5.16, front - 0.04),
+        arc(i, 5.16, front - 0.04),
         0x443932,
       )
       const outer = i === 15 ? 5.38 : 5.1
       const start = i + 0.025
       const end = i + 0.975
       trim.quad(
-        arc(start, 4, 12),
-        arc(end, 4, 12),
-        arc(end, outer, 12),
-        arc(start, outer, 12),
+        arc(start, radius, front),
+        arc(end, radius, front),
+        arc(end, outer, front),
+        arc(start, outer, front),
         [stone, 0xc1b59c, 0xa79f90][i % 3],
       )
       trim.quad(
-        arc(start, outer, 12),
-        arc(end, outer, 12),
+        arc(start, outer, front),
+        arc(end, outer, front),
         arc(end, outer, face),
         arc(start, outer, face),
         0x847764,
       )
     }
-    door.quad([-4 * s, 0, 10 * s], [4 * s, 0, 10 * s], [4 * s, 8.6, 10 * s], [-4 * s, 8.6, 10 * s])
-    box(0, 10.86, z, 4.94, 1.64, 0.45, stone)
+    door.quad(
+      [-radius * s, 0, recess * s],
+      [radius * s, 0, recess * s],
+      [radius * s, spring + radius, recess * s],
+      [-radius * s, spring + radius, recess * s],
+    )
+    const plaque = deck - 2.7
+    box(0, plaque, z, 4.94, 1.64, 0.45, stone)
     sign.quad(
-      [-2.28 * s, 10.2, 12 * s],
-      [2.28 * s, 10.2, 12 * s],
-      [2.28 * s, 11.52, 12 * s],
-      [-2.28 * s, 11.52, 12 * s],
+      [-2.28 * s, plaque - 0.66, front * s],
+      [2.28 * s, plaque - 0.66, front * s],
+      [2.28 * s, plaque + 0.66, front * s],
+      [-2.28 * s, plaque + 0.66, front * s],
     )
     wall.quad(
-      [56 * s, 0, -face],
-      [56 * s, 0, face],
-      [56 * s, height, face],
-      [56 * s, height, -face],
+      [half * s, 0, -face],
+      [half * s, 0, face],
+      [half * s, height, face],
+      [half * s, height, -face],
       0xffffff,
-      [0, 0, 0.92, 0, 0.92, 1, 0, 1],
+      [0, 0, (2 * face) / repeat, 0, (2 * face) / repeat, 1, 0, 1],
     )
-    box(0, 13.2, s * 11.5, 112, 0.62, 0.85, 0x77736c)
-    for (let i = -24; i <= 24; i++) {
-      box(i * 2.29, 13.96, s * 11.5, 1.49, 0.94, 0.78, 0x807c73)
-      box(i * 2.29, 14.49, s * 11.5, 1.6, 0.14, 0.91, 0xb5aea1)
+    box(0, deck + 0.27, s * rail, width, 0.62, 0.85, 0x77736c)
+    for (let i = -20; i <= 20; i++) {
+      box(i * pitch, deck + 1.03, s * rail, 1.49, 0.94, 0.78, 0x807c73)
+      box(i * pitch, deck + 1.56, s * rail, 1.6, 0.14, 0.91, 0xb5aea1)
     }
-    for (let j = -4; j <= 4; j++) box(s * 55.49, 13.69, j * 2.29, 0.8, 1.62, 1.49, 0x807c73)
+    for (let j = -6; j <= 6; j++)
+      box(s * (half - 0.51), deck + 0.76, j * pitch, 0.8, 1.62, 1.49, 0x807c73)
   }
-  box(0, 12.72, 0, 112, 0.38, 24, stone)
-  box(0, 12.34, 0, 112, 0.21, 23.84, 0x93897b)
+  box(0, deck - 0.21, 0, width, 0.38, length, stone)
+  box(0, deck - 0.59, 0, width, 0.21, length - 0.16, 0x93897b)
+  const paving = width / (length * 2)
   wall.quad(
-    [-55.8, 12.93, -11.5],
-    [-55.8, 12.93, 11.5],
-    [55.8, 12.93, 11.5],
-    [55.8, 12.93, -11.5],
+    [0.2 - half, deck, -rail],
+    [0.2 - half, deck, rail],
+    [half - 0.2, deck, rail],
+    [half - 0.2, deck, -rail],
     0xb6b4b2,
-    [0, 0, 0, 1, 3, 1, 3, 0],
+    [0, 0, 0, 1, paving, 1, paving, 0],
   )
   wall.draw(group, masonry())
   trim.draw(group)
@@ -375,56 +398,54 @@ function tower(group: T.Group, box: Box) {
   const roof = surfaces()
   const fascia = surfaces()
   const windows = surfaces()
+  // The 2005 survey measures to the main ridge, not the raised end ornaments.
+  const ridge = qianmenSite.height
+  const ridgeHalf = 15
+  const bays = 7
   for (let level = 0; level < 3; level++) {
-    const eave = 19.4 + 5.45 * level
-    const width = 26.4 - level * 2
-    const depth = 11.89 - level * 1.13
+    const floor = deck + 6.55 * level
+    const eave = floor + 7.8
+    // The seven-by-three bay timber hall measures 41 × 21 m before the eaves.
+    const hallWidth = 41 - level * 4
+    const hallDepth = 21 - level * 2.26
+    const width = hallWidth / 2 + 4
+    const depth = hallDepth / 2 + 4
     const run = level === 2 ? depth : 4.1
-    const rise = level === 2 ? 5.95 : 2.17
-    const bay = ((width - 4) * 2) / 9
-    box(0, eave - 3.4, 0, width * 2 - 8, 6.65, depth * 2 - 8, timber)
+    const rise = level === 2 ? ridge - 0.77 - eave : 2.6
+    const bay = hallWidth / bays
+    const span = hallDepth / 3
+    box(0, floor + 3.85, 0, hallWidth, 7.7, hallDepth, timber)
     // A dark sill seals the flat return between a hip and the next storey.
     if (level < 2)
       box(0, eave + rise - 0.14, 0, (width - 4.96) * 2, 0.3, (depth - run + 0.04) * 2, 0x452e23)
     for (const s of sides) {
       const z = s * (depth - 2.36)
       const endX = s * (width - 3.96)
-      const span = ((depth - 4) * 2) / 3
       for (let j = -1; j <= 1; j++) {
         const a = (j - 0.49) * span
         const b = (j + 0.49) * span
-        windows.quad(
-          [endX, eave - 6.47, a],
-          [endX, eave - 6.47, b],
-          [endX, eave - 1, b],
-          [endX, eave - 1, a],
-        )
+        windows.quad([endX, floor, a], [endX, floor, b], [endX, eave - 1, b], [endX, eave - 1, a])
       }
       box(s * (width - 3), eave - 0.86, 0, 1.48, 0.9, 2 * depth - 3.5, 0x223e43)
       box(s * (width - 3), eave - 1.32, 0, 1.52, 0.09, 2 * depth - 3.5, gold)
       for (let j = -1.5; j <= 1.5; j++) {
-        box(s * (width - 3), eave - 3.75, j * span, 0.55, 5.48, 0.55, 0x9e3825)
-        box(s * (width - 3), eave - 6.13, j * span, 0.78, 0.66, 0.78, stone)
+        box(s * (width - 3), floor + 3.4, j * span, 0.55, 6.8, 0.55, 0x9e3825)
+        box(s * (width - 3), floor + 0.34, j * span, 0.78, 0.66, 0.78, stone)
         box(s * (width - 3), eave - 1.49, j * span, 0.8, 0.43, 1.23, jade)
       }
       box(0, eave - 0.91, z, 2 * width - 5, 0.76, 1.16, 0x223e43)
       box(0, eave - 1.3, z, 2 * width - 5, 0.1, 1.21, gold)
-      for (let j = -4; j <= 4; j++) {
-        const x = j * bay
+      for (let j = 0; j < bays; j++) {
+        const x = (j + 0.5 - bays / 2) * bay
         const pane = s * (depth - 3.96)
         const a = x - bay * 0.49
         const b = x + bay * 0.49
-        windows.quad(
-          [a, eave - 6.47, pane],
-          [b, eave - 6.47, pane],
-          [b, eave - 1, pane],
-          [a, eave - 1, pane],
-        )
+        windows.quad([a, floor, pane], [b, floor, pane], [b, eave - 1, pane], [a, eave - 1, pane])
       }
-      for (let j = 0; j < 10; j++) {
-        const x = (j - 4.5) * bay
-        box(x, eave - 3.75, z, 0.57, 5.48, 0.57, 0x9e3825)
-        box(x, eave - 6.13, z, 0.79, 0.66, 0.79, stone)
+      for (let j = 0; j <= bays; j++) {
+        const x = (j - bays / 2) * bay
+        box(x, floor + 3.4, z, 0.57, 6.8, 0.57, 0x9e3825)
+        box(x, floor + 0.34, z, 0.79, 0.66, 0.79, stone)
         box(x, eave - 1.58, z, 0.82, 0.36, 0.82, jade)
         box(x, eave - 0.89, z + s * 0.61, 2.03, 0.26, 0.58, jade)
         for (const edge of sides)
@@ -436,7 +457,7 @@ function tower(group: T.Group, box: Box) {
         const count = end ? 12 : 28
         function point(i: number, t: number, offset = 0): Point {
           const u = (i * 2) / count - 1
-          const w = width - Math.min(t * run * 1.22, 5.5)
+          const w = Math.max(width - t * run * 1.22, ridgeHalf)
           const d = depth - run * t
           const lift = 1.46 * u ** 8 * (1 - t) ** 3
           const y = eave + rise * (0.4 * t + 0.6 * t * t) + lift + offset
@@ -489,11 +510,11 @@ function tower(group: T.Group, box: Box) {
       }
     }
   }
-  box(0, 36.53, 0, 34.2, 0.69, 0.74, 0x88592b)
-  box(0, 36.92, 0, 34.8, 0.2, 0.94, gold)
+  box(0, ridge - 0.49, 0, 2 * ridgeHalf + 0.4, 0.69, 0.74, 0x88592b)
+  box(0, ridge - 0.1, 0, 2 * ridgeHalf + 1, 0.2, 0.94, gold)
   for (const s of sides) {
-    box(s * 16.97, 37.04, 0, 1.07, 1.96, 0.87, 0x9c6a36, -s * 0.3)
-    box(s * 17.13, 37.96, 0, 1.45, 0.4, 0.7, gold, s * 0.24)
+    box(s * (ridgeHalf + 0.07), ridge + 0.02, 0, 1.07, 1.96, 0.87, 0x9c6a36, -s * 0.3)
+    box(s * (ridgeHalf + 0.23), ridge + 0.94, 0, 1.45, 0.4, 0.7, gold, s * 0.24)
   }
   roof.draw(group, tiles(), 0.34)
   fascia.draw(group)
@@ -519,7 +540,7 @@ function tower(group: T.Group, box: Box) {
 
 export function createQianmen(): T.Group {
   const group = new T.Group()
-  group.position.z = 745
+  group.position.z = qianmenSite.z
   const parts = beams()
   rampart(group, parts.box)
   tower(group, parts.box)

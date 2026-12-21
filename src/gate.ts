@@ -14,6 +14,14 @@ const timber = 0x541e15
 const jade = 0x18736a
 const indigo = 0x123951
 
+// The rampart was drawn on a 90 × 14.2 grid. Bridge axes and facade fittings use metres.
+const wallScaleX = 114 / 90
+const wallScaleY = 12 / 14.2
+const terraceY = 14.5 * wallScaleY
+const portraitY = 8.56
+const hallWidth = 57.14
+const hallDepth = 20.97
+
 function paint(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement("canvas")
   canvas.width = w
@@ -213,7 +221,7 @@ function build(scene: THREE.Object3D) {
 
 type Builder = ReturnType<typeof build>
 
-function rampart({ box, panel, surface, bead }: Builder, portrait: THREE.Texture) {
+function rampart({ box, panel, surface, bead }: Builder) {
   const stucco = plaster()
   const facade = new THREE.Shape()
   facade.moveTo(-45, 0)
@@ -222,11 +230,13 @@ function rampart({ box, panel, surface, bead }: Builder, portrait: THREE.Texture
     box((start + end) / 2, 0.34, -98, end - start, 0.68, 0.28, 0xa69a89)
     box((start + end) / 2, 0.7, -98, end - start, 0.12, 0.4, stone)
   }
-  for (const x of [-26, -13, 0, 13, 26]) {
-    const r = x === 0 ? 2.15 : 1.65
+  for (const bridge of bridges) {
+    const x = bridge.x / wallScaleX
+    const r = x === 0 ? 2.08 : 1.65
     plinth(x - r - 0.34)
     start = x + r + 0.34
-    const h = x === 0 ? 4.45 : 3.72
+    // Leave the full height of the portrait clear above the central arch stones.
+    const h = x === 0 ? 3.94 : 3.72
     facade.lineTo(x - r, 0)
     facade.lineTo(x - r, h)
     facade.absarc(x, h, r, PI, 0, true)
@@ -282,17 +292,21 @@ function rampart({ box, panel, surface, bead }: Builder, portrait: THREE.Texture
     box(x, 6.65, -104, 111.4, 0.15, 1.14, gold)
     box(x, 7.33, -105.9, 111.4, 0.28, 0.41, ochre)
     const sign = side < 0 ? "中华人民共和国万岁" : "世界人民大团结万岁"
-    box(19 * side + 0.26, 10.43, -97.96, 23.4, 3.38, 0.12, 0x55201c)
-    box(19 * side, 10.75, -97.89, 23.3, 3.28, 0.22, 0xd7b991)
-    panel(19 * side, 10.75, -97.76, 23.1, 3.12, inscription(sign))
+    const y = portraitY / wallScaleY
+    box(19 * side + 0.26, y - 0.32, -97.96, 23.4, 3.38, 0.12, 0x55201c)
+    box(19 * side, y, -97.89, 23.3, 3.28, 0.22, 0xd7b991)
+    panel(19 * side, y, -97.76, 23.1, 3.12, inscription(sign))
   }
   box(0, 13.99, -98.04, 87.3, 0.24, 0.28, 0x742512)
   box(0, 14.28, -113.34, 87.7, 0.39, 31.46, stone)
   box(0, 14.45, -98, 87.94, 0.14, 1.04, marble)
-  box(0.17, 10.78, -97.98, 3.38, 6.6, 0.08, 0x7b2018)
-  box(0, 11, -97.82, 3.34, 6.5, 0.35, ochre)
-  box(0, 11, -97.6, 3.22, 6.32, 0.17, gold)
-  panel(0, 11, -97.5, 3.042, 6.03, portrait)
+}
+
+function framedPortrait({ box, panel }: Builder, portrait: THREE.Texture) {
+  box(0.12, portraitY - 0.02, -97.98, 4.82, 6.2, 0.08, 0x7b2018)
+  box(0, portraitY, -97.82, 4.8, 6.2, 0.35, ochre)
+  box(0, portraitY, -97.6, 4.72, 6.12, 0.17, gold)
+  panel(0, portraitY, -97.5, 4.6, 6, portrait)
 }
 
 function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
@@ -303,14 +317,17 @@ function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
     for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 46, uv.getY(i))
     walls.surface(cap.rotateX(-1.3).translate(side * 99.3, 6.98, -104.7), map)
   }
+  const ridgeHalf = 22.2
   for (const upper of [false, true]) {
     const y = upper ? 25.55 : 20.1
-    const w = upper ? 33.5 : 35.4
+    // The corner trim adds about 0.4 m beyond each end of the tiled eaves.
+    const w = upper ? ridgeHalf + 8.8 : 32.6
     const depth = upper ? 13 : 14.6
-    const run = upper ? depth : 5.8
+    const run = upper ? depth : 6.2
     const rise = upper ? 6.32 : 2.64
     // Xieshan roof: the hips end partway up the upper pitch, leaving vertical gables.
-    const halfWidth = (t: number) => w - (upper ? Math.min(t * 15, 8.8) : t * 7.2)
+    const hipEnd = upper ? 8.8 / 15 : 1
+    const halfWidth = (t: number) => w - (upper ? Math.min(t * 15, 8.8) : t * run)
     const lift = (u: number, t: number) =>
       y + rise * (0.47 * t + 0.53 * t * t) + 1.58 * u ** 10 * (1 - t) ** 2
     for (const side of sides) {
@@ -331,14 +348,14 @@ function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
       box(side * w, lift(1, 0) - 0.31, -115, 0.48, 0.62, depth * 2, timber)
       box(side * w, lift(1, 0) - 0.1, -115, 0.58, 0.25, depth * 2, gold)
       // Eave shadow, painted fascia, gilt lip and individual rounded tile noses.
-      const n = Math.round(w / 0.16)
+      const n = Math.round(w / 0.48) * 3
       for (let i = 0; i < n; i++) {
         const u = ((i + 0.5) * 2) / n - 1
         const x = u * w
         const z = -115 + side * depth
         const h = lift(u, 0)
         if (side === 1) bead(x, h, z + 0.12, 0.17, 0.16, 0.2, gold)
-        if (i % 3 !== 0) continue
+        if (i % 3 !== 1) continue
         const slope = Math.atan((15.8 * u ** 9) / w)
         box(x, h - 0.33, z - 1.91 * side, 1.15, 0.67, 4, timber, slope)
         box(x, h - 0.43, z + 0.08 * side, 1.12, 0.21, 0.14, jade, slope)
@@ -346,7 +363,7 @@ function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
       }
       for (const front of sides) {
         for (let j = 0; j <= 32; j++) {
-          const t = (j / 32) * (upper ? 0.59 : 1)
+          const t = (j / 32) * hipEnd
           const x = side * halfWidth(t)
           const z = -115 + front * (depth - run * t)
           const h = lift(1, t)
@@ -356,17 +373,20 @@ function roofs({ surface, box, bead, post }: Builder, walls: Builder) {
             bead(x, h + 0.63, z, 0.19, 0.27, 0.19, gold)
           }
         }
+        if (upper) {
+          for (let j = 1; j <= 32; j++) {
+            const t = THREE.MathUtils.lerp(hipEnd, 1, j / 32)
+            const z = -115 + front * depth * (1 - t)
+            bead(side * ridgeHalf, lift(1, t) + 0.06, z, 0.37, 0.29, 0.34, gold)
+          }
+        }
       }
     }
   }
-  box(0, 32.21, -115, 49.7, 0.84, 0.78, ochre)
-  box(0, 32.66, -115, 50.1, 0.22, 1, gold)
+  box(0, 32.21, -115, ridgeHalf * 2 + 0.3, 0.84, 0.78, ochre)
+  box(0, 32.66, -115, ridgeHalf * 2 + 0.7, 0.22, 1, gold)
   for (const side of sides) {
-    const x = side * 24.66
-    for (let i = 0; i < 33; i++) {
-      const t = i / 32
-      bead(x, 28.84 + t * 3.2, -109.7 - t * 5.3, 0.37, 0.29, 0.34, gold)
-    }
+    const x = side * ridgeHalf
     // Curled chiwen on both ends of the central ridge.
     for (let i = 0; i < 15; i++) {
       const a = (i / 14) * PI * 0.88
@@ -381,23 +401,28 @@ function hall({ box, post, panel }: Builder) {
   post(0, 23.77, -102.8, 1.14, 0.17, 1.14, gold, 0, PI / 2)
   post(0, 23.77, -102.67, 1.03, 0.17, 1.03, 0xbb1209, 0, PI / 2)
   panel(0, 23.77, -102.54, 1.38, 1.38, rosette())
-  box(0, 18.7, -115, 54.8, 8.44, 16.9, timber)
-  box(0, 23.9, -115, 53, 2.4, 16.9, 0x421510)
+  // Measure the nine-by-five bay grid between column axes, not the overhanging eaves.
+  const bay = hallWidth / 9
+  const front = -115 + hallDepth / 2
+  box(0, 17.24, -115, hallWidth, 5.52, hallDepth, timber)
+  box(0, 22.55, -115, 53, 5.1, 16.9, 0x421510)
   box(0, 22.76, -106.31, 56.9, 0.15, 1.05, ochre)
   for (const side of sides) {
     box(28.98 * side, 18.94, -115, 2.7, 1.04, 22, timber)
     box(28.98 * side, 18.76, -115, 2.85, 0.46, 22, jade)
     box(27.6 * side, 23.96, -115, 2.76, 0.55, 22, indigo)
-    for (let i = 0; i < 4; i++) post(27 * side, 17.1, -109 - 4.8 * i, 0.46, 5, 0.46, red)
+    for (let i = 1; i <= 5; i++) {
+      post((hallWidth / 2) * side, 17.1, front - (hallDepth * i) / 5, 0.46, 5.2, 0.46, red)
+    }
   }
-  for (let i = -4; i <= 4; i++) panel(6 * i, 16.79, -106.53, 5.8, 4.4, doors)
+  for (let i = -4; i <= 4; i++) panel(bay * i, 16.79, front + 0.02, bay - 0.2, 4.4, doors)
   for (let i = 0; i <= 9; i++) {
-    const x = i * 6 - 27
-    post(x, 17.1, -104.3, 0.46, 5.15, 0.46, red)
-    post(x, 14.8, -104.3, 0.61, 0.55, 0.61, stone)
-    post(x, 15.13, -104.3, 0.55, 0.13, 0.55, ochre)
-    post(x, 18.58, -104.3, 0.52, 0.19, 0.52, gold)
-    post(x * 0.94, 23.39, -106.29, 0.42, 1.2, 0.42, red)
+    const x = (i - 4.5) * bay
+    post(x, 17.1, front, 0.46, 5.15, 0.46, red)
+    post(x, 14.8, front, 0.61, 0.55, 0.61, stone)
+    post(x, 15.13, front, 0.55, 0.13, 0.55, ochre)
+    post(x, 18.58, front, 0.52, 0.19, 0.52, gold)
+    post((i - 4.5) * 5.64, 23.39, -106.29, 0.42, 1.2, 0.42, red)
   }
   for (const upper of [false, true]) {
     const y = upper ? 25.55 : 20.1
@@ -489,6 +514,7 @@ function huabiao({ box, post, bead, surface }: Builder) {
     [0.8, 10.18],
     [1.1, 10.28],
     [1.12, 10.5],
+    [0, 10.5],
   ]
   for (const x of [-46, 46]) {
     box(x, 0.24, z, 3.62, 0.48, 3.62, stone)
@@ -580,10 +606,11 @@ export function createGate(
   flagMaterial: THREE.Material,
 ) {
   const wall = new THREE.Group()
-  wall.scale.set(1.26, 0.84, 1)
+  wall.scale.set(wallScaleX, wallScaleY, 1)
   const upper = new THREE.Group()
-  upper.scale.set(0.91, 1.12, 1)
-  upper.position.y = 14.5 * (wall.scale.y - upper.scale.y)
+  // Anchor the gallery floor at the coping and the chiwen tips (local y ≈ 34) at 34.7 m.
+  upper.scale.y = (34.7 - terraceY) / (34 - 14.5)
+  upper.position.y = terraceY - 14.5 * upper.scale.y
   // The model's front was authored at z=-98; the surveyed wall is at -141.
   const gate = new THREE.Group()
   gate.position.z = -43
@@ -594,7 +621,8 @@ export function createGate(
   const tower = build(upper)
   portrait.colorSpace = THREE.SRGBColorSpace
   portrait.anisotropy = 4
-  rampart(walls, portrait)
+  rampart(walls)
+  framedPortrait(builder, portrait)
   hall(tower)
   roofs(tower, walls)
   const decks = build(buildings)
@@ -602,7 +630,7 @@ export function createGate(
   decks.draw()
   for (const side of sides) {
     const x = side * 40
-    builder.box(x, 13.43, -115, 12, 2.45, 7, timber)
+    builder.box(x, terraceY + 1.2, -115, 12, 2.45, 7, timber)
     builder.box(x, 14.47, -113.25, 13, 0.32, 4, indigo)
     builder.box(x, 15.85, -113.25, 13, 0.4, 4.6, ochre, 0, 0.61)
     builder.box(x, 17.22, -115, 13.12, 0.35, 0.66, gold)

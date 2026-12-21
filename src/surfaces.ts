@@ -45,7 +45,8 @@ export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim?: Aim)
     .intersectObjects(surfaces)
     .find(({ object }) => visible(object) && !(ray instanceof CursorRay && object.userData.cutaway))
   if (!hit) return
-  const { point, distance, object, instanceId, face } = hit
+  const { point, distance, object, face } = hit
+  const instanceId = hit.instanceId ?? hit.batchId
   // A center-ray shot must not hit a second street through an unloaded block.
   // Keep actual facade contacts and cursor/saved throws on their picked mesh.
   if (!aim && cityClear(point.x, point.z, 0) && !streetClear(ray.ray.origin, point.x, point.z))
@@ -53,7 +54,10 @@ export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim?: Aim)
   const normal = ray.ray.direction.clone().negate()
   if (face) {
     const world = object.matrixWorld.clone()
-    if (object instanceof T.InstancedMesh && instanceId !== undefined) {
+    if (
+      (object instanceof T.InstancedMesh || object instanceof T.BatchedMesh) &&
+      instanceId !== undefined
+    ) {
       const instance = new T.Matrix4()
       object.getMatrixAt(instanceId, instance)
       world.multiply(instance)

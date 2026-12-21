@@ -1,7 +1,7 @@
-const halfWidth = 1.75
-const halfLength = 3.05
+export const hullHalfWidth = 1.75
+export const hullHalfLength = 3.05
 
-export function footprint(heading: number) {
+export function footprint(heading: number, halfWidth = hullHalfWidth, halfLength = hullHalfLength) {
   const cos = Math.cos(heading)
   const sin = Math.sin(heading)
   const absCos = Math.abs(cos)

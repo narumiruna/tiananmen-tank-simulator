@@ -39,6 +39,14 @@ describe("free drive save", () => {
     expect(cache.get(preview)).toBe(JSON.stringify(pose))
   })
 
+  it.each([-1, 1])("keeps old saves on side %i of the deeper gate", (side) => {
+    const parked = { x: 4, z: 745 + side * 16, heading: 0 }
+    const drive = createDriveSave(key, () => storage(JSON.stringify(parked)))
+    expect(drive.load()).toEqual({ ...parked, z: 745 + side * (31.45 / 2 + 3.05 + 0.001) })
+    const invalid = createDriveSave(key, () => storage(JSON.stringify({ ...parked, z: 745 })))
+    expect(invalid.load()).toBeUndefined()
+  })
+
   it("restores only the pose, and avoids repeated writes while parked", () => {
     const cache = storage()
     const drive = createDriveSave(key, () => cache)
