@@ -9,8 +9,9 @@
   pointer-events: auto;
   background:
     linear-gradient(90deg, #0b1825fa, #101e2de8 24%, #111f2f99 44%, transparent 67%),
-    linear-gradient(#0c172938, transparent 30%, #0b101424 75%, #09122088),
-    url("/menu.webp") 66% 60% / cover;
+    linear-gradient(#101e2e, transparent 18%, transparent 81%, #101e2e) center / auto
+    min(55vw, 100%) no-repeat,
+    url("/menu.webp") center / clamp(100%, 200vh, 110%) auto no-repeat #101e2e;
 }
 .mapCredit {
   position: absolute;
@@ -136,11 +137,23 @@
   #menu:not([hidden]) {
     --menu-width: min(84vw, 410px);
     align-items: center;
-    justify-content: space-between;
-    padding: max(72px, 11vh, calc(env(safe-area-inset-top) + 64px)) 0 max(6vh, var(--bottom));
+    gap: 0;
+    padding: max(66px, 7vh, calc(env(safe-area-inset-top) + 64px)) 0 max(6vh, var(--bottom));
+    background: #101e2e;
+  }
+  .branding {
+    order: -1;
+  }
+  #menu::before {
+    content: "";
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: 1.58;
+    max-width: 100%;
     background:
-      linear-gradient(#101e2e 15%, #101e2ee8 29%, #101e2e22 44%, transparent 60%, #101e2e 85%),
-      url("/menu.webp") 80% center / auto 70% no-repeat #101e2e;
+      linear-gradient(#101e2e, transparent 16%, transparent 83%, #101e2e),
+      linear-gradient(90deg, #101e2e, transparent 15%, transparent 85%, #101e2e),
+      url("/menu.webp") 96% center / auto 116% no-repeat;
   }
   #menuTitle {
     margin: 8px 0 4px;
@@ -150,13 +163,28 @@
     font-size: clamp(28px, 8.8vw, 44px);
   }
 }
+@media (orientation: portrait) and (max-height: 740px) {
+  .emblem {
+    display: none;
+  }
+  .modes {
+    gap: 10px;
+  }
+  .modes button {
+    min-height: 48px;
+    padding-block: 6px;
+  }
+}
 @media (orientation: portrait) and (max-height: 560px) {
   #menu:not([hidden]) {
     gap: 6px;
+    background:
+      linear-gradient(#101e2ec9, #101e2e88),
+      url("/menu.webp") 82% center / cover;
     padding-block: max(64px, calc(env(safe-area-inset-top) + 48px)) var(--bottom);
     justify-content: safe center;
 
-    .emblem,
+    &::before,
     .branding p {
       display: none;
     }
