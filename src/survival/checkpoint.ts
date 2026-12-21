@@ -15,6 +15,7 @@ import { isAbility, isBoss, isKind, isMajor, majorAbilities } from "./enemies"
 import {
   overheadRules,
   parseTuning,
+  rankLimit,
   rules,
   sameTuning,
   statKeys,
@@ -102,7 +103,7 @@ function progress(value_: unknown, tuning: Tuning, bounds: Bounds): value_ is St
   const { ranks, level, choices, supplies } = value_
   if (
     Object.keys(ranks).length !== statKeys.length ||
-    !statKeys.every((key) => integer(ranks[key], 0, tuning.maxRank))
+    !statKeys.every((key) => integer(ranks[key], 0, rankLimit(key, tuning)))
   )
     return false
   if (
@@ -117,10 +118,12 @@ function progress(value_: unknown, tuning: Tuning, bounds: Bounds): value_ is St
     return false
   return (
     Array.isArray(choices) &&
-    choices.length <= tuning.choices &&
+    choices.length <= statKeys.length &&
     (!choices.length || value_.points > 0) &&
     new Set(choices).size === choices.length &&
-    choices.every((key) => statKeys.includes(key) && (ranks[key] as number) < tuning.maxRank) &&
+    choices.every(
+      (key) => statKeys.includes(key) && (ranks[key] as number) < rankLimit(key, tuning),
+    ) &&
     Array.isArray(supplies) &&
     supplies.length <= tuning.maxSupplies &&
     supplies.every(

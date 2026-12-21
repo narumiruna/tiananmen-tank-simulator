@@ -42,7 +42,7 @@ test("expiring a temporary notice does not clear a newer status", () => {
 
 test("each locale preserves the numeric placeholders in survival rules and countdowns", () => {
   for (const { messages } of [en, ja, zhTW]) {
-    for (const key of ["major", "medium", "random", "nextWave", "bookSeconds"] as const) {
+    for (const key of ["major", "medium", "freeUpgrades", "nextWave", "bookSeconds"] as const) {
       expect(messages[key].match(/\{[^}]+\}/g)).toEqual(["{n}"])
     }
   }

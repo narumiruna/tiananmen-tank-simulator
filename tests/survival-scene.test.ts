@@ -9,6 +9,7 @@ import { enemyAt } from "../src/survival/enemies"
 import { rules } from "../src/survival/rules"
 import { type Boss, type Kind, Run } from "../src/survival/run"
 import { createHorde } from "../src/survival/scene"
+import { maxShots } from "../src/survival/shots"
 import { deckHeight } from "../src/terrain"
 
 const defaults = structuredClone(preferences)
@@ -97,7 +98,7 @@ test("the crosshair returns the nearest live figure or obstruction, even before 
   }
   const behind = obstruction(-2)
   const hit = horde.pick(run, camera, behind)
-  expect(hit).toMatchObject({ kind: "pavement", index: -1 })
+  expect(hit?.kind).toBe("enemy")
   expect(hit?.distance).toBeLessThan(10)
   expect(hit?.point.z).toBeGreaterThan(0)
   expect(hit?.normal.z).toBeGreaterThan(0)
@@ -132,6 +133,91 @@ test.each([45, 60, 90] as const)(
     horde.dispose()
   },
 )
+
+test.each(["chase", "overhead"])("%s blast deaths fly apart and cannot block shots", (mode) => {
+  const { horde, run, camera, spawn, mesh } = fixture(mode === "overhead" ? "overhead" : rules)
+  const car = new Simulation()
+  car.z = 10
+  const view = createOverheadView(90)
+  view.resize(16 / 9)
+  view.follow(car, 1)
+  const active = run.overhead ? view.camera : camera
+  for (const x of [-1, 1]) spawn("walker").x = x
+  run.progress.ranks.damage = 5
+  run.step(0, car, () => true, { x: 0, z: 0 })
+  expect(run.kills).toBe(2)
+  expect(run.progress.xp).toBe(20)
+  expect(run.hits.map((hit) => hit.blastHeading)).toEqual([-Math.PI / 2, Math.PI / 2])
+  function positions(time: number) {
+    run.time = time
+    horde.update(run, active, false)
+    const shadows = mesh("Contact shadows")
+    const eyes = mesh("Eyes & markings")
+    expect(shadows.count).toBe(2)
+    expect(eyes.count).toBe(4)
+    return [0, 1].map((index) => {
+      const pose = new T.Matrix4()
+      shadows.getMatrixAt(index, pose)
+      const x = pose.elements[12]
+      eyes.getMatrixAt(2 * index, pose)
+      return { x, y: pose.elements[13] }
+    })
+  }
+  const start = positions(0)
+  const airborne = positions(0.12)
+  expect(positions(0.12)).toEqual(airborne)
+  expect(horde.pick(run, camera)).toBeUndefined()
+  const down = positions(0.5)
+  for (let i = 0; i < 2; i++) {
+    expect(airborne[i].y).toBeGreaterThan(start[i].y)
+    expect(down[i].y).toBeLessThan(0.7)
+    expect(down[i].x * start[i].x).toBeGreaterThan(3)
+  }
+  horde.update(run, active, true)
+  expect(mesh("Figures").count).toBe(0)
+  run.time = 0.6
+  horde.update(run, active, false)
+  expect(mesh("Figures").count).toBe(0)
+  horde.dispose()
+})
+
+test("the upgrade reveal advances only existing falls and does not replay them", () => {
+  const { horde, run, camera, mesh, spawn } = fixture()
+  const enemy = spawn("walker")
+  run.enemies.pop()
+  const hit = { x: 0, z: 0, amount: 80, time: 0, enemy }
+  run.hits.push({ ...hit, crushHeading: 0 }, { ...hit, time: 0.5, blastHeading: 0 })
+  run.time = 0.5
+  const before = run.checkpoint()
+  function pose(fallTime?: number) {
+    horde.update(run, camera, false, fallTime)
+    const eyes = mesh("Eyes & markings")
+    const first = new T.Matrix4()
+    eyes.getMatrixAt(0, first)
+    return { count: eyes.count, first }
+  }
+  const initial = pose()
+  expect(initial.count).toBe(4)
+  const revealed = pose(0.8)
+  expect(revealed.count).toBe(2)
+  expect(revealed.first).not.toEqual(initial.first)
+  expect(pose(0.8)).toEqual(revealed)
+  expect(pose()).toEqual(revealed)
+  expect(run.checkpoint()).toEqual(before)
+  run.time = 0.95
+  expect(pose().count).toBe(0)
+  run.hits.push({ ...hit, time: run.time, blastHeading: 0 })
+  expect(pose().count).toBe(2)
+  horde.dispose()
+})
+
+test("the overhead batch keeps both tracer pieces for every in-flight shot", () => {
+  const { horde, run, camera, mesh } = fixture("overhead")
+  for (let i = 0; i < maxShots; i++) run.shots.push({ x: i, z: 0, age: 0.5, angle: 0 })
+  horde.update(run, camera, false)
+  expect(mesh("Overhead shots").count).toBe(2 * maxShots)
+  horde.dispose()
+})
 
 test.each(["chase", "overhead"])("%s crush falls follow travel and game time", (mode) => {
   const overhead = mode === "overhead"

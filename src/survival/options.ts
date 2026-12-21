@@ -29,10 +29,7 @@ function showRules() {
   }
   const tuning = developerSettings ?? rules
   const { ammoLimited } = preferences.survival
-  const choices = Math.min(
-    tuning.choices,
-    statKeys.filter((stat) => ammoLimited || !isAmmoField(stat)).length,
-  )
+  const stats = statKeys.filter((stat) => ammoLimited || !isAmmoField(stat))
   const repairChance = ammoLimited ? tuning.repairChance : 100
   const interval = tuning.supplyEvery === rules.supplyEvery ? m.medium : m.supplyInterval
   row(m.mode, m.endless, developerSettings ? m.developerMode : m.normal)
@@ -45,7 +42,7 @@ function showRules() {
   row(m.survivors, m.carryOver)
   row(
     m.upgrades,
-    choices === 1 ? m.singleUpgrade : m.random.replace("{n}", String(choices)),
+    m.freeUpgrades.replace("{n}", String(stats.length)),
     m.canSave,
     m.pauses,
     `XP ×${tuning.xpMultiplier}`,

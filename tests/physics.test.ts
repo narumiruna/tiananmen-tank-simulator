@@ -11,7 +11,7 @@ import {
   trackOffset,
 } from "../src/game"
 import { createProps } from "../src/props"
-import { rules, value } from "../src/survival/rules"
+import { rankLimit, value } from "../src/survival/rules"
 
 const forward = { forward: 1, turn: 0, brake: false }
 const brake = { ...forward, brake: true }
@@ -173,7 +173,7 @@ function makeScene(car: Simulation) {
 }
 
 test.each([10, 30, 60, 144])("track prints finish fading before reuse at %i FPS", (fps) => {
-  const scale = value("speed", rules.maxRank) / 100
+  const scale = value("speed", rankLimit("speed")) / 100
   const car = Object.assign(new Simulation(), {
     x: 18,
     z: 120,

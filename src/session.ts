@@ -36,6 +36,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   let survival: ReturnType<CreateSurvival> | undefined
   let overhead: ReturnType<typeof createOverheadView> | undefined
   let impact: Position | undefined
+  let reveal: { start: number; shell: boolean } | undefined
   const canvas = get<HTMLCanvasElement>("#stage")
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 1, 0.15, 470)
@@ -105,6 +106,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   const pulse = createPulse(scene, (hit) => {
     impact = hit.point
+    if (hit.kind === "enemy") return
     hitScenery(hit)
     if (world.flagpole.isPole(hit.object)) car.breakFlagpole()
     sound.impact(hit.kind)
@@ -115,7 +117,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     const active = overhead?.camera ?? camera
     const surface = props.pick(active, world.scenery, aim)
     const hit = survival ? survival.horde.pick(survival.run, active, surface, aim) : surface
-    if (hit) book.start(hit.point, hit === surface ? hit.normal : undefined)
+    if (hit) book.start(hit.point, hit.kind === "enemy" ? undefined : hit.normal)
   }
   const release = () => crew.pose(releaseTime, reduced.matches)
   function updateBook(book: BookThrow, dt: number) {
@@ -209,6 +211,22 @@ export async function createSession(sound: Engine, menu: () => void) {
     settleUntil = time + 1.15
   }
   function frame(now: number) {
+    // Controls and simulation are already suspended. Show only the confirmed
+    // impact, never advance a pending shell, a warning or the vehicle.
+    if (reveal && survival) {
+      const age = Math.min(0.3, (now - reveal.start) / 1000)
+      const active = overhead?.camera ?? camera
+      if (reveal.shell) pulse.update(time + age, reduced.matches, gameMode())
+      survival.horde.update(survival.run, active, reduced.matches, survival.run.time + age)
+      renderer.render(scene, active)
+      last = 0
+      if (age >= 0.3) {
+        if (reveal.shell) time += age
+        reveal = undefined
+        survival.revealUpgrades()
+      }
+      return
+    }
     const paused = input.paused()
     if (paused && !dirty) {
       fps()
@@ -288,9 +306,13 @@ export async function createSession(sound: Engine, menu: () => void) {
     const lampsMoving = lights.update(dt, reduced.matches)
     flowers.update(dt, reduced.matches)
     if (survival && !paused) {
-      const previousShot = survival.run.lastShot
-      survival.step(dt, impact, blastPoint)
-      if (survival.run.lastShot !== previousShot && !input.paused()) sound.autoBurst()
+      const { run } = survival
+      const previousShot = run.lastShot
+      const previousHit = run.hits.at(-1)
+      if (survival.step(dt, impact, blastPoint)) reveal = { start: now, shell: !!impact }
+      const cue = pulse.confirm(time, run.hits, previousHit)
+      if (!input.paused() && run.lastShot !== previousShot) sound.autoBurst()
+      if (cue && !run.over) sound.enemy(cue)
     }
     // Keep cosmetic recoil out of the frustum used to choose enemy spawns.
     if (kick) {
@@ -341,6 +363,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     dirty = true
   })
   function clearRun() {
+    reveal = undefined
     survival?.dispose()
     survival = undefined
     input.reset()

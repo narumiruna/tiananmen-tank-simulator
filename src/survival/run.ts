@@ -22,6 +22,9 @@ export type Hit = Position & {
   amount: number
   time: number
   crushHeading?: number
+  blastHeading?: number
+  crushed?: boolean
+  book?: boolean
 }
 export type Effect = Position & {
   kind: Ability | "spit"
@@ -213,7 +216,7 @@ export class Run {
     } while (dt > epsilon && !this.over && !this.progress.choices.length)
   }
 
-  private place(car: Simulation, visible?: Visible, radius = 3) {
+  private place(car: Simulation, visible?: Visible, radius = 3, squad?: Position) {
     const available = (p: Position) => {
       if (visible?.(p, radius)) return false
       if (car.props.some((prop) => !prop.crushed && distance(prop, p) < 3)) return false
@@ -221,15 +224,31 @@ export class Run {
       return !this.enemies.some((enemy) => distance(enemy, p) < 3)
     }
     if (!visible) return this.paths.spawn(car, 18, 48, this.random, available)
-    // The overhead view covers much less ground than the chase camera.
-    // Prefer a nearby offscreen approach, expanding only if the area is full.
-    if (this.overhead) {
-      return (
-        this.paths.spawn(car, 18, 30, this.random, available) ??
-        this.paths.spawn(car, 30, 85, this.random, available)
-      )
+    // Approach in threes. Keep the group together even at street corners, but
+    // never trade off-screen placement or a reachable route for formation.
+    if (squad) {
+      const next = this.paths.spawn(squad, 3, 6, this.random, (p) => {
+        const gap = distance(p, car)
+        return gap >= 18 && gap <= 30 && available(p)
+      })
+      if (next) return next
+    } else if (radius === 3) {
+      const heading = car.slideHeading ?? car.heading
+      const dx = Math.sin(heading)
+      const dz = -Math.cos(heading)
+      const side = Math.floor(this.spawned / 3) % 2 ? 1 : -1
+      const flank = this.paths.spawn(car, 18, 30, this.random, (p) => {
+        const x = p.x - car.x
+        const z = p.z - car.z
+        const ahead = (x * dx + z * dz) * Math.sign(car.speed || 1)
+        return (z * dx - x * dz) * side > 0 && ahead >= 0 && available(p)
+      })
+      if (flank) return flank
     }
-    return this.paths.spawn(car, 55, 85, this.random, available)
+    return (
+      this.paths.spawn(car, 18, 30, this.random, available) ??
+      this.paths.spawn(car, 30, 85, this.random, available)
+    )
   }
 
   private spawnWave(car: Simulation, visible: Visible) {
@@ -240,15 +259,19 @@ export class Run {
     }
     const { tuning } = this.progress
     const total = waveTotal(this.wave, tuning)
+    const opening = this.developer ? tuning.batch : this.overhead ? 12 : 9
+    let squad: Position | undefined
     while (this.spawned < total) {
       // Leave the batch due until its last slot is filled. Summons and
       // survivors count against capacity, but never against this quota.
       if (this.enemies.length >= tuning.maxEnemies) return
-      const point = this.place(car, visible)
+      if (this.spawned % 3 === 0) squad = undefined
+      const point = this.place(car, visible, 3, squad)
       if (!point) return
+      squad ??= point
       const kind = ordinary(this.wave, this.random, this.spawned++)
       this.enemies.push(enemyAt(point, car, this.wave, this.time, this.random, kind))
-      if (this.spawned % tuning.batch === 0 && this.spawned < total) {
+      if (this.spawned >= opening && this.spawned % tuning.batch === 0 && this.spawned < total) {
         this.due = this.time + batchInterval(this.wave, this.enemies.length, tuning)
         return
       }
@@ -257,7 +280,17 @@ export class Run {
     if (!point) return
     const { kind, boss } = leader(this.wave, this.random, tuning.majorEvery)
     this.enemies.push(
-      enemyAt(point, car, this.wave, this.time, this.random, kind, boss, tuning.majorEvery),
+      enemyAt(
+        point,
+        car,
+        this.wave,
+        this.time,
+        this.random,
+        kind,
+        boss,
+        tuning.majorEvery,
+        this.overhead,
+      ),
     )
     this.arrivalUntil = this.time + 2.5
     this.due = Infinity
@@ -290,17 +323,17 @@ export class Run {
         this.time + epsilon < Math.max(enemy.encounter.hiddenUntil, enemy.encounter.transitionUntil)
       )
         continue
-      if (blast && distance(blast, enemy) <= bookRadius) this.hit(enemy, bookDamage)
+      if (blast && distance(blast, enemy) <= bookRadius) this.hit(enemy, bookDamage, car, "book")
       for (const point of impacts) {
         if (distance(point, enemy) <= this.progress.stat("radius"))
-          this.hit(enemy, this.progress.stat("damage"))
+          this.hit(enemy, this.progress.stat("damage"), car, point)
       }
       if (
         body &&
         this.time + epsilon >= enemy.crushAt &&
         body.touches(enemy.x - car.x, enemy.z - car.z, 0.5, 0.5)
       ) {
-        this.hit(enemy, this.progress.stat("crush"), car)
+        this.hit(enemy, this.progress.stat("crush"), car, "tracks")
         enemy.crushAt = this.time + 0.35
       }
       if (enemy.hp <= 0) {
@@ -331,13 +364,23 @@ export class Run {
     if (!this.over) this.spawnWave(car, visible)
   }
 
-  private hit(enemy: Enemy, amount: number, car?: Simulation) {
+  private hit(enemy: Enemy, amount: number, car: Simulation, source: "tracks" | "book" | Position) {
     if (enemy.hp <= 0) return
     if (enemy.boss === "duality" && enemy.encounter?.phase === 2) amount = Math.ceil(amount / 2)
     enemy.hp = Math.max(0, enemy.hp - amount)
     const hit: Hit = { x: enemy.x, z: enemy.z, enemy, amount, time: this.time }
     // Only this hit can claim the kill, even if other hits share its time.
-    if (car && !enemy.hp && !hasNextPhase(enemy)) hit.crushHeading = contactHeading(car, enemy)
+    const lethal = !enemy.hp && !hasNextPhase(enemy)
+    if (source === "tracks") {
+      hit.crushed = true
+      if (lethal) hit.crushHeading = contactHeading(car, enemy)
+    } else if (source === "book") hit.book = true
+    else if (lethal) {
+      // A direct overhead hit lands at the victim's center. In that case use
+      // the line of fire instead of an arbitrary direction from atan2(0, 0).
+      const origin = distance(source, enemy) < 0.5 ? car : source
+      hit.blastHeading = Math.atan2(enemy.x - origin.x, origin.z - enemy.z)
+    }
     this.hits.push(hit)
   }
 
@@ -394,7 +437,11 @@ export class Run {
         stance.swell = swell
       }
       const speed = enemy.speed * ((enemy.buffUntil ?? 0) > this.time ? 1.5 : 1)
-      this.paths.move(enemy, car, dt * speed, straight)
+      const target =
+        straight && !enemy.boss && gap <= 36 && Math.abs(car.speed) >= 2
+          ? this.intercept(enemy, car, speed)
+          : car
+      this.paths.move(enemy, target, dt * speed, straight)
       return false
     }
     enemy.heading = Math.atan2(car.x - enemy.x, enemy.z - car.z)
@@ -405,6 +452,24 @@ export class Run {
     if (enemy.kind === "spitter") this.effect(enemy, car, "spit", 3, 0.75)
     else this.hurt(attackDamage(enemy, this.time))
     return enemy.kind === "exploder" && !enemy.boss
+  }
+
+  // On a sustained turn, walkers can cut across the arc instead of following
+  // the tracks forever. Runners can also intercept a straight approach.
+  private intercept(enemy: Enemy, car: Simulation, speed: number): Position {
+    const runner = enemy.kind === "runner"
+    if (!runner && (enemy.kind !== "walker" || Math.abs(car.turnRate) < 0.3)) return car
+    const heading = car.slideHeading ?? car.heading
+    for (let t = 0.5; t <= (runner ? 2 : 4); t += 0.5) {
+      const half = (car.turnRate * t) / 2
+      const chord = car.speed * t * (half ? Math.sin(half) / half : 1)
+      const x = car.x + Math.sin(heading + half) * chord
+      const z = car.z - Math.cos(heading + half) * chord
+      if ((x - enemy.x) ** 2 + (z - enemy.z) ** 2 > (speed * t + enemy.range) ** 2) continue
+      const point = { x, z }
+      if (clear(x, z, 0) && this.paths.straight(enemy, point)) return point
+    }
+    return car
   }
 
   private special(enemy: Enemy, car: Simulation, straight: boolean) {

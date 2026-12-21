@@ -1,6 +1,14 @@
 import { expect, test, vi } from "vitest"
 import { Progress } from "../src/survival/progress"
-import { rules, type Stat, threshold, value } from "../src/survival/rules"
+import {
+  overheadRules,
+  rankLimit,
+  rules,
+  type Stat,
+  statKeys,
+  threshold,
+  value,
+} from "../src/survival/rules"
 
 const origin = { x: 0, z: 0 }
 const spawn = () => ({ x: 12, z: -5 })
@@ -37,86 +45,90 @@ test("unlimited runs spawn only repairs on the same schedule and with the same c
   expect(progress.supplies.map((box) => box.kind)).toEqual(["repair", "repair", "repair", "repair"])
 })
 
-test("unlimited runs stop offering upgrades after all seven useful stats are capped", () => {
-  const progress = new Progress(() => 0.4)
-  for (let level = 1; level <= 35; level++) {
-    progress.earn(threshold(level))
-    expect(progress.choices.length).toBeGreaterThan(0)
-    expect(progress.choices).not.toContain("capacity")
-    expect(progress.choices).not.toContain("refill")
-    progress.choose(progress.choices[0])
+const unlimitedStats = ["damage", "rate", "radius", "armor", "regen", "speed", "crush"] as const
+
+test.each([
+  ["standard", rules, false, 95],
+  ["limited", rules, true, 125],
+  ["overhead", overheadRules, false, 95],
+] as const)("%s offers all uncapped upgrades in order", (_, tuning, limited, total) => {
+  const random = vi.fn(() => 0.75)
+  const progress = new Progress(random, limited, tuning)
+  const stats = limited ? statKeys : unlimitedStats
+  let xp = 0
+  for (let level = 1; level <= total + 1; level++) xp += threshold(level, tuning)
+  progress.earn(xp)
+  for (const [index, stat] of stats.entries()) {
+    const cap = stat === "speed" ? 5 : 15
+    expect(rankLimit(stat, tuning)).toBe(cap)
+    for (let rank = 1; rank <= cap; rank++) {
+      expect(progress.choices).toEqual(stats.slice(index))
+      progress.choose(stat)
+      expect(progress.ranks[stat]).toBe(rank)
+    }
+    const remaining = progress.points
+    progress.choose(stat)
+    expect(progress.ranks[stat]).toBe(cap)
+    expect(progress.points).toBe(remaining)
   }
-  progress.earn(threshold(36))
-  expect(progress).toMatchObject({ choices: [], points: 1, ranks: { capacity: 0, refill: 0 } })
+  expect(progress).toMatchObject({ level: total + 2, points: 1, choices: [] })
+  progress.earn(progress.target)
+  expect(progress).toMatchObject({ points: 2, choices: [] })
   expect(progress.fire()).toBe(true)
-
-  const resumed = new Progress(() => 0)
-  resumed.restore({ ...progress.checkpoint(), choices: ["capacity", "refill"] })
-  expect(resumed).toMatchObject({ choices: [], points: 1 })
-  resumed.update(1, origin, spawn)
-  expect(resumed.fire()).toBe(true)
+  expect(random).not.toHaveBeenCalled()
 })
 
-test("all nine upgrades start at rank zero and reach their listed values at rank five", () => {
-  const progress = limitedProgress()
+test("standard upgrades retain the first five ranks and extend all but speed", () => {
   const expected: Record<Stat, number[]> = {
-    damage: [100, 120, 200],
-    rate: [1, 1.16, 1.8],
-    radius: [5, 5.5, 7.5],
-    capacity: [10, 11, 15],
-    refill: [0.25, 0.29, 0.45],
-    armor: [100, 120, 200],
-    regen: [1, 1.2, 2],
-    speed: [100, 105, 125],
-    crush: [80, 96, 160],
+    damage: [100, 120, 200, 400],
+    rate: [1, 1.16, 1.8, 3.4],
+    radius: [5, 5.5, 7.5, 12.5],
+    capacity: [10, 11, 15, 25],
+    refill: [0.25, 0.29, 0.45, 0.85],
+    armor: [100, 120, 200, 400],
+    regen: [1, 1.2, 2, 4],
+    speed: [100, 105, 125, 125],
+    crush: [80, 96, 160, 320],
   }
-  for (const key of Object.keys(expected) as Stat[]) {
-    expect([progress.stat(key), value(key, 1), value(key, rules.maxRank)]).toEqual(expected[key])
+  for (const key of statKeys) {
+    expect([0, 1, 5, rankLimit(key)].map((rank) => value(key, rank))).toEqual(expected[key])
   }
 })
 
-test("saving defers all points until another level; each selection spends one and redraws", () => {
-  let roll = 0
-  const progress = new Progress(() => roll)
+test("overhead firepower keeps its own base, old cap and extended upgrades", () => {
+  const progress = new Progress(() => 0, false, overheadRules)
+  const values = (stat: Stat) => [0, 5, 6, 15].map((rank) => progress.stat(stat, rank))
+  expect(values("damage")).toEqual([40, 80, 88, 160])
+  expect(values("rate")).toEqual([8, 13, 14, 23])
+  expect(values("radius")).toEqual([1.5, 2.75, 3, 5.25])
+})
+
+test.each([0, 0.4, 0.99])("choices stay ordered without consuming random rolls (%f)", (roll) => {
+  const random = vi.fn(() => roll)
+  const progress = new Progress(random)
   progress.earn(80)
-  expect(progress.choices).toEqual(["damage", "rate", "radius"])
-  progress.choose("speed")
+  expect(progress.choices).toEqual(unlimitedStats)
+  progress.choose("capacity")
+  progress.choose("unknown" as Stat)
   expect(progress.points).toBe(1)
   progress.choose(null)
+  progress.choose("damage")
   progress.earn(109)
   expect(progress).toMatchObject({ level: 2, points: 1, xp: 109, choices: [] })
   progress.earn(1 + 140 + 9)
-  expect(progress).toMatchObject({ level: 4, points: 3, xp: 9 })
-  roll = 0.99
+  expect(progress).toMatchObject({ level: 4, points: 3, xp: 9, choices: unlimitedStats })
   progress.choose("damage")
-  expect(progress.choices).toEqual(["crush", "speed", "regen"])
+  expect(progress.choices).toEqual(unlimitedStats)
   expect(progress.stat("damage")).toBe(120)
   expect(progress.points).toBe(2)
-  progress.choose(null)
-  progress.earn(threshold(4) - 9)
-  expect(progress.points).toBe(3)
-  for (let i = 0; i < 3; i++) progress.choose(progress.choices[0])
-  expect(progress).toMatchObject({ points: 0, choices: [] })
+  progress.choose("damage")
+  progress.choose("armor")
+  progress.choose("armor")
+  expect(progress).toMatchObject({ points: 0, choices: [], ranks: { damage: 2, armor: 1 } })
+  expect(random).not.toHaveBeenCalled()
 })
 
-test("draws use only distinct uncapped stats and stop after 45 upgrades, not 45 levels", () => {
-  const progress = limitedProgress(() => 0.75)
-  let xp = 0
-  for (let level = 1; level <= 46; level++) xp += threshold(level)
-  progress.earn(xp)
-  for (let spent = 0; spent < 45; spent++) {
-    const available = Object.values(progress.ranks).filter((rank) => rank < 5)
-    expect(progress.choices).toHaveLength(Math.min(3, available.length))
-    expect(new Set(progress.choices).size).toBe(progress.choices.length)
-    for (const stat of progress.choices) expect(progress.ranks[stat]).toBeLessThan(5)
-    progress.choose(progress.choices[0])
-  }
-  expect(progress).toMatchObject({ level: 47, points: 1, choices: [] })
-  progress.earn(threshold(47))
-  expect(progress).toMatchObject({ level: 48, points: 2, choices: [] })
-})
-
-test("a fatal update settles XP without drawing, recovering or consuming a repair", () => {
+test("a fatal update settles XP without opening upgrades, recovering or consuming a repair", () => {
   const random = vi.fn(() => 0)
   const progress = new Progress(random)
   progress.level = 6

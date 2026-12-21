@@ -1,6 +1,6 @@
 import { get } from "../dom"
 import { messages as m } from "../i18n"
-import type { Stat } from "./rules"
+import { isAmmoField, rankLimit, type Stat, statKeys } from "./rules"
 import type { Enemy, Run } from "./run"
 import { recordBest, scores, watchBest } from "./scores"
 
@@ -162,16 +162,25 @@ function showResults(run: Run) {
 
 function card(stat: Stat, index: number, progress: Run["progress"]) {
   const rank = progress.ranks[stat]
+  const limit = rankLimit(stat, progress.tuning)
+  const capped = rank >= limit
   const template = get<HTMLTemplateElement>("#upgradeCard")
   const fragment = document.importNode(template.content, true)
   const button = get<HTMLButtonElement>("button", fragment)
   button.dataset.stat = stat
+  button.disabled = capped
+  button.toggleAttribute("data-capped", capped)
+  button.style.setProperty("--rank", `${(rank / limit) * 100}%`)
   button.setAttribute("aria-keyshortcuts", String(index + 1))
   get("kbd", button).textContent = String(index + 1)
   get("path", button).setAttribute("d", icons[stat])
-  get("b", button).textContent = m[stat]
-  get(".rank", button).textContent = `${m.rank} ${rank} → ${rank + 1}`
-  get("strong", button).textContent = `${progress.stat(stat)} → ${progress.stat(stat, rank + 1)}`
+  get("b span", button).textContent = m[stat]
+  get(".rank", button).textContent = `${capped ? m.maxed : m.rank} ${rank}/${limit}`
+  const unit = stat === "speed" ? "%" : stat === "radius" ? " m" : ""
+  const current = `${progress.stat(stat)}${unit}`
+  get("strong", button).textContent = capped
+    ? current
+    : `${current} → ${progress.stat(stat, rank + 1)}${unit}`
   return button
 }
 
@@ -190,6 +199,8 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   const upgrade = get<HTMLDialogElement>("#upgradeDialog")
   const results = get<HTMLDialogElement>("#resultsDialog")
   const choices = get("#choices")
+  // Slots and shortcuts stay fixed even as stats reach their limits.
+  const slots = statKeys.filter((stat) => progress.ammoLimited || !isAmmoField(stat))
   const save = get<HTMLButtonElement>("#savePoints")
   const events = new AbortController()
   const { signal } = events
@@ -205,13 +216,14 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   function draw(redraw: boolean) {
     get("#upgradeLevel").textContent = String(progress.level)
     get("#available").textContent = get("#saveCount").textContent = String(progress.points)
-    get("#refreshed").hidden = !redraw
-    buttons = progress.choices.map((stat, index) => {
+    const cards = slots.map((stat, index) => {
       const button = card(stat, index, progress)
       button.onclick = () => choose(stat)
       return button
     })
-    choices.replaceChildren(...buttons)
+    choices.replaceChildren(...cards)
+    // Only available actions participate in arrow navigation and the repeat lock.
+    buttons = cards.filter((button) => !button.disabled)
     buttons.push(save)
     if (redraw) {
       get("#upgradeTitle").focus()
@@ -267,8 +279,8 @@ export function createSurvivalUI(run: Run, actions: Actions) {
         const next = index < 0 ? (forward ? 0 : -1) : (index + (forward ? 1 : -1)) % buttons.length
         buttons.at(next)?.focus()
       }
-      const stat = progress.choices[Number(key) - 1]
-      if (stat) {
+      const stat = slots[Number(key) - 1]
+      if (stat && progress.choices.includes(stat)) {
         event.preventDefault()
         event.stopPropagation()
         heldKey = event.code || key
@@ -300,7 +312,8 @@ export function createSurvivalUI(run: Run, actions: Actions) {
   )
 
   return {
-    update() {
+    revealUpgrades: () => draw(false),
+    update(showImpact = false) {
       hud()
       if (upgrade.open || results.open) return
       // Save new records before a possible menu exit; recheck other tabs at game over.
@@ -313,7 +326,7 @@ export function createSurvivalUI(run: Run, actions: Actions) {
         results.showModal()
       } else if (progress.choices.length) {
         actions.suspend()
-        draw(false)
+        if (!showImpact) draw(false)
       }
     },
     dispose() {

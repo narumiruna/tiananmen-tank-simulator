@@ -47,7 +47,7 @@ async function setAmmoLimit(page: Page, limited: boolean) {
   await page.locator("#back").click()
 }
 
-async function start(page: Page, batch = 3) {
+async function start(page: Page, batch = 9) {
   await page.locator("#start").click()
   await expectStarted(page, batch)
 }
@@ -67,7 +67,30 @@ async function expectStarted(page: Page, batch: number) {
   await expect(page.locator("#reticle")).toBeVisible()
 }
 
-async function levelUp(page: Page, { base = 80, multiplier = 1, choices = 3 } = {}) {
+async function expectUpgrades(page: Page, limited: boolean) {
+  const stats = [
+    "damage",
+    "rate",
+    "radius",
+    ...(limited ? ["capacity", "refill"] : []),
+    "armor",
+    "regen",
+    "speed",
+    "crush",
+  ]
+  const cards = page.locator("#choices button")
+  await expect(cards).toHaveCount(stats.length)
+  expect(
+    await cards.evaluateAll((buttons) =>
+      buttons.map((button) => [
+        button.getAttribute("data-stat"),
+        button.getAttribute("aria-keyshortcuts"),
+      ]),
+    ),
+  ).toEqual(stats.map((stat, index) => [stat, String(index + 1)]))
+}
+
+async function levelUp(page: Page, { base = 80, multiplier = 1, limited = false } = {}) {
   await page.evaluate(
     ({ base, multiplier }) => {
       const p = window.run.progress
@@ -76,7 +99,7 @@ async function levelUp(page: Page, { base = 80, multiplier = 1, choices = 3 } = 
     { base, multiplier },
   )
   await expect(page.locator("#upgradeTitle")).toBeFocused()
-  await expect(page.locator("#choices button")).toHaveCount(choices)
+  await expectUpgrades(page, limited)
 }
 
 test("both modes start without audio output and recover on a later gesture", async ({ page }) => {
@@ -301,14 +324,14 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
   await page.locator("#ammoLimited").check()
   await page.locator("#back").click()
   await open()
-  // Leave one walker from the fourth batch, beyond standard Survival's wave 1 quota.
+  // Leave one walker beyond standard Survival’s wave 1 quota.
   await page.evaluate(async (url) => {
     const { enemyAt } = await import(url)
     const { run, car } = window
     const walker = enemyAt({ x: car.x + 6, z: car.z + 10 }, car, 1, run.time, Math.random, "walker")
     walker.speed = 0
     run.enemies = [walker]
-    run.restore({ ...run.checkpoint(), spawned: 24, kills: 0, due: run.time + 120 })
+    run.restore({ ...run.checkpoint(), spawned: 42, kills: 0, due: run.time + 120 })
   }, "/src/survival/enemies.ts")
   await page.mouse.move(800, 300)
   await page.waitForFunction(() => window.run.shots.some((s) => s.angle === Math.PI / 2))
@@ -348,7 +371,7 @@ test("overhead keeps its own run, free cursor and unlimited fire across camera c
     await page.locator("#back").click()
     await open()
     expect(await page.evaluate(() => window.car.x)).toBeCloseTo(x)
-    expect(await page.evaluate(() => window.run.checkpoint().spawned)).toBe(24)
+    expect(await page.evaluate(() => window.run.checkpoint().spawned)).toBe(42)
     await expect(page.locator("#kills")).toHaveText("1")
     await page.mouse.move(640, 140)
     const expected = Math.atan(Math.sin((Number(value) * Math.PI) / 180))
@@ -448,10 +471,10 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   await openOptions(page, "survival")
   await expect(mode).not.toBeChecked()
   await mode.press("Space")
-  await expect(fields).toHaveCount(37)
+  await expect(fields).toHaveCount(36)
   await expect(page.locator("#developerFields details")).toHaveCount(4)
   const enabled = page.locator("#developerFields input[type=number]:enabled")
-  await expect(enabled).toHaveCount(31)
+  await expect(enabled).toHaveCount(30)
   const disabled = page.locator("#developerFields input:disabled")
   expect(
     await disabled.evaluateAll((inputs) =>
@@ -459,14 +482,15 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
     ),
   ).toEqual(["ammoBox", "capacity", "capacityStep", "refill", "refillStep", "repairChance"])
   await limited.check()
-  await expect(enabled).toHaveCount(37)
+  await expect(enabled).toHaveCount(36)
   await limited.uncheck()
-  await expect(enabled).toHaveCount(31)
+  await expect(enabled).toHaveCount(30)
 
   const step = await developerField(page, "crushStep")
-  await expect(preview).toHaveText("160")
+  await expect(preview).toHaveText("320")
+  await expect(page.locator("output[data-stat=speed]")).toHaveText("175")
   await step.fill("20")
-  await expect(preview).toHaveText("180")
+  await expect(preview).toHaveText("380")
   const rank = await developerField(page, "maxRank")
   await rank.fill("3")
   await expect(preview).toHaveText("140")
@@ -476,18 +500,18 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   await expect(mode).not.toBeChecked()
   await mode.check()
   await expect(step).toHaveValue("16")
-  await expect(rank).toHaveValue("5")
+  await expect(rank).toHaveValue("15")
 
-  const choices = await developerField(page, "choices")
-  await choices.fill("10")
+  const points = await developerField(page, "pointsPerLevel")
+  await points.fill("11")
   const delay = await developerField(page, "minDelay")
   await delay.fill("7")
-  await page.locator("#developerFields details:has(input[name=choices]) > summary").click()
+  await page.locator("#developerFields details:has(input[name=pointsPerLevel]) > summary").click()
   await apply.click()
-  await expect(choices).toBeFocused()
-  await expect(choices).toHaveAttribute("aria-invalid", "true")
+  await expect(points).toBeFocused()
+  await expect(points).toHaveAttribute("aria-invalid", "true")
   await expect(page.locator("#developerError")).toBeVisible()
-  await choices.fill("9")
+  await points.fill("9")
   await apply.click()
   await expect(delay).toBeFocused()
   await delay.fill("1")
@@ -511,15 +535,15 @@ test("developer drafts gate ammo fields, preview maximum ranks and focus invalid
   await limited.check()
   await page.locator("#resetDeveloper").click()
   await expect(step).toHaveValue("16")
-  await expect(choices).toHaveValue("3")
-  await expect(preview).toHaveText("160")
+  await expect(points).toHaveValue("1")
+  await expect(preview).toHaveText("320")
   await expect(limited).toBeChecked()
   await page.keyboard.press("Escape")
   expect(await stored(page, developerSettings)).toBe(saved)
   await openOptions(page, "survival")
   await expect(mode).toBeChecked()
   await expect(step).toHaveValue("20")
-  await expect(choices).toHaveValue("9")
+  await expect(points).toHaveValue("9")
   await expect(limited).toBeChecked()
   await step.clear()
   await mode.uncheck()
@@ -537,7 +561,7 @@ test("developer rank limits include stored ammo stats even while their fields ar
   page,
 }) => {
   await setAmmoLimit(page, true)
-  await configureDeveloper(page, { capacity: 94 })
+  await configureDeveloper(page, { capacity: 94, maxRank: 5 })
   const saved = await stored(page, developerSettings)
   await openOptions(page, "survival")
   await page.locator("#ammoLimited").uncheck()
@@ -548,6 +572,10 @@ test("developer rank limits include stored ammo stats even while their fields ar
   await expect(page.locator("#developerError")).toContainText("99")
   expect(await stored(page, developerSettings)).toBe(saved)
   await page.locator("#resetDeveloper").click()
+  await expect(rank).toHaveValue("15")
+  await page.locator("#applyDeveloper").click()
+  await expect(rank).toBeFocused()
+  await rank.fill("5")
   await page.locator("#applyDeveloper").click()
   await openOptions(page, "survival")
   await page.locator("#ammoLimited").check()
@@ -576,13 +604,12 @@ test("developer spawns, XP and pending upgrades resume separately from the norma
     batch: 2,
     xpBase: 40,
     xpMultiplier: 2,
-    choices: 1,
     pointsPerLevel: 2,
   })
   await start(page, 2)
   await page.evaluate(() => window.run.progress.earn(19))
   await expect(page.locator("#xp")).toHaveText("38/40 XP")
-  await levelUp(page, { base: 40, multiplier: 2, choices: 1 })
+  await levelUp(page, { base: 40, multiplier: 2 })
   await expect(page.locator("#upgradeLevel")).toHaveText("2")
   await expect(page.locator("#available")).toHaveText("2")
   const offers = await page.evaluate(() => window.run.progress.choices)
@@ -655,20 +682,19 @@ test("developer ammo switches preserve upgrades; replacing a run requires confir
     capacity: 13,
     crushStep: 20,
     maxRank: 3,
-    choices: 9,
     repairChance: 0,
     supplyEvery: 1,
   })
-  await start(page)
+  await start(page, 3)
   await expect(page.locator("#ammo")).toHaveText("13/13")
   expect(await supplies()).toEqual(Array(4).fill("ammo"))
-  await levelUp(page, { choices: 9 })
+  await levelUp(page, { limited: true })
   const crush = page.locator("#choices button[data-stat=crush]")
   await expect(crush.locator("strong")).toHaveText("80 → 100")
   await crush.click()
   await expect(page.locator("#stage")).toBeFocused()
   expect(await page.evaluate(() => window.run.progress.stat("crush"))).toBe(100)
-  await levelUp(page, { choices: 9 })
+  await levelUp(page, { limited: true })
   await page.reload()
   await observeRun(page)
   await openOptions(page, "survival")
@@ -682,7 +708,7 @@ test("developer ammo switches preserve upgrades; replacing a run requires confir
   await page.locator("#start").click()
   await expect(page.locator("#upgradeTitle")).toBeFocused()
   await expect(page.locator("#upgradeLevel")).toHaveText("3")
-  await expect(page.locator("#choices button")).toHaveCount(7)
+  await expectUpgrades(page, false)
   await expect(crush.locator("strong")).toHaveText("100 → 120")
   expect(await page.evaluate(() => window.run.progress.supplies)).toEqual([])
   await page.keyboard.press("8")
@@ -717,7 +743,7 @@ test("developer ammo switches preserve upgrades; replacing a run requires confir
   await expect(page.locator("#level")).toHaveText("1")
   await expect(page.locator("#ammo")).toHaveText("13/13")
   expect(await supplies()).toEqual(Array(4).fill("repair"))
-  await levelUp(page, { choices: 9 })
+  await levelUp(page, { limited: true })
   const ninth = await page.evaluate(() => window.run.progress.choices[8])
   await expect(page.locator("#choices button").last()).toHaveAttribute("aria-keyshortcuts", "9")
   await page.keyboard.press("9")
@@ -1122,10 +1148,29 @@ for (const [i, locale] of locales.entries()) {
     // Put one Walker in the reticle. Only a real hit can award the last 10 XP.
     await page.evaluate(() => {
       window.run.progress.earn(70)
+      window.run.enemies.length = 1
       Object.assign(window.run.enemies[0], { x: 0, z: -15, speed: 0 })
     })
+    // Read before the next animation frame, even on a slow software renderer.
+    const hit = await page.evaluateHandle(() => {
+      const state = { open: true, checkpoint: window.run.checkpoint() }
+      const game = document.querySelector<HTMLElement>("#game")
+      if (!game) throw new Error("Missing game")
+      const observer = new MutationObserver(() => {
+        if (game.dataset.contact !== "kill") return
+        state.open = !!document.querySelector<HTMLDialogElement>("#upgradeDialog")?.open
+        state.checkpoint = window.run.checkpoint()
+        observer.disconnect()
+      })
+      observer.observe(game, { attributes: true, attributeFilter: ["data-contact"] })
+      return state
+    })
     await page.keyboard.down("Enter")
+    await expect(page.locator("#game")).toHaveAttribute("data-contact", "kill")
+    const atImpact = await hit.jsonValue()
+    expect(atImpact.open).toBe(false)
     await expect(page.locator("#upgradeTitle")).toBeFocused()
+    expect(await page.evaluate(() => window.run.checkpoint())).toEqual(atImpact.checkpoint)
     await page.keyboard.up("Enter")
     await expect(page.locator("#saveCount")).toHaveText("1")
     await page.locator("#savePoints").click()
@@ -1133,13 +1178,14 @@ for (const [i, locale] of locales.entries()) {
     await expect(page.locator("#points")).toHaveText("1")
     await expect(page.locator("#kills")).toHaveText("1")
     await checkReadouts(page, false, true)
-    await levelUp(page)
+    await levelUp(page, { limited: true })
     await expect(page.locator("#available")).toHaveText("2")
     const frozen = await page.evaluate(() => window.run.time)
     await page.keyboard.down("1")
     await page.evaluate(() => document.querySelector<HTMLButtonElement>("#choices button")?.click())
     await expect(page.locator("#available")).toHaveText("1")
-    await expect(page.locator("#refreshed")).toBeVisible()
+    await expect(page.locator("#choices [data-stat=damage] .rank")).toContainText("1/15")
+    await expect(page.locator("#choices [data-stat=damage] strong")).toHaveText("120 → 140")
     await expect(page.locator("#upgradeTitle")).toBeFocused()
     // Wait out the actual redraw guard with the original key still held.
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 360)))
@@ -1236,12 +1282,55 @@ for (const [i, locale] of locales.entries()) {
     await start(page)
     await expect(page.locator("#language")).toHaveValue(locale)
     await expect(page.locator("#sound")).toHaveAttribute("aria-pressed", "false")
-    await levelUp(page)
+    await levelUp(page, { limited: true })
     await expect(page.locator("#available")).toHaveText("1")
   })
 }
 
 for (const mode of ["survival", "overhead"] as const) {
+  test(`${mode}: repeat an upgrade, then resume and save the last point`, async ({ page }) => {
+    const overhead = mode === "overhead"
+    const entry = page.locator(overhead ? "#overhead" : "#start")
+    const damage = page.locator("#choices [data-stat=damage]")
+    const remaining = page.locator("#available")
+    await setAmmoLimit(page, true)
+    await entry.click()
+    await page.waitForFunction(() => window.run?.enemies.length > 0)
+    await page.evaluate(() => {
+      const progress = window.run.progress
+      progress.earn(80 + 110 + 140 - progress.xp)
+    })
+    await expect(remaining).toHaveText("3")
+    await expectUpgrades(page, !overhead)
+    await expect(page.locator("#choices [data-stat=speed] .rank")).toHaveText("Rank 0/5")
+    await expect(damage.locator("strong")).toHaveText(overhead ? "40 → 48" : "100 → 120")
+    await page.keyboard.press("1")
+    await expect(remaining).toHaveText("2")
+    await expect(damage).toBeEnabled()
+    await page.keyboard.press("1")
+    await expect(remaining).toHaveText("1")
+    await expect(damage.locator(".rank")).toHaveText("Rank 2/15")
+
+    await page.reload()
+    await observeRun(page)
+    await entry.click()
+    await expect(page.locator("#upgradeTitle")).toBeFocused()
+    await expectUpgrades(page, !overhead)
+    await expect(remaining).toHaveText("1")
+    await expect(damage.locator("strong")).toHaveText(overhead ? "56 → 64" : "140 → 160")
+    await page.locator("#savePoints").click()
+    await expect(page.locator("#stage")).toBeFocused()
+
+    await page.reload()
+    await observeRun(page)
+    await entry.click()
+    await expect(page.locator("#stage")).toBeFocused()
+    await expect(page.locator("#points")).toHaveText("1")
+    await levelUp(page, { limited: !overhead })
+    await expect(remaining).toHaveText("2")
+    await expect(damage.locator(".rank")).toHaveText("Rank 2/15")
+  })
+
   test(`${mode}: emperor arena warning and post-revival resume`, async ({ page }) => {
     const start = page.locator(mode === "survival" ? "#start" : "#overhead")
     await start.click()
@@ -1502,7 +1591,7 @@ for (const mode of ["survival", "overhead"] as const) {
 
 test("a restart still works in memory if the browser refuses the new save", async ({ page }) => {
   await configureDeveloper(page, { xpBase: 40 })
-  await start(page)
+  await start(page, 3)
   await levelUp(page, { base: 40 })
   await page.locator("#savePoints").click()
   await page.locator("#pause").click()
@@ -1738,7 +1827,7 @@ test("an empty cannon still allows a throw; upgrades freeze it and retry clears 
     window.run.progress.ammo = 0
   })
   await page.locator("#stage").click({ button: "right" })
-  await levelUp(page)
+  await levelUp(page, { limited: true })
   const frozen = await page.evaluate(() => window.run.book.checkpoint())
   expect(frozen?.target).toBeDefined()
   await page.evaluate(() => new Promise(requestAnimationFrame))
@@ -1821,7 +1910,50 @@ test("a locked right click throws without consuming ammunition or blocking canno
   await expect(ammo).toHaveText("9/10")
 })
 
-test("Tab stays in the upgrade dialog while the next cards are disabled", async ({ page }) => {
+test("capped upgrades keep their slot but reject clicks and shortcuts and skip focus", async ({
+  page,
+}) => {
+  await configureDeveloper(page, { pointsPerLevel: 4, maxRank: 2 })
+  await start(page, 3)
+  await levelUp(page)
+  const rate = page.locator("#choices [data-stat=rate]")
+  const damage = page.locator("#choices [data-stat=damage]")
+  const radius = page.locator("#choices [data-stat=radius]")
+  const points = page.locator("#available")
+  await expect(page.locator("#choices [data-stat=speed] .rank")).toHaveText("Rank 0/2")
+  await rate.click()
+  await expect(rate.locator(".rank")).toHaveText("Rank 1/2")
+  await rate.click()
+  await expect(damage).toBeEnabled()
+  await expect(rate).toBeDisabled()
+  await expect(rate.locator(".rank")).toHaveText("Max 2/2")
+  await expect(rate.locator("strong")).toHaveText("1.32")
+  await expectUpgrades(page, false)
+  await rate.click({ force: true })
+  await page.keyboard.press("2")
+  await page.keyboard.press("0")
+  await page.keyboard.press("8")
+  await expect(points).toHaveText("2")
+  await expect(damage).toBeEnabled()
+  await damage.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(radius).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(damage).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(radius).toBeFocused()
+  await page.keyboard.press("3")
+  await expect(points).toHaveText("1")
+  await expect(radius.locator(".rank")).toHaveText("Rank 1/2")
+  await page.locator("#savePoints").click()
+  await expect(page.locator("#stage")).toBeFocused()
+  await levelUp(page)
+  await expect(points).toHaveText("5")
+  await expect(rate).toBeDisabled()
+  await expectUpgrades(page, false)
+})
+
+test("Tab stays in the upgrade dialog while the remaining actions are locked", async ({ page }) => {
   await start(page)
   await page.evaluate(() => window.run.progress.earn(80 + 110 + 140))
   const title = page.locator("#upgradeTitle")
@@ -1856,11 +1988,11 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
   await page.locator("#stage").click()
   await expect.poll(locked).toBe("stage")
-  await levelUp(page)
+  await levelUp(page, { limited: true })
   await expect.poll(locked).toBeNull()
   await page.locator("#savePoints").click()
   await expect.poll(locked).toBe("stage")
-  await levelUp(page)
+  await levelUp(page, { limited: true })
   await expect.poll(locked).toBeNull()
   const deny = () =>
     page.evaluate(() => {
@@ -1892,13 +2024,13 @@ test("upgrade restores pointer lock or waits for an explicit unlocked resume", a
   )
   await page.locator("#stage").click()
   await expect.poll(locked).toBe("stage")
-  await levelUp(page)
+  await levelUp(page, { limited: true })
   await expect.poll(locked).toBeNull()
   await deny()
   await page.locator("#savePoints").click()
   await expect(page.locator("#lockDenied")).toBeVisible()
   await page.locator("#resume").click()
-  await levelUp(page)
+  await levelUp(page, { limited: true })
   await page.locator("#savePoints").click()
   await expect(page.locator("#pauseDialog")).toBeHidden()
   await expect(page.locator("#stage")).toBeFocused()
@@ -2412,6 +2544,36 @@ test.describe("touch", () => {
     await page.waitForFunction(() => Math.abs(window.car.azimuth) < 0.01)
   })
 
+  test("all locales: touch upgrades and saving points in overhead survival", async ({ page }) => {
+    await page.tap("#overhead")
+    await page.waitForFunction(() => window.run?.overhead)
+    const radius = page.locator("#choices [data-stat=radius]")
+    for (const [index, locale] of locales.entries()) {
+      await page.selectOption("#language", locale)
+      for (const landscape of [false, true]) {
+        await page.setViewportSize(
+          landscape ? { width: 568, height: 320 } : { width: 320, height: 568 },
+        )
+        await page.evaluate(() => {
+          const p = window.run.progress
+          p.earn(p.target - p.xp)
+          p.earn(p.target)
+        })
+        await expect(page.locator("#upgradeTitle")).toBeFocused()
+        await expectUpgrades(page, false)
+        await expect(radius.locator("b")).toHaveText(
+          ["Blast radius", "爆発範囲", "爆炸半徑"][index],
+        )
+        await expect(radius).toBeInViewport({ ratio: 1 })
+        await expect(page.locator("#savePoints")).toBeInViewport({ ratio: 1 })
+        await radius.tap()
+        await page.tap("#savePoints")
+        await expect(page.locator("#upgradeDialog")).toBeHidden()
+        await expect(page.locator("#stage")).toBeFocused()
+      }
+    }
+  })
+
   test("all locales: developer upgrades reach the last card by touch in both orientations", async ({
     page,
   }) => {
@@ -2427,13 +2589,13 @@ test.describe("touch", () => {
       await page.locator("#tab-survival").tap()
       await expect(mode).toHaveAccessibleName(["Developer mode", "開発者モード", "開發者模式"][i])
       if (i === 0) await mode.tap()
-      await page.locator("#developerFields details:has(input[name=choices]) > summary").tap()
-      const input = page.locator("#developerFields input[name=choices]")
+      await page.locator("#developerFields details:has(input[name=pointsPerLevel]) > summary").tap()
+      const input = page.locator("#developer-pointsPerLevel")
       await input.tap()
       await expect(input).toBeFocused()
-      await input.fill("9")
+      await input.fill("2")
       await expect(input).toHaveAccessibleName(
-        ["Max cards per upgrade", "強化時の最大カード枚数", "每次最多卡片數"][i],
+        ["Points per level", "レベルごとの獲得ポイント", "每級獲得點數"][i],
       )
       await page.locator("#applyDeveloper").tap()
       await expect(page.locator("#developerActive")).toBeInViewport()
@@ -2445,9 +2607,12 @@ test.describe("touch", () => {
         const summary = page.locator("#survivalRules:not([open]) > summary")
         if (await summary.count()) await summary.tap()
         await expect(page.locator("#rules")).toBeVisible()
-        await expect(page.locator("#rules")).toContainText(
-          [`up to ${count} random`, `最大 ${count} 項目`, `最多 ${count} 選`][i],
-        )
+        const summaryText = [
+          `Choose any of ${count} stats`,
+          `全 ${count} 項目から自由に選択`,
+          `${count} 項自由配點`,
+        ]
+        await expect(page.locator("#rules")).toContainText(summaryText[i])
         await page.locator("#back").tap()
         await page.locator("#start").tap()
         await expectStarted(page, 3)
@@ -2456,14 +2621,16 @@ test.describe("touch", () => {
           { width: height, height: width },
         ]) {
           await page.setViewportSize(size)
-          await levelUp(page, { choices: count })
+          await levelUp(page, { limited: count === 9 })
           await expect(
             page.locator("#choices [data-stat=capacity], #choices [data-stat=refill]"),
           ).toHaveCount(count === 9 ? 2 : 0)
           const last = cards.last()
-          await last.scrollIntoViewIfNeeded()
           await expect(last).toBeInViewport({ ratio: 0.98 })
+          await expect(page.locator("#savePoints")).toBeInViewport({ ratio: 1 })
           await last.tap()
+          await expect(last.locator(".rank")).toContainText(size.width === width ? "1/15" : "2/15")
+          await page.locator("#savePoints").tap()
           await expect(page.locator("#upgradeDialog")).toBeHidden()
         }
         await page.evaluate(() => {
@@ -2704,11 +2871,12 @@ test.describe("touch", () => {
         await expect(page.locator("#confirmRestart")).toBeInViewport({ ratio: 1 })
         await page.locator("#cancelRestart").tap()
         await page.locator("#resume").tap()
-        await levelUp(page)
-        await expect(page.locator("#choices")).toHaveCSS(
-          "flex-direction",
-          landscape ? "row" : "column",
-        )
+        await levelUp(page, { limited })
+        const grid = page.locator("#choices")
+        expect(
+          await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length),
+        ).toBe(landscape ? 3 : 2)
+        await expect(page.locator("#choices [data-stat=speed] .rank")).toContainText("0/5")
         await page.locator("#choices button").first().tap()
         await expect(page.locator("#upgradeDialog")).toBeHidden()
       }

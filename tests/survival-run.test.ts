@@ -20,10 +20,10 @@ function encounter(wave: number, random = fixed) {
   const state = game(wave, random)
   const { run, step } = state
   step(0)
-  for (let i = 0; i < 5 + 2 * (wave - 1); i++) {
-    expect(run.enemies).toHaveLength(3)
+  for (let i = 0; i < 10 + 3 * (wave - 1); i++) {
+    expect(run.enemies).toHaveLength(i ? 3 : 9)
     run.enemies = []
-    step(Math.max(1.2, 6 * (1 - 0.03 * (wave - 1))))
+    step(Math.max(1.2, 3 * (1 - 0.03 * (wave - 1))))
   }
   const boss = run.boss
   if (!boss) throw new Error(`Missing wave ${wave} boss`)
@@ -59,20 +59,20 @@ test("wave 1 opens immediately outside the view; blocked slots stay pending", ()
   expect(run.enemies).toHaveLength(0)
   const visible = (p: Position) => p.x > -52
   run.step(0, car, visible)
-  expect(run.enemies).toHaveLength(3)
+  expect(run.enemies).toHaveLength(9)
   for (const enemy of run.enemies) {
     expect(visible(enemy)).toBe(false)
     expect(clear(enemy.x, enemy.z, 0)).toBe(true)
     const radius = Math.hypot(enemy.x - car.x, enemy.z - car.z)
-    expect(radius).toBeGreaterThanOrEqual(55)
+    expect(radius).toBeGreaterThanOrEqual(52)
     expect(radius).toBeLessThanOrEqual(85)
     expect(enemy).toMatchObject({ kind: "walker", hp: 80, maxHp: 80, damage: 8, xp: 10 })
   }
-  expect(new Set(run.enemies.map((e) => `${e.x},${e.z}`)).size).toBe(3)
-  run.step(5.999, car, visible)
-  expect(run.enemies).toHaveLength(3)
+  expect(new Set(run.enemies.map((e) => `${e.x},${e.z}`)).size).toBe(9)
+  run.step(2.999, car, visible)
+  expect(run.enemies).toHaveLength(9)
   run.step(0.001, car, visible)
-  expect(run.enemies).toHaveLength(6)
+  expect(run.enemies).toHaveLength(12)
 })
 
 test("a single unseen spot at the western corner fills only one slot, even with a fixed RNG", () => {
@@ -82,8 +82,9 @@ test("a single unseen spot at the western corner fills only one slot, even with 
   expect(run.enemies).toMatchObject([{ x: -1952, z: 758 }])
   expect(run.checkpoint()).toMatchObject({ spawned: 1, due: 0 })
   step(0)
-  expect(run.checkpoint()).toMatchObject({ spawned: 3, due: 6 })
-  step(15)
+  expect(run.checkpoint()).toMatchObject({ spawned: 9, due: 3 })
+  run.enemies = []
+  run.step(15, car, () => true)
   expect(run.progress.supplies).toHaveLength(1)
   const [box] = run.progress.supplies
   const radius = Math.hypot(box.x - car.x, box.z - car.z)
@@ -97,7 +98,7 @@ test.each([0, 39])("overhead spawns on a narrow street with a %i m visible radiu
   const run = new Run(fixed, false, "overhead")
   const radius = (p: Position) => Math.hypot(p.x - car.x, p.z - car.z)
   run.step(0, car, (p) => radius(p) <= edge)
-  expect(run.enemies).toHaveLength(6)
+  expect(run.enemies).toHaveLength(12)
   for (const enemy of run.enemies) {
     expect(clear(enemy.x, enemy.z, 0)).toBe(true)
     expect(radius(enemy)).toBeGreaterThan(edge)
@@ -117,17 +118,17 @@ test("fixed waves 1–6 unlock each species and boss; earned points, survivors a
     expect(run.wave).toBe(n + 1)
     expect(run.cleared).toBe(n)
     const regular: Enemy[] = []
-    for (let i = 0; i < 6 + 2 * n; i++) {
+    for (let i = 0; i < 11 + 3 * n; i++) {
       if (i) {
         run.enemies = []
-        step(6 * (1 - 0.03 * n))
+        step(3 * (1 - 0.03 * n))
       }
       const arrivals = run.enemies.filter((e) => !e.boss && e !== survivor)
-      expect(arrivals).toHaveLength(3)
+      expect(arrivals).toHaveLength(i ? 3 : 9)
       regular.push(...arrivals)
-      if (i < 5 + 2 * n) expect(run.boss).toBeUndefined()
+      if (i < 10 + 3 * n) expect(run.boss).toBeUndefined()
     }
-    expect(regular).toHaveLength(18 + 6 * n)
+    expect(regular).toHaveLength(39 + 9 * n)
     expect(new Set(regular.map((e) => e.kind))).toEqual(
       new Set(kinds.slice(0, n === 5 ? 5 : Math.min(4, n + 1))),
     )
@@ -149,11 +150,11 @@ test("fixed waves 1–6 unlock each species and boss; earned points, survivors a
     expect(run.cleared).toBe(n + 1)
     expect(run.boss).toBeUndefined()
     expect(run.kills).toBe(n + 1)
-    expect(run.intermission).toBe(6)
+    expect(run.intermission).toBe(3)
     expect(progress.points).toBe([1, 2, 2, 3, 5, 5][n])
-    expect(progress.choices).toHaveLength(n === 2 || n === 5 ? 0 : 3)
+    expect(progress.choices).toHaveLength(n === 2 || n === 5 ? 0 : 9)
     progress.choose(null)
-    step(5.999)
+    step(2.999)
     expect(run.wave).toBe(n + 1)
     expect(run.enemies).toHaveLength(n === 3 ? 1 : 0)
     step(0.001)
@@ -169,11 +170,11 @@ test("fixed waves 1–6 unlock each species and boss; earned points, survivors a
 })
 
 test.each([
-  [47, 4.92],
-  [48, 7.38],
+  [47, 2.46],
+  [48, 3.69],
 ])("wave 7 schedules the full interval at a population of %i", (count, delay) => {
   const { run, car, step } = game(7)
-  run.enemies = reserves(car, count - 3)
+  run.enemies = reserves(car, count - 9)
   step(0)
   expect(run.enemies).toHaveLength(count)
   run.enemies = []
@@ -189,20 +190,18 @@ test("an overhead batch waits at 60 and schedules the longer delay only once ful
   run.enemies = reserves(car, 59)
   run.step(0, car, outside)
   expect(run.checkpoint()).toMatchObject({ spawned: 1, living: 60, due: 0 })
-  run.enemies.splice(0, 5)
+  run.enemies.splice(0, 11)
   run.step(0, car, outside)
-  expect(run.checkpoint()).toMatchObject({ spawned: 6, living: 60, due: 9 })
+  expect(run.checkpoint()).toMatchObject({ spawned: 12, living: 60, due: 4.5 })
 })
 
 test("partial final batch waits for two slots, then the boss uses its independent slot", () => {
   const { run, car, step } = game(4)
-  run.enemies = reserves(car, 26)
+  run.restore({ ...run.checkpoint(), time: 30, due: 30, spawned: 63 })
+  run.enemies = reserves(car, 59)
   step(0)
-  for (let i = 0; i < 11; i++) {
-    for (const enemy of run.enemies) enemy.speed = 0
-    step(run.enemies.length >= 48 ? 8.19 : 5.46)
-  }
   expect(run.enemies).toHaveLength(60)
+  for (const enemy of run.enemies) enemy.speed = 0
   step(10)
   expect(run.boss).toBeUndefined()
   run.enemies.shift()
@@ -218,17 +217,17 @@ test("partial final batch waits for two slots, then the boss uses its independen
   boss.hp = 0
   step(0)
   run.progress.choose(null)
-  step(6)
+  step(3)
   expect(run.wave).toBe(5)
   expect(run.enemies).toHaveLength(60)
   run.enemies.splice(0, 2)
   step(0)
   expect(run.enemies).toHaveLength(60)
-  run.enemies.splice(0, 4)
+  run.enemies.splice(0, 10)
   step(0)
   expect(run.enemies).toHaveLength(57)
   for (const enemy of run.enemies) enemy.speed = 0
-  step(7.919)
+  step(3.959)
   expect(run.enemies).toHaveLength(57)
   step(0.001)
   expect(run.enemies).toHaveLength(60)
@@ -323,10 +322,10 @@ test("a level pause freezes time, movement, resources, floating hits and Mega's 
   step(0, boss)
   const { time } = run
   expect(run.warning).toBe("blast")
-  expect(progress.choices).toHaveLength(3)
+  expect(progress.choices).toHaveLength(9)
   step(30, walker)
   expect(walker.x).toBe(-30)
-  expect(run).toMatchObject({ time, intermission: 6, warning: "blast" })
+  expect(run).toMatchObject({ time, intermission: 3, warning: "blast" })
   expect(run.hits).toHaveLength(1)
   expect(progress).toMatchObject({ ammo: 0, armor: 50 })
   progress.choose(null)
@@ -348,6 +347,7 @@ test("area damage and ramming honor rank, radius, contact and per-enemy cooldown
   progress.ranks.radius = 1
   progress.ammo = 0
   step(0)
+  run.enemies.length = 3
   const [a, b, c] = run.enemies
   for (const [enemy, x] of [
     [a, 10],
@@ -387,6 +387,7 @@ test("area damage and ramming honor rank, radius, contact and per-enemy cooldown
 test("only a lethal crush records motion when other hits and deaths share its tick", () => {
   const { run, car, step } = game()
   step(0)
+  run.enemies.length = 3
   const [direct, crushed, survivor] = run.enemies
   const exploder = enemyAt(car, car, 1, 0, fixed, "exploder")
   run.enemies.push(exploder)
@@ -404,6 +405,10 @@ test("only a lethal crush records motion when other hits and deaths share its ti
   expect(run.hits.map((hit) => hit.amount)).toEqual([100, 100, 80, 100, 80, 100, 80])
   const falls = run.hits.filter((hit) => hit.crushHeading !== undefined)
   expect(falls).toHaveLength(1)
+  expect(run.hits.filter((hit) => hit.blastHeading !== undefined).map((hit) => hit.enemy)).toEqual([
+    direct,
+  ])
+  expect(run.hits.filter((hit) => hit.crushed)).toHaveLength(3)
   expect(falls[0].enemy).toBe(crushed)
   expect(falls[0].crushHeading).toBeCloseTo(-Math.PI / 2)
   const saved = run.checkpoint()
@@ -467,7 +472,7 @@ test("only self-destruction leaves a temporary burst, not a player kill on the s
 test.each([1, 30])("wave %i summons respect the normal cap and stop at boss death", (wave) => {
   const { run, boss, car, step } = encounter(wave)
   run.enemies.push(...reserves(car, 59))
-  step(3)
+  step(wave === 30 ? 1 : 3)
   expect(run.warning).toBe("summon")
   expect(run.enemies).toHaveLength(60)
   const visible = (p: Position) => p.x > -35
@@ -476,7 +481,7 @@ test.each([1, 30])("wave %i summons respect the normal cap and stop at boss deat
   const summon = run.enemies[60]
   expect(visible(summon)).toBe(false)
   expect(summon.boss).toBeNull()
-  expect(summon.maxHp).toBe(Math.round(80 * (1 + 0.12 * (wave - 1))))
+  expect(summon.maxHp).toBe(wave === 1 ? 80 : 230)
   run.enemies = [boss]
   if (wave === 30) boss.abilityIndex = 0
   step(wave === 30 ? 3.8 : 4.8)

@@ -116,7 +116,7 @@ for (const overhead of [false, true]) {
     boss.hp = 1
     step(0, true)
     expect(run).toMatchObject({ kills: 1, cleared: 50 })
-    expect(run.intermission).toBeCloseTo(6)
+    expect(run.intermission).toBeCloseTo(3)
   })
 
   test(`four distinct final phases, no duplicate XP, wave 56 follows (overhead=${overhead})`, () => {
@@ -142,10 +142,10 @@ for (const overhead of [false, true]) {
       step(1.5)
     }
     expect(run).toMatchObject({ cleared: 55, kills: 1 })
-    expect(run.intermission).toBeCloseTo(6)
+    expect(run.intermission).toBeCloseTo(3)
     expect(reward).toHaveBeenCalledWith(boss.xp)
     run.progress.choose(null)
-    step(6)
+    step(3)
     expect(reward).toHaveBeenCalledTimes(1)
     expect(run.wave).toBe(56)
     expect(run.effects).toHaveLength(0)

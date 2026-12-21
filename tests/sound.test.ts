@@ -63,6 +63,7 @@ test("unavailable audio output does not block play or change the mute preference
 
 function fixture() {
   const sources: Source[] = []
+  const clock = { time: 0 }
   function source() {
     const node = new Source()
     sources.push(node)
@@ -70,7 +71,9 @@ function fixture() {
   }
   class AudioContext {
     state = "running"
-    currentTime = 0
+    get currentTime() {
+      return clock.time
+    }
     createBuffer = () => ({ getChannelData: () => new Float32Array(1) })
     createOscillator = source
     createBufferSource = source
@@ -87,7 +90,7 @@ function fixture() {
   }
   vi.stubGlobal("window", { AudioContext })
   vi.stubGlobal("AudioContext", AudioContext)
-  return { sound: new Engine(), sources }
+  return { sound: new Engine(), sources, clock }
 }
 
 test("master scales all audio; effects scale the first audition but not the motor", () => {
@@ -144,6 +147,48 @@ test("editing both levels while muted stays silent and restores the new mix on u
   sound.toggle()
   sound.burst()
   expect(sources[4].level).toBeCloseTo(0.4 * 0.5)
+})
+
+test("combat cues distinguish contact, kill, multi and tracks without piling up", () => {
+  const { sound, sources, clock } = fixture()
+  sound.unlock()
+  sound.enemy("hit")
+  sound.enemy("hit")
+  expect(sources).toHaveLength(2) // motor and one contact
+  sound.enemy("kill")
+  expect(sources).toHaveLength(4)
+  sound.enemy("multi")
+  expect(sources).toHaveLength(7)
+  expect(sources[6].start).toHaveBeenCalledWith(0.085)
+  for (let i = 0; i < 30; i++) sound.enemy("multi")
+  sound.enemy("crush")
+  expect(sources).toHaveLength(7)
+  clock.time = 0.2
+  sound.enemy("crush")
+  expect(sources).toHaveLength(9)
+  expect(sources[7].playbackRate.value).toBeLessThan(sources[1].playbackRate.value)
+  sound.setVolume(100, 0)
+  for (const source of sources.slice(1)) expect(source.level).toBe(0)
+  sound.toggle()
+  for (const source of sources.slice(1)) expect(source.stop).toHaveBeenCalledOnce()
+  sound.enemy("multi")
+  expect(sources).toHaveLength(9)
+})
+
+test("rapid shots shorten the manual rumble and cap automatic fire audio", () => {
+  const { sound, sources, clock } = fixture()
+  sound.unlock()
+  sound.burst()
+  clock.time = 0.25
+  sound.burst()
+  expect(sources[6].playbackRate.value).toBeGreaterThan(sources[3].playbackRate.value)
+  expect(sources[6].level).toBeLessThan(sources[3].level)
+  sound.stop()
+  for (let i = 0; i < 23; i++) {
+    clock.time = 0.25 + i / 23
+    sound.autoBurst()
+  }
+  expect(sources.length - 7).toBe(12)
 })
 
 test("book explosions overlap cannon fire and respect stop and mute", () => {

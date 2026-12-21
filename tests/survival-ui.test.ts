@@ -24,7 +24,7 @@ test("armor readouts distinguish full repairs without hiding the last fraction o
   const { Progress } = await import("../src/survival/progress")
   const { armorReadout } = await import("../src/survival/ui")
   const progress = new Progress(() => 0)
-  for (let rank = 0; rank <= 5; rank++) {
+  for (let rank = 0; rank <= rules.maxRank; rank++) {
     progress.ranks.armor = rank
     const max = progress.stat("armor")
     expect(armorReadout(0, max)).toBe(0)
@@ -68,6 +68,8 @@ test("developer values are path-scoped, validated and never turn on the switch a
   expect(readDeveloper()).toEqual(rules)
   location.pathname = "/alpha/"
   expect(readDeveloper()).toEqual(custom)
+  data.set(key, JSON.stringify({ ...custom, choices: 1 }))
+  expect(readDeveloper()).toEqual(custom)
   const reloaded = await import("../src/survival/options")
   expect(reloaded.developerSettings).toBeUndefined()
   for (const corrupt of ["{", "{}", JSON.stringify({ ...custom, minDelay: 10 })]) {
@@ -105,6 +107,26 @@ async function hud(run: Run) {
   })
   return { get, ui }
 }
+
+test("saved and fully invested points stay on the HUD without an empty upgrade dialog", async () => {
+  storage()
+  const { Run } = await import("../src/survival/run")
+  const { rankLimit, statKeys } = await import("../src/survival/rules")
+  const run = new Run()
+  const { progress } = run
+  progress.earn(80)
+  progress.choose(null)
+  const { get, ui } = await hud(run)
+  ui.update()
+  expect(get("#points").textContent).toBe("1")
+  expect(get("#upgradeDialog").showModal).not.toHaveBeenCalled()
+
+  for (const key of statKeys) progress.ranks[key] = rankLimit(key)
+  progress.earn(progress.target)
+  ui.update()
+  expect(get("#points").textContent).toBe("2")
+  expect(get("#upgradeDialog").showModal).not.toHaveBeenCalled()
+})
 
 test("boss titles and warnings follow the encounter, including legacy saves", async () => {
   storage()
