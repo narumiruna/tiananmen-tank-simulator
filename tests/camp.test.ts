@@ -53,6 +53,20 @@ test("the staggered shelters keep separate footprints and a clear approach to th
   }
 })
 
+test("a long drive finds new props without losing contacts at the edge of the search area", () => {
+  const car = new Simulation()
+  car.z = 90
+  car.props = [36, 16, 80].map((x) => ({ kind: "tent", x, z: 90, crushed: false }))
+  const hit = vi.fn()
+  car.stepOverhead({ forward: 0, turn: 1, brake: false }, 4, hit)
+  expect(hit.mock.calls).toEqual([[1], [0]])
+
+  // A replacement layout of the same length must not reuse the old indices.
+  car.props = [80, 90, 48].map((x) => ({ kind: "tent", x, z: 90, crushed: false }))
+  car.collideWithProps(hit)
+  expect(hit.mock.calls).toEqual([[1], [0], [2]])
+})
+
 test("an angled bus uses its long and short edges, not an axis-aligned hit box", () => {
   const car = { x: 0, z: 0, heading: Math.PI / 4 }
   function touches(along: number, across: number) {
