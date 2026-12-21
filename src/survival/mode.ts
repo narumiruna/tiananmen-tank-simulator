@@ -74,6 +74,7 @@ function attachSurvival(
     run,
     horde,
     save,
+    revealUpgrades: ui.revealUpgrades,
     aim(input: ReturnType<typeof controls>, now: number) {
       if (!input.view.assisted) {
         assist = undefined
@@ -86,9 +87,12 @@ function attachSurvival(
       camera.updateMatrixWorld()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(projection)
+      const kills = run.kills
       run.step(dt, car, visible, impact, blast)
-      ui.update()
+      const showImpact = run.kills > kills && run.progress.choices.length > 0
+      ui.update(showImpact)
       if (run.over) save()
+      return showImpact
     },
     dispose() {
       ui.dispose()

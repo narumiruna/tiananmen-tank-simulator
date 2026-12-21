@@ -3,6 +3,11 @@ import { burstTextures, muzzleTexture } from "./burst-textures"
 import { get } from "./dom"
 import { type GameMode, preferences } from "./preferences"
 import type { Surface } from "./surfaces"
+import { limits } from "./survival/rules"
+import type { Hit } from "./survival/run"
+
+export type Contact = Surface | (Omit<Surface, "kind" | "index"> & { kind: "enemy" })
+export type CombatCue = "hit" | "kill" | "multi" | "crush"
 
 export const pulseCooldown = 0.65
 export const feedbackDuration = 1.25
@@ -14,6 +19,7 @@ function elapsed(time: number, start: number) {
 }
 
 const finishes = {
+  enemy: { color: 0xff8257, dust: 0xc57858, width: 0.09, length: 0.17, size: 0.58 },
   masonry: { color: 0xffbe60, dust: 0xc4af95, width: 0.066, length: 0.25, size: 1 },
   pavement: { color: 0xffdc93, dust: 0xe0d6c9, width: 0.11, length: 0.12, size: 0.82 },
   wood: { color: 0xc88043, dust: 0xe0aa69, width: 0.15, length: 0.24, size: 0.72 },
@@ -21,7 +27,7 @@ const finishes = {
   plastic: { color: 0xff7128, dust: 0xffd2a6, width: 0.12, length: 0.1, size: 0.5 },
 }
 
-type Finish = (typeof finishes)[Surface["kind"]]
+type Finish = (typeof finishes)[Contact["kind"]]
 
 export function feedbackFrame(age: number, reduced: boolean) {
   const t = T.MathUtils.clamp(age / pulseCooldown, 0, 1)
@@ -130,6 +136,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
     dust.material.rotation = -angle
     return { vapor, dust, angle, x: Math.cos(angle), y: Math.sin(angle) }
   })
+  let strength = 1
   let finish: Finish = finishes.masonry
   let began = -Infinity
   function reset() {
@@ -139,7 +146,8 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
   reset()
   return {
     reset,
-    start(time: number, origin: T.Object3D) {
+    start(time: number, origin: T.Object3D, intensity: number) {
+      strength = intensity
       began = time
       launch.visible = true
       impact.visible = false
@@ -148,7 +156,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
       origin.getWorldPosition(launch.position)
       origin.getWorldQuaternion(launch.quaternion)
     },
-    contact(hit: Surface) {
+    contact(hit: Contact) {
       impact.visible = true
       finish = finishes[hit.kind]
       ring.material.color.setHex(finish.color)
@@ -168,6 +176,9 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
       if (age >= feedbackDuration) return reset()
       const frame = feedbackFrame(age, reduced)
       const budget = budgets[preferences.shared.effectQuality]
+      frame.glowAlpha *= strength
+      frame.dustAlpha *= strength
+      frame.kick *= strength
       flash.visible = frame.glowAlpha > 0
       // The core stays at the lip while gases move down the bore axis, not along the camera.
       const expansion = T.MathUtils.smoothstep(age, 0, 0.15)
@@ -191,7 +202,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
       const spread = Math.sqrt(frame.tail)
       const contactSpread = Math.sqrt(frame.contactTail)
       clouds.forEach(({ vapor, dust, angle, x, y }, i) => {
-        vapor.visible = i < budget.clouds && frame.dustAlpha > 0
+        vapor.visible = i < budget.clouds * strength && frame.dustAlpha > 0
         dust.visible = impact.visible && vapor.visible
         if (!vapor.visible) return
         const side = i % 2 ? 1 : -1
@@ -209,25 +220,58 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muz
         dust.position.set(x, y, 0.45 + (i % 3) * 0.3).multiplyScalar(0.4 + contactSpread * 2.9)
         dust.position.addScaledVector(up, frame.contactTail * 2.2)
         dust.scale.setScalar(1.8 + contactSpread * (3.4 + y))
+        // A body hit throws less dust than ground contact. Keep the fall visible.
+        const density = finish === finishes.enemy ? 0.26 : 0.65
         dust.material.opacity =
-          0.65 * frame.dustAlpha * T.MathUtils.smoothstep(frame.contactAge, 0.05, 0.22)
+          density * frame.dustAlpha * T.MathUtils.smoothstep(frame.contactAge, 0.05, 0.22)
       })
       return frame
     },
   }
 }
 
-export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
+// Run retains damage labels for one second and can split a frame into several ticks.
+// Compare the last hit by identity, since even zero-time steps can add contacts.
+function combatCue(hits: Hit[], previous?: Hit) {
+  let cannon = false
+  let ram = false
+  let kills = 0
+  let crushed = 0
+  for (let i = hits.length - 1; i >= 0 && hits[i] !== previous; i--) {
+    const hit = hits[i]
+    if (hit.book) continue
+    if (hit.crushed) {
+      ram = true
+      if (hit.crushHeading !== undefined) crushed++
+    } else {
+      cannon = true
+      if (hit.blastHeading !== undefined) kills++
+    }
+  }
+  if (!ram && !cannon) return
+  const kind: CombatCue = kills > 1 ? "multi" : kills ? "kill" : ram ? "crush" : "hit"
+  return { kind, kills: kills || crushed }
+}
+
+export function createPulse(scene: T.Scene, onContact: (hit: Contact) => void) {
   const reticle = get<SVGSVGElement>("#reticle")
+  const game = get("#game")
   const maps = burstTextures()
   const muzzle = muzzleTexture()
-  // Up to three bursts overlap at the highest survival rate (1.8/s).
-  const bursts = Array.from({ length: 3 }, () => createBurst(scene, maps, muzzle))
+  // A shorter frame after a long one can advance a shot by up to one frame.
+  const capacity = Math.ceil(feedbackDuration * limits.rate.max) + 1
+  const bursts = Array.from({ length: capacity }, () => createBurst(scene, maps, muzzle))
   const light = new T.PointLight(0xffa445, 0, 13)
   scene.add(light)
   let current = 0
   let began = -Infinity
-  let pending: Surface | undefined
+  let pending: Contact | undefined
+  let markerUntil = -Infinity
+  function clearMarker() {
+    delete game.dataset.contact
+    delete game.dataset.kills
+    markerUntil = -Infinity
+  }
   const ready = (time: number) => elapsed(time, began) >= pulseCooldown
   return {
     ready,
@@ -237,21 +281,40 @@ export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
       began = -Infinity
       light.intensity = 0
       delete reticle.dataset.burst
+      clearMarker()
     },
-    start(time: number, origin: T.Object3D, hit?: Surface) {
+    start(time: number, origin: T.Object3D, hit?: Contact) {
+      // Avoid stacking full clouds, muzzle flashes and recoil at short intervals.
+      const strength = T.MathUtils.clamp(elapsed(time, began) / pulseCooldown, 0.45, 1)
       began = time
       current = (current + 1) % bursts.length
       pending = hit
-      bursts[current].start(time, origin)
+      bursts[current].start(time, origin, strength)
       origin.getWorldPosition(light.position)
       reticle.dataset.burst = hit ? "pending" : "miss"
     },
+    confirm(time: number, hits: Hit[], previous?: Hit) {
+      const cue = combatCue(hits, previous)
+      if (!cue) return
+      const { kind, kills } = cue
+      if (kind !== "crush" && reticle.dataset.burst === "contact") reticle.dataset.burst = kind
+      // Do not let automatic fire immediately erase a kill count.
+      const last = game.dataset.contact
+      const keep = last === "multi" ? kind !== "multi" : last !== "hit" && kind === "hit"
+      if (time >= markerUntil || !keep) {
+        game.dataset.contact = kind
+        game.dataset.kills = String(kills)
+        markerUntil = time + (kind === "multi" ? 0.52 : kind === "hit" ? 0.16 : 0.32)
+      }
+      return kind
+    },
     update(time: number, reduced: boolean, mode: GameMode = "free") {
+      if (markerUntil !== -Infinity && time >= markerUntil) clearMarker()
       if (began === -Infinity) return 0
       const age = elapsed(time, began)
       if (pending && age >= contactDelay) {
         bursts[current].contact(pending)
-        reticle.dataset.burst = "hit"
+        reticle.dataset.burst = mode === "free" ? "hit" : "contact"
         onContact(pending)
         pending = undefined
       }

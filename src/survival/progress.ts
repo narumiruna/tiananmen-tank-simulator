@@ -1,5 +1,14 @@
 import type { Position } from "../game"
-import { isAmmoField, rules, type Stat, statKeys, type Tuning, threshold, value } from "./rules"
+import {
+  isAmmoField,
+  rankLimit,
+  rules,
+  type Stat,
+  statKeys,
+  type Tuning,
+  threshold,
+  value,
+} from "./rules"
 
 export type Supply = Position & { kind: "repair" | "ammo" }
 
@@ -89,7 +98,8 @@ export class Progress {
     this.level = state.level
     this.xp = state.xp
     this.points = state.points
-    this.draw(state.choices)
+    // A nonempty legacy offer means the menu was open. Keep deferred points closed.
+    this.choices = state.choices.length ? this.available() : []
     this.supplies = state.supplies
       .filter((box) => this.ammoLimited || box.kind === "repair")
       .map(({ x, z, kind }) => ({ x, z, kind }))
@@ -119,7 +129,7 @@ export class Progress {
       this.points += levels * this.tuning.pointsPerLevel
     }
     this.xp = hundredths / 100
-    if (this.level > before && this.armor > 0) this.draw()
+    if (this.level > before && this.armor > 0) this.choices = this.available()
   }
 
   choose(key: Stat | null) {
@@ -130,26 +140,15 @@ export class Progress {
     if (!this.choices.includes(key)) return
     this.ranks[key]++
     this.points--
-    this.draw()
+    this.choices = this.available()
   }
 
-  private draw(saved?: Stat[]) {
-    this.choices = []
-    if (!this.points) return
-    const available = statKeys.filter(
-      (key) => this.ranks[key] < this.tuning.maxRank && (this.ammoLimited || !isAmmoField(key)),
+  private available() {
+    if (!this.points) return []
+    return statKeys.filter(
+      (key) =>
+        this.ranks[key] < rankLimit(key, this.tuning) && (this.ammoLimited || !isAmmoField(key)),
     )
-    // Reserve valid saved offers before replacing any that no longer apply.
-    const pool = available.filter((key) => !saved?.includes(key))
-    const count = saved?.length ?? this.tuning.choices
-    for (let i = 0; i < count; i++) {
-      const key = saved?.[i]
-      if (key && available.includes(key)) this.choices.push(key)
-      else if (pool.length) {
-        const index = Math.floor(this.random() * pool.length)
-        this.choices.push(pool.splice(index, 1)[0])
-      }
-    }
   }
 
   private get inactive() {

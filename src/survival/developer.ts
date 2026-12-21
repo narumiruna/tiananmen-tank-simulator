@@ -8,6 +8,7 @@ import {
   limits,
   parseTuning,
   problem,
+  rankLimit,
   rules,
   type Stat,
   statKeys,
@@ -170,7 +171,7 @@ export function openDeveloper(
       Number.isFinite(draft.maxRank) ? String(draft.maxRank) : "–",
     )
     for (const stat of statKeys) {
-      const max = value(stat, draft.maxRank, draft)
+      const max = value(stat, rankLimit(stat, draft), draft)
       const output = outputs[stat]
       const text = Number.isFinite(max) ? String(max) : "–"
       if (output.value !== text) output.value = text

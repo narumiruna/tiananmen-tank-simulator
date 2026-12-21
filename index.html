@@ -400,18 +400,18 @@
             <button type="button" id="confirmRestart" data-i18n="restartRun"></button>
           </form>
         </dialog>
-        <dialog id="upgradeDialog" aria-labelledby="upgradeTitle" closedby="none">
-          <h2 id="upgradeTitle" data-i18n="upgrade" tabindex="-1" autofocus>Choose an upgrade</h2>
-          <p role="status">
-            <span id="refreshed" data-i18n="refreshed" hidden></span>
-            <span data-i18n="level"></span> <b id="upgradeLevel"></b> · <span data-i18n="available"></span> <b id="available"></b>
-          </p>
+        <dialog id="upgradeDialog" aria-labelledby="upgradeTitle" aria-describedby="upgradeStatus" closedby="none">
+          <div class="upgradeHeader">
+            <h2 id="upgradeTitle" data-i18n="upgrade" tabindex="-1" autofocus>Choose an upgrade</h2>
+            <p id="upgradeStatus" role="status">
+              <span data-i18n="level"></span> <b id="upgradeLevel"></b> · <span data-i18n="available"></span> <b id="available"></b>
+            </p>
+          </div>
           <div id="choices"></div>
           <template id="upgradeCard">
             <button type="button">
               <kbd aria-hidden="true"></kbd>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg>
-              <b></b>
+              <b><svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg><span></span></b>
               <span class="rank"></span>
               <strong></strong>
             </button>

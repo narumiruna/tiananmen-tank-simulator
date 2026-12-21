@@ -7,12 +7,13 @@ import { clear, flagZ, monumentZ, Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
 import { warning } from "../src/survival/encounters"
 import { enemyAt, leader } from "../src/survival/enemies"
-import { rules } from "../src/survival/rules"
+import { rules, statKeys } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
 import { shotLifetime, shotSpeed } from "../src/survival/shots"
 
 const key = gameSaveKey("/game/", "survival")
 const neverVisible = () => false
+const unlimitedStats = ["damage", "rate", "radius", "armor", "regen", "speed", "crush"] as const
 
 function fixture() {
   const records = new Map<string, string>()
@@ -221,25 +222,109 @@ describe("survival checkpoints", () => {
     const slot = gameSaveKey("/game/", "overhead")
     const overhead = createSurvivalSave(slot, access, "overhead")
     const run = new Run(() => 0.25, false, "overhead")
-    run.restore({ ...run.checkpoint(), time: 24, spawned: 30, due: 30 })
+    run.restore({ ...run.checkpoint(), time: 24, spawned: 66, due: 30 })
     run.step(6, car, neverVisible)
     overhead.write(car, run)
-    expect(overhead.load()?.run).toMatchObject({ spawned: 36, due: null })
+    expect(overhead.load()?.run).toMatchObject({ spawned: 72, due: null })
     store.write(car, run)
     expect(store.load()).toBeUndefined()
 
     const state = run.checkpoint()
-    records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned: 37 } }))
+    records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned: 73 } }))
     expect(overhead.load()).toBeUndefined()
 
-    // A boss already present under the old quota must not trigger a second wave of spawns.
-    records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned: 18 } }))
-    const old = overhead.load()
-    if (!old) throw new Error("Missing old overhead save")
-    run.restore(old.run)
-    run.step(1, car, neverVisible)
-    expect(run.checkpoint().spawned).toBe(18)
-    expect(run.boss).toBeDefined()
+    // A boss already present under either old quota must not trigger more spawns.
+    for (const spawned of [18, 36]) {
+      records.set(slot, JSON.stringify({ pose: car, run: { ...state, spawned } }))
+      const old = overhead.load()
+      if (!old) throw new Error("Missing old overhead save")
+      run.restore(old.run)
+      run.step(1, car, neverVisible)
+      expect(run.checkpoint().spawned).toBe(spawned)
+      expect(run.boss).toBeDefined()
+    }
+  })
+
+  it.each([false, true])("expands a legacy upgrade menu (overhead: %s)", (overhead) => {
+    const { access, car } = fixture()
+    const mode = overhead ? "overhead" : undefined
+    const slot = overhead ? gameSaveKey("/game/", "overhead") : key
+    const store = createSurvivalSave(slot, access, mode)
+    const original = new Run(() => 0, false, mode)
+    original.progress.earn(330)
+    original.progress.choices = ["regen", "speed", "armor"]
+    store.write(car, original)
+
+    const random = vi.fn(() => 0.99)
+    function resume() {
+      const saved = store.load()
+      if (!saved) throw new Error("Missing upgrade checkpoint")
+      const resumed = new Run(random, true, mode)
+      resumed.restore(saved.run)
+      return resumed
+    }
+    const resumed = resume()
+    expect(resumed.progress).toMatchObject({
+      level: 4,
+      points: 3,
+      choices: overhead ? unlimitedStats : statKeys,
+    })
+    resumed.progress.choose("damage")
+    store.write(car, resumed)
+    const next = resume()
+    expect(next.checkpoint()).toEqual(resumed.checkpoint())
+    next.progress.choose("damage")
+    next.progress.choose(null)
+    store.write(car, next)
+    const deferred = resume()
+    expect(deferred.progress).toMatchObject({ points: 1, ranks: { damage: 2 }, choices: [] })
+    deferred.progress.earn(deferred.progress.target)
+    expect(deferred.progress.points).toBe(2)
+    expect(deferred.progress.choices).toEqual(overhead ? unlimitedStats : statKeys)
+    expect(random).not.toHaveBeenCalled()
+  })
+
+  it("keeps an old maxed run closed until the next level and allows upgrades past rank five", () => {
+    const { store, car, run } = fixture()
+    const { progress } = run
+    for (const stat of unlimitedStats) progress.ranks[stat] = 5
+    progress.level = 38
+    progress.points = 2
+    store.write(car, run)
+    const saved = store.load()
+    if (!saved) throw new Error("Missing old maxed run")
+    const resumed = new Run()
+    resumed.restore(saved.run)
+    expect(resumed.checkpoint()).toEqual(run.checkpoint())
+    resumed.progress.earn(resumed.progress.target)
+    expect(resumed.progress.choices).toEqual(unlimitedStats.filter((key) => key !== "speed"))
+    resumed.progress.choose("speed")
+    resumed.progress.choose("damage")
+    expect(resumed.progress).toMatchObject({ points: 2, ranks: { speed: 5, damage: 6 } })
+    store.write(car, resumed)
+    expect(store.load()?.run).toEqual(resumed.checkpoint())
+  })
+
+  it("rejects ranks above their limits and invalid upgrade lists", () => {
+    const { store, run, car, records } = fixture()
+    const state = run.checkpoint()
+    const ranks = { ...state.progress.ranks, speed: 5, damage: 15 }
+    const progress = { ...state.progress, ranks, level: 22, points: 1, choices: ["armor"] }
+    for (const change of [
+      { ranks: { ...ranks, speed: 6 } },
+      { ranks: { ...ranks, damage: 16 } },
+      { choices: ["speed"] },
+      { choices: ["damage"] },
+      { choices: ["armor", "armor"] },
+      { choices: ["unknown"] },
+      { points: 0 },
+    ]) {
+      const invalid = { ...state, progress: { ...progress, ...change } }
+      records.set(key, JSON.stringify({ pose: car, run: invalid }))
+      expect(store.load()).toBeUndefined()
+    }
+    records.set(key, JSON.stringify({ pose: car, run: { ...state, progress } }))
+    expect(store.load()?.run.progress).toEqual(progress)
   })
 
   it("switches limits across saves without losing progress or banking ammo", () => {
@@ -268,7 +353,7 @@ describe("survival checkpoints", () => {
       points: 1,
       ranks: { capacity: 2 },
       supplies: [repair],
-      choices: ["rate", "damage", "radius"],
+      choices: unlimitedStats,
     })
     unlimited.progress.choose(null)
     expect(unlimited.progress.fire()).toBe(true)
@@ -292,6 +377,8 @@ describe("survival checkpoints", () => {
   it("loads a checkpoint saved on the frame a supply appears at 10 FPS", () => {
     const { access, store, car } = fixture()
     const run = new Run(() => 0.25)
+    // Isolate the supply deadline from enemy damage to the parked vehicle.
+    run.restore({ ...run.checkpoint(), due: rules.supplyEvery + 1 })
     for (let i = 0; i < rules.supplyEvery * 10; i++) run.step(0.1, car, neverVisible)
     expect(run.progress.supplies).toHaveLength(1)
 
@@ -629,6 +716,32 @@ describe("survival checkpoints", () => {
     expect(records.has(key)).toBe(false)
   })
 
+  it("ignores the old developer offer count and preserves speed ranks above five", () => {
+    const { records, access, car } = fixture()
+    const slot = gameSaveKey("/game/", "developer")
+    const tuning = { ...rules, maxRank: 8, armor: 210 }
+    const run = new Run(() => 0, true, tuning)
+    run.progress.level = 10
+    run.progress.points = 1
+    run.progress.ranks.speed = 8
+    run.progress.choices = ["regen"]
+    const legacy = { pose: car, run: run.checkpoint(), tuning: { ...tuning, choices: 1 } }
+    records.set(slot, JSON.stringify(legacy))
+    const store = createSurvivalSave(slot, access, tuning)
+    const saved = store.load()
+    if (!saved) throw new Error("Missing legacy developer save")
+    expect(store.needsConfirmation).toBe(false)
+    const resumed = new Run(() => 0, true, tuning)
+    resumed.restore(saved.run)
+    expect(resumed.progress).toMatchObject({ points: 1, ranks: { speed: 8 }, armor: 210 })
+    expect(resumed.progress.choices).toEqual(statKeys.filter((key) => key !== "speed"))
+    store.write(car, resumed)
+    expect(JSON.parse(records.get(slot) ?? "").tuning).toEqual(tuning)
+    resumed.progress.ranks.speed = 9
+    store.write(car, resumed)
+    expect(store.load()).toBeUndefined()
+  })
+
   it("checks a developer save against its own settings before comparing with the next run", () => {
     const { records, car, access, store: normal, run: ordinary } = fixture()
     normal.write(car, ordinary)
@@ -642,7 +755,6 @@ describe("survival checkpoints", () => {
       armor: 250,
       capacity: 15,
       pointsPerLevel: 2,
-      choices: 9,
     }
     const run = new Run(() => 0.25, true, tuning)
     run.step(1, car, neverVisible)
@@ -853,7 +965,8 @@ describe("v1 checkpoint migration", () => {
     "resumes a %s halfway along its mapped path without a jump",
     (kind, wave, from, to, delay, duration) => {
       const { car, records, run, source, store } = majorFixture(wave)
-      Object.assign(source, { x: 20, z: from })
+      // The simulated cast has already started its five-second ability cooldown.
+      Object.assign(source, { x: 20, z: from, abilityAt: run.time + 5 })
       const effect = warning(
         source,
         { x: 20, z: to },

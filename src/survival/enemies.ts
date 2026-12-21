@@ -177,6 +177,7 @@ export function enemyAt(
   kind: Kind,
   boss: Boss | null = null,
   majorEvery = rules.majorEvery,
+  overhead = false,
 ): Enemy {
   const base = species[kind]
   const major = !!boss && wave % majorEvery === 0
@@ -185,7 +186,10 @@ export function enemyAt(
   const boost = enhanced ? 1.25 : 1
   // Each of the four final stages has its own health bar.
   const health = boss === "redSun" ? 400 : major ? 1600 : boss ? 650 : base.hp
-  const hp = Math.round(health * (1 + 0.12 * n) * boost)
+  // Ordinary packs must stay clearable even as their numbers grow. Major
+  // encounters account for the sustained fire of the overhead autocannon.
+  const growth = boss ? n * 0.12 : Math.min(n, 9) * 0.12 + Math.max(0, n - 9) * 0.04
+  const hp = Math.round(health * (1 + growth) * boost * (major && overhead ? 3 : 1))
   return {
     x: point.x,
     z: point.z,
@@ -210,7 +214,7 @@ export function enemyAt(
         }
       : undefined,
     abilities: boss === "mutant" ? mutation(random) : boss ? [...abilities[boss]] : [],
-    abilityAt: time + 3,
+    abilityAt: time + (major ? 1 : 3),
     abilityIndex: 0,
     attackAt: time,
     crushAt: time,

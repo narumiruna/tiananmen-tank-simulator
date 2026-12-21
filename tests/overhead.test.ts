@@ -70,9 +70,10 @@ test.each([10, 30, 144])(
     expect(run.shots.at(-1)?.x).toBeCloseTo(-2.4)
     expect(run.shots[0].x).toBeGreaterThan(0)
     expect(run.progress.ammo).toBe(0)
-    run.progress.ranks.rate = 5
+    run.progress.ranks.rate = 15
+    expect(run.progress.stat("rate")).toBe(23)
     for (let i = 0; i < 2 * fps; i++) run.step(1 / fps, car, hidden)
-    expect(run.shots.length).toBeGreaterThanOrEqual(13)
+    expect(run.shots.length).toBeGreaterThanOrEqual(23)
     expect(run.shots.length).toBeLessThanOrEqual(maxShots)
     run.progress.earn(80)
     const frozen = run.checkpoint()
@@ -83,6 +84,26 @@ test.each([10, 30, 144])(
     expect(run.time).toBeGreaterThan(frozen.time)
   },
 )
+
+test.each([10, 30, 144])("%i FPS: 23 shots/s all deal damage across a reload", (fps) => {
+  const car = new Simulation()
+  car.azimuth = 0
+  const run = overhead()
+  run.progress.ranks.rate = 15
+  const target = enemyAt({ x: 0, z: car.z - 10 }, car, 1, 0, () => 0, "walker")
+  Object.assign(target, { hp: 5000, maxHp: 5000, speed: 0 })
+  run.enemies.push(target)
+  const visible = () => true
+  for (let i = 0; i < fps; i++) run.step(1 / fps, car, visible)
+  const state = run.checkpoint()
+  expect(run.shots.length).toBeGreaterThan(1)
+  const resumed = overhead()
+  resumed.restore(state)
+  expect(resumed.shots).toEqual(run.shots)
+  expect(resumed.hits).toEqual([])
+  for (let i = 0; i < fps; i++) resumed.step(1 / fps, car, visible)
+  expect(target.hp - resumed.enemies[0].hp).toBe(23 * run.progress.stat("damage"))
+})
 
 test("a shot can reach a nearby walker, pays XP only once and never pierces the monument", () => {
   const car = new Simulation()
@@ -129,7 +150,7 @@ test("overhead waves prefer nearby offscreen positions but can expand beyond the
     run.step(0, car, () => true)
     expect(run.enemies).toHaveLength(0)
     run.step(0, car, (p) => Math.hypot(p.x - car.x, p.z - car.z) <= edge)
-    expect(run.enemies).toHaveLength(6)
+    expect(run.enemies).toHaveLength(12)
     for (const enemy of run.enemies) {
       const distance = Math.hypot(enemy.x - car.x, enemy.z - car.z)
       expect(distance).toBeGreaterThan(edge)
@@ -141,18 +162,18 @@ test("overhead waves prefer nearby offscreen positions but can expand beyond the
 })
 
 test.each([
-  [1, 36],
-  [2, 48],
-  [5, 84],
-])("overhead wave %i spawns %i regulars without changing the batch schedule", (wave, total) => {
+  [1, 72],
+  [2, 90],
+  [5, 144],
+])("overhead wave %i spawns %i regulars in a double opening batch then sixes", (wave, total) => {
   const car = new Simulation()
   const run = overhead()
   run.wave = wave
   run.cleared = wave - 1
   const delay = batchInterval(wave, 0)
   run.step(0, car, hidden)
-  for (let spawned = 6; spawned < total; spawned += 6) {
-    expect(run.enemies).toHaveLength(6)
+  for (let spawned = 12; spawned < total; spawned += 6) {
+    expect(run.enemies).toHaveLength(spawned === 12 ? 12 : 6)
     expect(run.boss).toBeUndefined()
     expect(run.checkpoint().due).toBeCloseTo(run.time + delay)
     run.enemies = []
@@ -173,9 +194,18 @@ test("clearing a boss with auto-fire awards one level before the next wave", () 
   run.step(0.3, car, hidden)
   expect(run.cleared).toBe(1)
   expect(run.progress.level).toBe(2)
-  expect(run.progress.choices).toEqual(["damage", "rate", "radius"])
+  expect(run.progress.choices).toEqual([
+    "damage",
+    "rate",
+    "radius",
+    "armor",
+    "regen",
+    "speed",
+    "crush",
+  ])
   run.progress.choose("damage")
   expect(run.progress.stat("damage")).toBe(48)
+  expect(run.intermission).toBe(3)
   run.step(run.intermission, car, hidden)
   expect(run.wave).toBe(2)
   expect(run.progress.xp).toBe(20)

@@ -8,8 +8,10 @@ import {
   growthFields,
   isAmmoField,
   limits,
+  overheadRules,
   parseTuning,
   problem,
+  rankLimit,
   rules,
   sameTuning,
   statKeys,
@@ -22,7 +24,7 @@ import {
 } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
 
-test("the editor and the game share 37 defaults, including six dependent on ammo limits", () => {
+test("the editor and the game share 36 defaults, including six dependent on ammo limits", () => {
   const fields = [
     ...statKeys.flatMap((key) => [key, `${key}Step`]),
     ...growthFields,
@@ -30,7 +32,7 @@ test("the editor and the game share 37 defaults, including six dependent on ammo
     ...waveFields,
   ]
   expect(tuningFields).toEqual(fields)
-  expect(fields).toHaveLength(37)
+  expect(fields).toHaveLength(36)
   expect(tuningFields.filter(isAmmoField)).toEqual([
     "capacity",
     "capacityStep",
@@ -39,11 +41,12 @@ test("the editor and the game share 37 defaults, including six dependent on ammo
     "ammoBox",
     "repairChance",
   ])
-  expect(growthFields.map((key) => rules[key])).toEqual([1, 80, 30, 1, 5, 3])
+  expect(growthFields.map((key) => rules[key])).toEqual([1, 80, 30, 1, 15])
   expect(supplyFields.map((key) => rules[key])).toEqual([15, 4, 25, 3, 50])
-  expect(waveFields.map((key) => rules[key])).toEqual([18, 6, 3, 6, 1.2, 60, 6, 5])
+  expect(waveFields.map((key) => rules[key])).toEqual([39, 9, 3, 3, 1.2, 60, 3, 5])
   expect([1, 2, 3].map((level) => threshold(level))).toEqual([80, 110, 140])
-  expect([1, 2, 3].map((wave) => waveTotal(wave))).toEqual([18, 24, 30])
+  expect([1, 2, 3].map((wave) => waveTotal(wave))).toEqual([39, 48, 57])
+  expect([1, 2, 3].map((wave) => waveTotal(wave, overheadRules))).toEqual([72, 90, 108])
   expect(batchInterval(60, 47)).toBe(1.2)
   expect(batchInterval(60, 48)).toBeCloseTo(1.8)
   expect(parseTuning({ ...rules })).toEqual(rules)
@@ -82,6 +85,24 @@ test.each(tuningFields)("%s validates bounds, step, shape and changes independen
   expect(sameTuning({ ...rules, [key]: change }, rules)).toBe(false)
 })
 
+test.each([1, 5, 9, 15])("legacy tuning keeps the custom rank limit %i on all stats", (maxRank) => {
+  const custom = { ...rules, maxRank, xpMultiplier: 2, armor: 250 }
+  const legacy = Object.freeze({ ...custom, choices: 1 })
+  const tuning = parseTuning(legacy)
+  if (!tuning) throw new Error("Missing legacy settings")
+  expect(tuning).toEqual(custom)
+  expect(sameTuning(tuning, custom)).toBe(true)
+  for (const stat of statKeys) expect(rankLimit(stat, tuning)).toBe(maxRank)
+  const progress = new Progress(() => 0, true, tuning)
+  progress.earn(10_000)
+  expect(progress.choices).toEqual(statKeys)
+  for (let i = 0; i < maxRank; i++) progress.choose("speed")
+  expect(progress.stat("speed")).toBe(100 + 5 * maxRank)
+  expect(progress.choices).not.toContain("speed")
+  expect(parseTuning({ ...legacy, extra: 1 })).toBeUndefined()
+  expect(parseTuning({ ...legacy, speedStep: 101 })).toBeUndefined()
+})
+
 test("rejects invalid combinations instead of clamping them or partially loading settings", () => {
   for (const raw of [{ ...rules, extra: 1 }, [], null, "", true])
     expect(parseTuning(raw)).toBeUndefined()
@@ -118,21 +139,20 @@ test("normal and custom runs use independent start values, upgrades and XP curve
     xpStep: 10,
     pointsPerLevel: 2,
     maxRank: 1,
-    choices: 1,
     damageStep: 100,
   })
   const p = custom.progress
   expect(p).toMatchObject({ armor: 250, ammo: 20, target: 40 })
   p.earn(45)
   normal.progress.earn(45)
-  expect(p).toMatchObject({ level: 3, xp: 0, points: 4, choices: ["damage"], target: 60 })
+  expect(p).toMatchObject({ level: 3, xp: 0, points: 4, choices: statKeys, target: 60 })
   p.choose("damage")
   expect(p.stat("damage")).toBe(200)
-  expect(p.choices).toEqual(["rate"])
+  expect(p.choices).toEqual(statKeys.slice(1))
   p.choose(null)
   expect(p).toMatchObject({ points: 3, choices: [] })
   p.earn(30)
-  expect(p).toMatchObject({ points: 5, choices: ["rate"] })
+  expect(p).toMatchObject({ points: 5, choices: statKeys.slice(1) })
   expect(normal.developer).toBe(false)
   expect(normal.progress).toMatchObject({
     armor: 100,
@@ -148,7 +168,6 @@ test("normal and custom runs use independent start values, upgrades and XP curve
 test.each([false, true])("flat thresholds and all eligible offers, limited: %s", (limited) => {
   const p = new Progress(() => 0, limited, {
     ...rules,
-    choices: 9,
     xpStep: 0,
     xpMultiplier: 0.1,
     xpBase: 1,

@@ -20,8 +20,7 @@ const growth = {
   xpBase: field(80, 1, 999),
   xpStep: field(30, 0, 100),
   pointsPerLevel: field(1, 1, 10),
-  maxRank: field(5, 1, 15),
-  choices: field(3, 1, statKeys.length),
+  maxRank: field(15, 1, 15),
 }
 
 const supplies = {
@@ -33,13 +32,13 @@ const supplies = {
 }
 
 const waves = {
-  waveBase: field(18, 1, 200),
-  waveStep: field(6, 0, 50),
+  waveBase: field(39, 1, 200),
+  waveStep: field(9, 0, 50),
   batch: field(3, 1, 30),
-  batchDelay: field(6, 0.1, 60, 0.1),
+  batchDelay: field(3, 0.1, 60, 0.1),
   minDelay: field(1.2, 0.1, 60, 0.1),
   maxEnemies: field(60, 1, 100),
-  intermission: field(6, 0, 60, 0.1),
+  intermission: field(3, 0, 60, 0.1),
   majorEvery: field(5, 1, 100),
 }
 
@@ -88,8 +87,8 @@ export const overheadRules: Tuning = Object.freeze({
   rateStep: 1,
   radius: 1.5,
   radiusStep: 0.25,
-  waveBase: 36,
-  waveStep: 12,
+  waveBase: 72,
+  waveStep: 18,
   batch: 6,
 })
 
@@ -104,12 +103,22 @@ export function isAmmoField(key: Field) {
   )
 }
 
+export function rankLimit(stat: Stat, tuning: Tuning = rules) {
+  // Only the built-in modes limit speed separately. Developer drafts and saves
+  // use their configured maxRank for every stat, including speed.
+  if (stat === "speed" && (tuning === rules || tuning === overheadRules)) return 5
+  return tuning.maxRank
+}
+
 export function value(stat: Stat, rank: number, tuning = rules) {
   return Math.round((tuning[stat] + tuning[`${stat}Step`] * rank) * 100) / 100
 }
 
 export function threshold(level: number, tuning = rules) {
-  return tuning.xpBase + tuning.xpStep * (level - 1)
+  // Keep early pickups and developer curves intact. Later waves pay more XP
+  // per enemy as well as spawning more enemies, especially in overhead mode.
+  const late = tuning === rules ? 3 : tuning === overheadRules ? 7 : 0
+  return tuning.xpBase + tuning.xpStep * (level - 1) + late * Math.max(0, level - 6) ** 2
 }
 
 export function waveTotal(wave: number, tuning = rules) {
@@ -133,20 +142,19 @@ export function problem(tuning: Tuning): Problem | undefined {
     }
   }
   for (const field of statKeys) {
-    if (value(field, tuning.maxRank, tuning) > limits[field].max) return { field, reason: "cap" }
+    if (value(field, rankLimit(field, tuning), tuning) > limits[field].max)
+      return { field, reason: "cap" }
   }
   if (tuning.minDelay > tuning.batchDelay) return { field: "minDelay", reason: "interval" }
 }
 
 export function parseTuning(raw: unknown): Tuning | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return
-  if (
-    Object.keys(raw).length !== tuningFields.length ||
-    !tuningFields.every((key) => Object.hasOwn(raw, key))
-  )
-    return
-  const tuning = raw as Tuning
-  if (!problem(tuning)) return Object.freeze(tuning)
+  // Old developer settings and checkpoints included the random offer count.
+  const tuning = { ...raw } as Tuning & { choices?: unknown }
+  delete tuning.choices
+  if (Object.keys(tuning).length === tuningFields.length && !problem(tuning))
+    return Object.freeze(tuning)
 }
 
 export function sameTuning(a: Tuning, b: Tuning) {

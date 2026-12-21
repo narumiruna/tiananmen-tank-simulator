@@ -175,12 +175,57 @@ svg:not(.gate) {
   stroke: #fff;
   stroke-width: 3;
 }
+#game[data-survival] #reticle:is([data-burst="hit"], [data-burst="kill"], [data-burst="multi"]) {
+  opacity: 1;
+}
+#reticle[data-burst="kill"] .hit {
+  stroke: var(--gold);
+}
+#reticle[data-burst="multi"] .hit {
+  stroke: #ff9067;
+  stroke-width: 4;
+}
+/* Outside the sight, above smoke. Overhead has no fixed reticle. */
+#game[data-contact]::after {
+  position: absolute;
+  left: calc(50% + 32px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #101e2ae6;
+  font-size: 17px;
+  line-height: 1;
+  font-weight: bold;
+  color: var(--gold);
+}
+#game[data-overhead][data-contact="hit"]::after {
+  content: "×";
+  color: white;
+}
+#game:is([data-contact="kill"], [data-contact="multi"])::after {
+  content: "×" attr(data-kills);
+}
+#game[data-contact="multi"]::after {
+  color: #201509;
+  background: var(--gold);
+  box-shadow: 0 1px 4px #24120599;
+  font-size: 20px;
+}
+#game[data-contact="crush"]::after {
+  content: "»";
+  color: #72ece0;
+}
+#game[data-contact="crush"]:not([data-kills="0"])::after {
+  content: "» ×" attr(data-kills);
+}
 #game:not([data-survival]) #stage:not([data-aiming]) ~ #reticle,
 #stage:not([data-aiming]) ~ #keys .aim,
 #stage[data-aiming] ~ #keys .free,
 #stage:not([data-locked]) ~ #keys .mouse,
 #stage[data-locked] ~ #keys .keyboard,
-#reticle:not([data-burst="hit"]) .hit {
+#reticle:not([data-burst="hit"], [data-burst="kill"], [data-burst="multi"]) .hit {
   display: none;
 }
 #locator {
