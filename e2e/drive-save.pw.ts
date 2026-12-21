@@ -65,6 +65,54 @@ for (const [index, distance] of [14, 20].entries()) {
   })
 }
 
+test("driving into camp topples the banner and collapses the tents, then reset restores them", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await observeDrive(page)
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [key, JSON.stringify({ x: -11.65, z: 16, heading: 0 })],
+  )
+  await freeDrive(page)
+  const flattened = () =>
+    page.evaluate(() =>
+      (window as DriveWindow).driveCar?.props.filter((p) => p.crushed).map((p) => p.kind),
+    )
+  expect(await flattened()).toEqual([])
+  await page.keyboard.down("w")
+  await expect.poll(flattened).toEqual(expect.arrayContaining(["banner", "tent"]))
+  await page.keyboard.up("w")
+  await page.keyboard.press("r")
+  await expect.poll(flattened).toEqual([])
+})
+
+test("an off-centre push turns the articulated bus, then reset restores its pose", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await observeDrive(page)
+  await page.evaluate(
+    ([slot, value]) => localStorage.setItem(slot, value),
+    [key, JSON.stringify({ x: -12.2, z: -7, heading: 0 })],
+  )
+  await freeDrive(page)
+  const bus = () =>
+    page.evaluate(() =>
+      (window as DriveWindow).driveCar?.props.find((p) => p.kind === "articulated"),
+    )
+  const rest = await bus()
+  expect(rest?.dent).toBeUndefined()
+  await page.keyboard.down("w")
+  await expect.poll(async () => (await bus())?.z).toBeLessThan(-17.5)
+  await page.keyboard.up("w")
+  const struck = await bus()
+  expect(struck?.dent?.depth).toBeGreaterThan(0)
+  expect(struck?.angle).toBeGreaterThan(0.23)
+  await page.keyboard.press("r")
+  await expect.poll(bus).toEqual(rest)
+})
+
 test("migrates the old bridge stop once and resumes on a distant street", async ({ page }) => {
   const oldKey = "tiananmen-tank-simulator.drive.v1:/"
   const old = JSON.stringify({ x: 13, z: -88.75, heading: 0.1 })

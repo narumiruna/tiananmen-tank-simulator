@@ -1,6 +1,8 @@
+import { footprint } from "./footprint"
 import { clear, type Position } from "./game"
 import { gameSaveKey, readSave } from "./save-key"
 import { legacyClear, migrateGround } from "./save-migration"
+import { qianmenSite } from "./terrain"
 
 export type DrivePose = Position & { heading: number }
 type StorageAccess = () => Pick<Storage, "getItem" | "setItem">
@@ -23,6 +25,26 @@ export function validPose(value: unknown, canStand = clear): value is DrivePose 
     Number.isFinite(heading) &&
     canStand(x, z, heading)
   )
+}
+
+// Only the north/south strips added to the old 24 m gate can cover
+// previously valid parked tanks. Preserve their side of the gate.
+export function savedPose(value: unknown, legacy: boolean): DrivePose | undefined {
+  if (validPose(value, legacy ? legacyClear : clear)) return value
+  if (legacy || !validPose(value, () => true)) return
+  const { x, z, heading } = value
+  const body = footprint(heading)
+  const padding = Math.max(body.halfX, body.halfZ)
+  const dz = z - qianmenSite.z
+  const edge = qianmenSite.length / 2 + padding
+  if (
+    Math.abs(x) > qianmenSite.width / 2 + padding ||
+    Math.abs(dz) < 12 + padding ||
+    Math.abs(dz) >= edge
+  )
+    return
+  const next = qianmenSite.z + Math.sign(dz) * (edge + 0.001)
+  if (clear(x, next, heading)) return { x, z: next, heading }
 }
 
 export function createDriveSave(key: string, storage: StorageAccess) {
@@ -55,8 +77,8 @@ export function createDriveSave(key: string, storage: StorageAccess) {
         const saved = readSave(key, storage())
         unavailable = false
         if (!saved) return
-        const pose: unknown = JSON.parse(saved.raw)
-        if (!validPose(pose, saved.legacy ? legacyClear : clear)) return
+        const pose = savedPose(JSON.parse(saved.raw), saved.legacy)
+        if (!pose) return
         const current = { x: pose.x, z: pose.z, heading: pose.heading }
         if (saved.legacy) {
           failed = true

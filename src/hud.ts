@@ -22,6 +22,9 @@ import {
   bridgeSouth,
   bridges,
   hallSteps,
+  halls,
+  qianmenSite,
+  terrace,
 } from "./terrain"
 
 const gold = "#ffd06e"
@@ -56,10 +59,11 @@ function drawStreets(ctx: CanvasRenderingContext2D, x: number, z: number) {
   const { start, depth, z: hallZ, length } = hallSteps
   ctx.fillStyle = plaza
   ctx.fillRect(-start, -70.6, start * 2, 784 + 70.6)
-  for (const side of [-1, 1]) {
-    block(side * (start + depth / 2), hallZ, depth, length, stone)
-    block(side * (start + depth + 105), hallZ, 210, 335, "#36434b")
-    block(side * (start + depth + 105), hallZ, 190, 315, "#253039")
+  for (const hall of halls) {
+    const x = hall.side * (start + depth + hall.width / 2)
+    block(hall.side * (start + depth / 2), hallZ, depth, length, stone)
+    block(x, hallZ, hall.width, hall.length, "#36434b")
+    block(x, hallZ, hall.width - 20, hall.length - 20, "#253039")
   }
   // Draw the same round-ended corridors as the street index. Finish all
   // borders before the interiors so intersecting roads have open junctions.
@@ -97,13 +101,15 @@ function drawStreets(ctx: CanvasRenderingContext2D, x: number, z: number) {
   }
   block(0, flagZ, 11, 11, stone)
   circle(ctx, 0, flagZ, 3, "#b24631")
+  block(0, monumentZ, terrace.width, terrace.length - 2 * terrace.inset, "#8f9993")
+  block(0, monumentZ, terrace.width - 2 * terrace.inset, terrace.length, "#8f9993")
   block(0, monumentZ, 20, 20, stone)
   block(0, monumentZ, 13, 13, "#38444a")
   block(0, monumentZ, 7, 7, stone)
   block(0, 530.5, 106, 121, "#27363d")
   block(0, 530.5, 86, 101, "#495151")
-  block(0, 745, 112, 24, "#27363d")
-  block(0, 745, 60, 18, "#985542")
+  block(0, qianmenSite.z, qianmenSite.width, qianmenSite.length, "#27363d")
+  block(0, qianmenSite.z, 41, 21, "#985542")
   ctx.restore()
 }
 

@@ -141,6 +141,10 @@ IndexedDB stores your designs, active selection, and browse mode locally for thi
 
 **Autosave**: Free Mode remembers the vehicle position and heading for this browser and game URL. Reenter Free Mode after returning to the menu, reloading, or closing the page to resume. Press **R** or choose the reset option to save the starting position instead. Cosmetic scene changes are not saved. The main site and preview URLs keep separate saves.
 
+**Explore the camp:** Tents and school flags flank the starting point. Turn south and pass the flagpole to see the Goddess of Democracy facing the gate. On the way to the Monument to the People’s Heroes, short rows of dome tents give way to canvas shelters. Look for checkered awnings, piles of bamboo poles, and fallen bicycles in the gaps. Loose leaflets lift and settle as the tracks pass. Tent poles bend before the canvas collapses. Bicycles, flags, barriers, and the statue topple. The layout draws on [photographs from several dates and published dimensions](docs/visual-references.md), not a single historical moment.
+
+**Push a bus:** Chang’an Avenue has 10.55 m single buses and 16.82 m articulated buses. A scrape leaves a shallow dent. A direct hit buckles nearby windows and roof panels. Pushing slows the tank. Push near either end to turn the bus. Damaged buses still block the road. When you resume, a bus that overlaps your parked tank moves aside.
+
 **First drive:** Hold `W` to drive straight ahead. A crate splits board by board from the side the right track touches, kicking up a little dust. The left track then knocks over a traffic cone. Keep going to knock down the wooden practice shed with the hull. Brake with the space bar and press `S` to reverse and inspect the debris. If you press `S` while moving forward, the vehicle stops before reversing. Press `R` to start over.
 
 When you resume in any driving mode, crates and traffic cones under the tracks are already crushed. If the hull touches the practice shed, the shed is already down. The impact does not replay when you start moving.

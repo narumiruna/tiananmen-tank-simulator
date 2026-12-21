@@ -2,7 +2,7 @@ import * as T from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Simulation } from "./game"
 import { alongZ, panels, type Rail, railings } from "./railings"
-import { deckHeight, monumentSteps } from "./terrain"
+import { deckHeight, monumentSteps, terraceHeight } from "./terrain"
 import { tint } from "./tint"
 
 // Each panel has its own post. Adjacent sections stay in place when it falls.
@@ -27,8 +27,11 @@ function panelGeometry(kind: Rail["kind"]) {
     part(new T.CylinderGeometry(0.06, 0.06, 0.86, 12), post, 0.43, 0x826848)
     part(new T.SphereGeometry(0.09, 9, 6), post, 0.89, 0xe5b864)
   } else if (kind === "monument") {
-    bar(0.86, 0.38, 0.21, 0xb5ab9a)
-    part(new T.BoxGeometry(depth, 1.48, depth), post, 0.74, 0xe4dcc4)
+    bar(0.14, 0.22, 0.24, 0xb5ab9a)
+    bar(0.61, 0.54, 0.14, 0xd1c8b6)
+    bar(0.98, 0.14, 0.22, 0xe4dcc4)
+    part(new T.BoxGeometry(depth, 1.26, depth), post, 0.63, 0xe4dcc4)
+    part(new T.CylinderGeometry(0.075, 0.17, 0.19, 6), post, 1.35, 0xeddfc9)
   } else if (kind === "bridge") {
     bar(0.12, 0.26, 0.35, 0xbab2a5)
     bar(0.51, 0.56, 0.15, 0xd8d1c1)
@@ -61,7 +64,7 @@ export function createRailMeshes(scenery: T.Group, car: Simulation) {
         kind === "bridge"
           ? deckHeight(z)
           : kind === "monument"
-            ? monumentSteps.rise * monumentSteps.count
+            ? terraceHeight + (rail.lower ? 0 : monumentSteps.rise * monumentSteps.count)
             : 0.012
       pose.position.set(x, y + (Math.abs(Math.sin(fall)) * depth) / 2, z)
       pose.rotation.set(fall, alongZ(rail) ? -Math.PI / 2 : 0, Math.atan(slope), "YZX")

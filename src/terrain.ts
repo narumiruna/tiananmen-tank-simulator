@@ -24,6 +24,16 @@ export const flagBaseSize = 9
 export const flagPoleRadius = 0.136
 export const monumentZ = 299
 export const monumentBaseSize = 20
+// Lower terrace, below the square upper flight. The notched corners give
+// the platform its lobed outline, with a landing at each compass point.
+export const terrace = { width: 50.44, length: 61.5, inset: 5, count: 9, run: 0.36, rise: 0.17 }
+export const terraceHeight = terrace.count * terrace.rise
+export const monumentHeight = 37.94
+export const qianmenSite = { z: 745, width: 95, length: 31.45, height: 43.65 }
+export const halls = [
+  { side: -1, width: 206, length: 336, height: 46.5 },
+  { side: 1, width: 149, length: 313, height: 39.83 },
+]
 export const monumentCore = { width: 12, length: 12 * 0.77 }
 export const flagSteps = { count: 4, rise: 0.3, run: 0.3 }
 export const monumentSteps = { count: 6, rise: 0.38, run: 0.5 }
@@ -80,11 +90,15 @@ function plazaHeight(x: number, z: number, smooth: boolean) {
     Math.abs(z - hallSteps.z) <= hallSteps.length / 2
   )
     return elevation(hallSteps, side - hallSteps.start, smooth)
-  if (side > monumentBaseSize / 2) return 0
+  if (side > terrace.width / 2) return 0
   const flag = flagBaseSize / 2 - Math.max(side, Math.abs(z - flagZ))
   if (flag >= 0) return elevation(flagSteps, flag, smooth)
-  const monument = monumentBaseSize / 2 - Math.max(side, Math.abs(z - monumentZ))
-  return elevation(monumentSteps, monument, smooth)
+  const along = Math.abs(z - monumentZ)
+  const xEdge = terrace.width / 2 - side
+  const zEdge = terrace.length / 2 - along
+  const lower = Math.min(xEdge, zEdge, Math.max(xEdge, zEdge) - terrace.inset)
+  const upper = monumentBaseSize / 2 - Math.max(side, along)
+  return elevation(terrace, lower, smooth) + elevation(monumentSteps, upper, smooth)
 }
 
 // Span the contact patch so the body starts to climb as its leading edge reaches

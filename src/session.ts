@@ -5,6 +5,7 @@ import { createBookBlast } from "./book-blast"
 import { createBookCrew } from "./book-crew"
 import { createBuildingDamage } from "./building-damage"
 import { chaseAngle, createOverheadView, positionCamera } from "./camera"
+import { isBus, rigidProp } from "./camp-layout"
 import { damageTexture } from "./damage-texture"
 import { observe } from "./dev/bridge"
 import { get } from "./dom"
@@ -67,7 +68,7 @@ export async function createSession(sound: Engine, menu: () => void) {
   const freeBook = new BookThrow()
   const airborne = new T.Vector3()
   let blastAt = -Infinity
-  const props = createProps(scene, car, world.wood)
+  const props = createProps(scene, car, world.wood, world.cloth)
   const rails = createRailMeshes(world.scenery, car)
   const lights = createLampMeshes(world.scenery, car)
   const flowers = createFlowerMesh(world.scenery, car, world.blossom, world.leaves)
@@ -99,7 +100,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       car.flattenFlowers(hit.point)
     } else if (hit.object === lights.mesh && hit.instanceId !== undefined) {
       car.breakLamp(hit.instanceId)
-    } else if (car.breakProp(hit.index)) {
+    } else if (car.breakProp(hit.index, hit.point)) {
       props.crush(hit.index, false)
       settleUntil = time + 1.15
     }
@@ -204,10 +205,27 @@ export async function createSession(sound: Engine, menu: () => void) {
   }
   function crush(index: number) {
     props.crush(index, true)
-    const wooden = car.props[index].kind === "crate"
-    if (wooden) sound.crush("wood")
-    else sound.impact("plastic")
-    pitch = (wooden ? 0.032 : 0.012) * Math.sign(car.speed)
+    const { kind } = car.props[index]
+    if (kind === "leaflets") return
+    if (
+      kind === "crate" ||
+      kind === "canopy" ||
+      kind === "ridge" ||
+      kind === "bamboo" ||
+      kind === "awning"
+    )
+      sound.crush("wood")
+    else if (kind === "cone") sound.impact("plastic")
+    else if (rigidProp(kind)) sound.impact("masonry")
+    else sound.crush("soil")
+    const kick = isBus(kind)
+      ? 0.01 + (car.props[index].dent?.depth ?? 0) * 0.057
+      : kind === "goddess"
+        ? 0.055
+        : kind === "crate"
+          ? 0.032
+          : 0.012
+    pitch = kick * Math.sign(car.speed)
     settleUntil = time + 1.15
   }
   function frame(now: number) {
@@ -286,6 +304,7 @@ export async function createSession(sound: Engine, menu: () => void) {
       positionCamera(camera, car, angle, view, focusPoint, focus)
     }
     lastViewAngle = angle
+    props.cutaway(activeCamera)
     const aim = verticalAim(view)
     const origin = vehicle(car, overhead || reduced.matches ? 0 : pitch, aim, props.mud)
     if (

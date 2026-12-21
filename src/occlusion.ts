@@ -1,6 +1,6 @@
 import { cityBlocks } from "./city-blocks"
 import type { Position } from "./game"
-import { bridgeNorth, monumentCore, monumentZ } from "./terrain"
+import { bridgeNorth, hallSteps, halls, monumentCore, monumentZ, qianmenSite } from "./terrain"
 
 // The riverbank sector in game.clear restricts the hull to the approach and
 // five decks. Shells and the camera can still pass over the water.
@@ -29,9 +29,11 @@ function block(x: number, z: number, width: number, depth: number, angle = 0) {
   }
 }
 for (const { x, z, w, d, angle } of cityBlocks) block(x, z, w, d, angle)
-for (const side of [-1, 1]) block(side * 340, 255, 210, 335)
+for (const { side, width, length } of halls) {
+  block(side * (hallSteps.start + hallSteps.depth + width / 2), hallSteps.z, width, length)
+}
 block(0, 530.5, 106, 121)
-block(0, 745, 112, 24)
+block(0, qianmenSite.z, qianmenSite.width, qianmenSite.length)
 block(0, -161, 112, 40)
 
 // Test a finite segment against each nearby oriented rectangle. The two axes of

@@ -1,4 +1,5 @@
 import { BookThrow, bookDamage, bookRadius } from "../book"
+import { campSize, isBus } from "../camp-layout"
 import { footprint } from "../footprint"
 import { clear, contactHeading, type Position, type Simulation } from "../game"
 import {
@@ -219,7 +220,13 @@ export class Run {
   private place(car: Simulation, visible?: Visible, radius = 3, squad?: Position) {
     const available = (p: Position) => {
       if (visible?.(p, radius)) return false
-      if (car.props.some((prop) => !prop.crushed && distance(prop, p) < 3)) return false
+      for (const prop of car.props) {
+        const { kind } = prop
+        const bus = isBus(kind)
+        if ((prop.crushed && !bus) || prop.kind === "leaflets") continue
+        const gap = bus ? campSize[kind][0] / 2 + 0.75 : 3
+        if (Math.abs(prop.x - p.x) < gap && distance(prop, p) < gap) return false
+      }
       if (this.progress.supplies.some((box) => distance(box, p) < 4)) return false
       return !this.enemies.some((enemy) => distance(enemy, p) < 3)
     }

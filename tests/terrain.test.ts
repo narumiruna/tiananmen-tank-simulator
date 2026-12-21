@@ -7,7 +7,16 @@ import { clear, flagZ, lamps, limits, maxSpeed, monumentZ, Simulation } from "..
 import { createGardenSoil } from "../src/garden-soil"
 import { createLampMeshes } from "../src/lamp-mesh"
 import { createRailMeshes } from "../src/rail-mesh"
-import { bridgeNorth, bridgeSouth, bridges, deckHeight, groundAt, hallSteps } from "../src/terrain"
+import {
+  bridgeNorth,
+  bridgeSouth,
+  bridges,
+  deckHeight,
+  groundAt,
+  hallSteps,
+  terrace,
+  terraceHeight,
+} from "../src/terrain"
 
 function start(x: number, z: number, heading = 0) {
   return Object.assign(new Simulation(), { x, z, heading })
@@ -261,7 +270,7 @@ test.each(rates)("passing the monument keeps the camera level at %i FPS", (fps) 
     const camera = new T.PerspectiveCamera(47, aspect)
     for (const high of [false, true]) {
       const view = { high, zoom: 1.6, height: 0 }
-      positionCamera(camera, start(25, monumentZ), 0, view)
+      positionCamera(camera, start(18, monumentZ), 0, view)
       const height = camera.position.y
       const pitch = camera.rotation.x
       for (const side of [-1, 1]) {
@@ -297,7 +306,7 @@ test("orbiting past the monument blends the lift without jumping at its edges", 
   expect(partial).toBeLessThan(normal)
   expect(partial).toBeGreaterThan(raised)
   expect(camera.position.x).toBeCloseTo(8)
-  expect(camera.position.distanceTo(new T.Vector3(car.x, 1.05, car.z))).toBeCloseTo(
+  expect(camera.position.distanceTo(new T.Vector3(car.x, 1.05 + terraceHeight, car.z))).toBeCloseTo(
     13.85 * view.zoom * (0.62 / camera.aspect),
   )
 })
@@ -455,6 +464,8 @@ test.each(rates)("climb the monument steps, stop at the core and reverse at %i F
     drive(car, 0.5)
     expect(car.z).toBe(stopped)
     drive(car, 3, -1)
+    expect(car.ground.height).toBeCloseTo(terraceHeight)
+    drive(car, 4, -1)
     expect(car.z).toBeGreaterThan(stopped)
     expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
   }
@@ -498,7 +509,7 @@ test("pivoting into the pole knocks it down without blocking rotation", () => {
 
 for (const [z, half] of [
   [flagZ, 4.5],
-  [monumentZ, 10],
+  [monumentZ, terrace.width / 2],
 ]) {
   test(`a pivot at the outer edge of the steps at z=${z} rolls onto the slope`, () => {
     const car = start(half + 1.8, z)
@@ -510,8 +521,8 @@ for (const [z, half] of [
   })
 
   test(`a clear lane stays level beside the steps at z=${z}`, () => {
-    const car = start(half + 1.8, z + 18)
-    for (let i = 0; i < 40; i++) {
+    const car = start(half + 1.8, z + half + 10)
+    for (let i = 0; i < 70; i++) {
       drive(car, 0.1)
       expect(car.ground.height).toBe(0)
     }
@@ -556,7 +567,8 @@ test.each([-1, 1])(
 
 test("track prints use individual treads, not the vehicle's smoothed incline", () => {
   expect(groundAt(0, flagZ + 4.4, 0.105).height).toBeCloseTo(0.3)
-  expect(groundAt(0, monumentZ + 9.2, 0.105).height).toBeCloseTo(0.76)
+  expect(groundAt(0, monumentZ + 30.3, 0.105).height).toBeCloseTo(0.34)
+  expect(groundAt(0, monumentZ + 9.2, 0.105).height).toBeCloseTo(terraceHeight + 0.76)
   expect(groundAt(-hallSteps.start - 1, hallSteps.z, 0.105).height).toBeCloseTo(0.99)
 })
 

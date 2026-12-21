@@ -1,6 +1,14 @@
 import type { footprint } from "./footprint"
 import type { Simulation } from "./game"
-import { bridgeLength, bridgeNorth, bridges, gardenPaths, gardenZ, monumentZ } from "./terrain"
+import {
+  bridgeLength,
+  bridgeNorth,
+  bridges,
+  gardenPaths,
+  gardenZ,
+  monumentZ,
+  terrace,
+} from "./terrain"
 
 export const panels = {
   avenue: { length: 2.31, depth: 0.11 },
@@ -10,7 +18,13 @@ export const panels = {
   bridge: { length: bridgeLength / 11, depth: 0.42 },
 }
 
-export type Rail = { kind: keyof typeof panels; x: number; z: number; vertical?: boolean }
+export type Rail = {
+  kind: keyof typeof panels
+  x: number
+  z: number
+  vertical?: boolean
+  lower?: boolean
+}
 
 function layout() {
   const rails: Rail[] = []
@@ -29,6 +43,39 @@ function layout() {
       const along = (i + 0.5) * panels.monument.length
       rails.push({ kind: "monument", x: along, z: monumentZ + side * 7.2 })
       rails.push({ kind: "monument", x: side * 7.2, z: monumentZ + along, vertical: true })
+    }
+  }
+  // Returns follow the recessed corners of the lower terrace. Leave the
+  // middle of each flight open; the outer balustrade can fall independently.
+  const pitch = panels.monument.length
+  const margin = terrace.run * (terrace.count - 1) + 0.42
+  for (const side of [-1, 1]) {
+    const east = side * (terrace.width / 2 - margin)
+    const south = monumentZ + side * (terrace.length / 2 - margin)
+    for (let i = -15; i < 15; i++) {
+      const offset = (i + 0.5) * pitch
+      if (Math.abs(offset) < 5) continue
+      rails.push({ kind: "monument", x: east, z: monumentZ + offset, vertical: true, lower: true })
+      if (Math.abs(offset) < 16.5)
+        rails.push({ kind: "monument", x: offset, z: south, lower: true })
+    }
+    for (const end of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const offset = (i + 0.5) * pitch
+        rails.push({
+          kind: "monument",
+          x: side * (16 + offset),
+          z: monumentZ + end * 21.6,
+          lower: true,
+        })
+        rails.push({
+          kind: "monument",
+          x: side * 16,
+          z: monumentZ + end * (21.6 + offset),
+          vertical: true,
+          lower: true,
+        })
+      }
     }
   }
   for (const bridge of bridges) {
