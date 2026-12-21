@@ -1,5 +1,6 @@
 import type { Position, Simulation } from "../game"
-import { flagPoleRadius, flagZ, monumentCore, monumentZ } from "../terrain"
+import { clearShot } from "../occlusion"
+import { flagPoleRadius, flagZ } from "../terrain"
 import type { Enemy } from "./enemies"
 import { size } from "./figures"
 import { overheadRules, value } from "./rules"
@@ -34,17 +35,18 @@ export function advanceShots(shots: Shot[], enemies: Enemy[], dt: number, car: S
           break
         }
       }
-      shot.x += dx * stride
-      shot.z += dz * stride
-      if (
-        Math.abs(shot.x) <= monumentCore.width / 2 &&
-        Math.abs(shot.z - monumentZ) <= monumentCore.length / 2
-      ) {
+      const x = shot.x + dx * stride
+      const z = shot.z + dz * stride
+      if (!clearShot(shot, x, z)) {
         shot.age = shotLifetime
         break
       }
+      shot.x = x
+      shot.z = z
       const target = enemies.find(
-        (enemy) => (enemy.x - shot.x) ** 2 + (enemy.z - shot.z) ** 2 <= size(enemy) ** 2,
+        (enemy) =>
+          (enemy.x - x) ** 2 + (enemy.z - z) ** 2 <= size(enemy) ** 2 &&
+          clearShot(shot, enemy.x, enemy.z),
       )
       if (target) {
         impacts.push({ x: target.x, z: target.z })

@@ -12,6 +12,21 @@
     linear-gradient(#0c172938, transparent 30%, #0b101424 75%, #09122088),
     url("/menu.webp") 66% 60% / cover;
 }
+.mapCredit {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(5px, env(safe-area-inset-bottom));
+  padding: 3px 6px;
+  color: #ccd4da;
+  font-size: 12px;
+  background: #0b1825cb;
+  text-underline-offset: 2px;
+}
+@media (max-aspect-ratio: 1 / 1) and (max-height: 560px) {
+  .mapCredit {
+    position: static;
+  }
+}
 .branding,
 .modes {
   width: var(--menu-width);

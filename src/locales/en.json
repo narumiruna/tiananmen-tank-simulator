@@ -157,6 +157,7 @@
     "previewHint": "Drag to rotate · Scroll or pinch to zoom",
     "closeStudioDialog": "Close",
     "loading": "Loading…",
+    "migrationError": "Could not move this save to the new map. The original is intact. Reopen the previous version to continue it.",
     "loadError": "Unable to load. Check your connection and WebGL 2, then retry.",
     "contextLost": "Game paused until the graphics device recovers…",
     "pointerLockError": "Could not lock the pointer. Drag with the left mouse button or use the arrow keys to aim. Press Enter to fire.",

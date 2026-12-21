@@ -1,4 +1,5 @@
 import * as T from "three"
+import { openAir, streetClear } from "./occlusion"
 
 export type SurfaceKind = "pavement" | "masonry" | "foliage" | "wood" | "plastic"
 
@@ -18,18 +19,18 @@ function visible(object: T.Object3D | null): boolean {
   return !object || (object.visible && visible(object.parent))
 }
 
-export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim: Aim = new T.Vector2()) {
+export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim?: Aim) {
   camera.updateMatrixWorld()
   for (const root of surfaces) root.updateWorldMatrix(true, true)
   const ray = new T.Raycaster()
-  if ("point" in aim) {
+  if (aim && "point" in aim) {
     // Resuming a throw must not depend on scene object IDs or the current camera.
     ray.camera = camera
     ray.ray.origin.copy(aim.point).addScaledVector(aim.normal, 0.01)
     ray.ray.direction.copy(aim.normal).negate()
     ray.far = 0.02
   } else {
-    ray.setFromCamera(aim, camera)
+    ray.setFromCamera(aim ?? new T.Vector2(), camera)
     ray.far =
       camera instanceof T.PerspectiveCamera || camera instanceof T.OrthographicCamera
         ? camera.far
@@ -38,6 +39,9 @@ export function pickSurface(camera: T.Camera, surfaces: T.Object3D[], aim: Aim =
   const hit = ray.intersectObjects(surfaces).find(({ object }) => visible(object))
   if (!hit) return
   const { point, distance, object, instanceId, face } = hit
+  // A center-ray shot must not hit a second street through an unloaded block.
+  // Keep actual facade contacts and cursor/saved throws on their picked mesh.
+  if (!aim && openAir(point.x, point.z) && !streetClear(ray.ray.origin, point.x, point.z)) return
   const normal = ray.ray.direction.clone().negate()
   if (face) {
     const world = object.matrixWorld.clone()

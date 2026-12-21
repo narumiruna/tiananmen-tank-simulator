@@ -75,6 +75,37 @@ test("wave 1 opens immediately outside the view; blocked slots stay pending", ()
   expect(run.enemies).toHaveLength(6)
 })
 
+test("a single unseen spot at the western corner fills only one slot, even with a fixed RNG", () => {
+  const { run, car, step } = game()
+  Object.assign(car, { x: -2012, z: 758 })
+  run.step(0, car, (point) => point.x !== -1952 || point.z !== 758)
+  expect(run.enemies).toMatchObject([{ x: -1952, z: 758 }])
+  expect(run.checkpoint()).toMatchObject({ spawned: 1, due: 0 })
+  step(0)
+  expect(run.checkpoint()).toMatchObject({ spawned: 3, due: 6 })
+  step(15)
+  expect(run.progress.supplies).toHaveLength(1)
+  const [box] = run.progress.supplies
+  const radius = Math.hypot(box.x - car.x, box.z - car.z)
+  expect(radius).toBeGreaterThanOrEqual(18)
+  expect(radius).toBeLessThanOrEqual(48)
+  expect(clear(box.x, box.z, 0)).toBe(true)
+})
+
+test.each([0, 39])("overhead spawns on a narrow street with a %i m visible radius", (edge) => {
+  const car = Object.assign(new Simulation(), { x: 1400, z: 215 })
+  const run = new Run(fixed, false, "overhead")
+  const radius = (p: Position) => Math.hypot(p.x - car.x, p.z - car.z)
+  run.step(0, car, (p) => radius(p) <= edge)
+  expect(run.enemies).toHaveLength(6)
+  for (const enemy of run.enemies) {
+    expect(clear(enemy.x, enemy.z, 0)).toBe(true)
+    expect(radius(enemy)).toBeGreaterThan(edge)
+    expect(radius(enemy)).toBeGreaterThanOrEqual(18)
+    expect(radius(enemy)).toBeLessThanOrEqual(edge ? 85 : 30)
+  }
+})
+
 test("fixed waves 1–6 unlock each species and boss; earned points, survivors and supplies carry over", () => {
   const { run, car, step } = game()
   const { progress } = run

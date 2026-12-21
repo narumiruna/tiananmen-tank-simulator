@@ -17,12 +17,12 @@ afterEach(() => {
   Object.assign(preferences.overhead, defaults.overhead)
 })
 
-function fixture(tuning: typeof rules | "overhead" = rules) {
+function fixture(tuning: typeof rules | "overhead" = rules, face?: T.Texture) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(47, 16 / 9, 0.15, 470)
   camera.position.set(0, 1.1, 10)
   const run = new Run(() => 0, true, tuning)
-  const horde = createHorde(scene, run.progress.tuning)
+  const horde = createHorde(scene, run.progress.tuning, face)
   function spawn(kind: Kind, boss: Boss | null = null, wave = 1) {
     const enemy = enemyAt({ x: 0, z: 0 }, camera.position, wave, 0, () => 0, kind, boss)
     run.enemies.push(enemy)
@@ -33,6 +33,55 @@ function fixture(tuning: typeof rules | "overhead" = rules) {
   }
   return { scene, camera, horde, run, spawn, mesh }
 }
+
+test("both portrait levels share a pose and hit rig, but not the costume texture lifetime", () => {
+  const face = new T.Texture()
+  const { horde, run, camera, scene, spawn, mesh } = fixture(rules, face)
+  const walker = spawn("walker")
+  const near = mesh("Undead faces")
+  const far = mesh("Distant faces")
+  const body = scene.getObjectByName("Undead anatomy") as T.BatchedMesh
+  const pose = new T.Matrix4()
+  const coarse = new T.Matrix4()
+  const releaseFace = vi.fn()
+  const releaseCloth = vi.fn()
+  face.addEventListener("dispose", releaseFace)
+  if (!(body.material instanceof T.MeshStandardMaterial)) throw new Error("Missing material")
+  body.material.map?.addEventListener("dispose", releaseCloth)
+  horde.update(run, camera, false)
+  for (const part of [near, far, body]) {
+    expect(part.castShadow).toBe(true)
+    expect(part.receiveShadow).toBe(true)
+  }
+  expect(near.material).toMatchObject({ map: face })
+  expect(far.material).toMatchObject({ map: face })
+  expect(near.count).toBe(1)
+  expect(far.count).toBe(0)
+  expect(near.geometry.attributes.position.count).toBeGreaterThan(
+    far.geometry.attributes.position.count,
+  )
+  near.getMatrixAt(0, pose)
+  const closeHit = horde.pick(run, camera)
+  expect(closeHit).toBeDefined()
+  expect(mesh("Figures").visible).toBe(false)
+  camera.position.z = 55
+  horde.update(run, camera, false)
+  expect(near.count).toBe(0)
+  expect(far.count).toBe(1)
+  far.getMatrixAt(0, coarse)
+  expect(coarse).toEqual(pose)
+  const distantHit = horde.pick(run, camera)
+  expect(distantHit?.object).toBe(closeHit?.object)
+  expect(distantHit?.point.z).toBeCloseTo(closeHit?.point.z ?? -1)
+  walker.x = 200
+  horde.update(run, camera, false)
+  expect(body.visible).toBe(false)
+  expect(far.count).toBe(0)
+  expect(horde.pick(run, camera)).toBeUndefined()
+  horde.dispose()
+  expect(releaseCloth).toHaveBeenCalledOnce()
+  expect(releaseFace).not.toHaveBeenCalled()
+})
 
 test("the crosshair returns the nearest live figure or obstruction, even before a render", () => {
   const { horde, camera, run, spawn } = fixture()
@@ -836,6 +885,15 @@ test.each(bosses)("a full wave of %s and a boss fit the shared batches", (kind, 
     horde.update(run, camera, false)
     let calls = 0
     scene.traverseVisible((mesh) => {
+      if (mesh instanceof T.BatchedMesh) {
+        calls++
+        expect(mesh.instanceCount).toBeLessThan(mesh.maxInstanceCount)
+        const matrix = new T.Matrix4()
+        for (let i = 0; i < mesh.instanceCount; i++) {
+          mesh.getMatrixAt(i, matrix)
+          expect(matrix.elements.every(Number.isFinite)).toBe(true)
+        }
+      }
       if (!(mesh instanceof T.InstancedMesh)) return
       calls++
       expect(mesh.count, mesh.name).toBeLessThan(mesh.instanceMatrix.count)

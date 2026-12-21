@@ -1,7 +1,9 @@
 import { MathUtils, OrthographicCamera, PerspectiveCamera, type Vector3 } from "three"
-import { monumentZ, type Simulation } from "./game"
+import { cityClear } from "./city"
+import { monumentZ, type Position, type Simulation } from "./game"
+import { overRiver } from "./occlusion"
 import type { OverheadAngle } from "./preferences"
-import { bridgeNorth, flagZ, hallSteps } from "./terrain"
+import { bridgeNorth, flagZ } from "./terrain"
 
 export type GameCamera = PerspectiveCamera | OrthographicCamera
 export type OverheadAim = { x: number; y: number } | { dx: number; dy: number }
@@ -58,6 +60,34 @@ export function chaseAngle(from: number, to: number, dt: number, focus = 1) {
   return Math.abs(delta) <= step ? to : from + Math.sign(delta) * step
 }
 
+// Trace the whole boom: its end might be clear on the other side of a corner.
+// Reserve room for the near plane and the 0.65 m recoil applied after aiming.
+function orbitRoom(car: Position, dx: number, dz: number, radius: number) {
+  function clear(d: number) {
+    const x = car.x + dx * d
+    const z = car.z + dz * d
+    if (overRiver(x, z)) return z >= bridgeNorth + 2
+    return cityClear(x, z, 0.35)
+  }
+  const recoil = 0.65
+  let free = 0
+  while (free < radius + recoil) {
+    let next = Math.min(free + 0.25, radius + recoil)
+    if (clear(next)) {
+      free = next
+      continue
+    }
+    // Refine the contact to avoid visible steps when backing up to a wall.
+    while (next - free > 0.0001) {
+      const mid = (free + next) / 2
+      if (clear(mid)) free = mid
+      else next = mid
+    }
+    return Math.max(0, free - recoil)
+  }
+  return radius
+}
+
 export function positionCamera(
   camera: PerspectiveCamera,
   car: Pick<Simulation, "x" | "z" | "ground" | "flagFallAngle">,
@@ -92,15 +122,9 @@ export function positionCamera(
     const max = liftAt(MathUtils.degToRad(camera.fov / 2))
     liftAngle = MathUtils.lerp(manualLift, MathUtils.clamp(manualLift, min, max), focus)
   }
-  // Lift the camera over the vehicle instead of backing through a building.
-  const sideRoom = (hallSteps.start + hallSteps.depth - car.x * Math.sign(dx)) / Math.abs(dx)
-  const endRoom = dz > 0 ? (137 - car.z) / dz : (bridgeNorth + 2 - car.z) / dz
   const across = Math.abs(car.x * dz - (car.z - monumentZ) * dx)
   const behind = -car.x * dx + (monumentZ - car.z) * dz
-  let lift = Math.max(
-    Math.min(Math.PI / 2, liftAngle),
-    Math.acos(Math.min(1, sideRoom / distance, endRoom / distance)),
-  )
+  let lift = Math.min(Math.PI / 2, liftAngle)
   // The square steps look wider on a diagonal. Fade only the extra lift
   // between the top step and the second step from the ground.
   const stepOffset = across / (Math.abs(dx) + Math.abs(dz))
@@ -110,7 +134,10 @@ export function positionCamera(
     const weight = 1 - MathUtils.smoothstep(stepOffset, 7.5, 9.5)
     lift += Math.max(0, raised - lift) * weight
   }
-  let radius = distance * Math.cos(lift)
+  // Lift over the vehicle rather than shortening the orbit at a facade.
+  const wanted = distance * Math.cos(lift)
+  let radius = orbitRoom(car, dx, dz, wanted)
+  if (radius < wanted) lift = Math.acos(radius / distance)
   if (view.assisted && car.flagFallAngle === undefined) {
     // Only pull in when the pole is actually between the camera and the vehicle.
     const pole = -car.x * dx + (flagZ - car.z) * dz

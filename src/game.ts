@@ -1,3 +1,4 @@
+import { cityClear } from "./city"
 import { flowers, plazaBeds } from "./flowers"
 import { footprint } from "./footprint"
 import { collideWithRails, type Rail } from "./railings"
@@ -36,13 +37,23 @@ export const shedWalls = { width: 3.35, depth: 2.08 }
 const brakeRate = 10
 const stepsPerSecond = 90
 const hallEdge = hallSteps.start + hallSteps.depth
-export const limits = { west: -hallEdge, east: hallEdge, north: bridgeNorth + 3.6, south: 126 }
+const northBody = footprint(0)
+// Local plaza contacts only: the hall faces and the stops on the central axis.
+export const limits = {
+  west: -hallEdge,
+  east: hallEdge,
+  north: bridgeNorth + 3.6,
+  south: 470 - northBody.halfZ,
+}
 export const lampBaseRadius = 0.52
+function plazaLights(z: number) {
+  return [-1, 1].map((side) => ({ x: side * 46, z }))
+}
 export const lamps = [
-  ...[-61, -34, -7, 20, 47, 74, 101, 128].flatMap((z) =>
-    [-1, 1].map((side) => ({ x: side * 46, z })),
-  ),
+  ...[-61, -34, -7, 20, 47, 74, 101, 128].flatMap(plazaLights),
   ...[-114, -88, -62, -36.4, 36.4, 62, 88, 114].map((x) => ({ x, z: -75.3 })),
+  // Continue the two rows past the monument without renumbering the avenue lights.
+  ...[155, 182, 209, 236, 263, 290, 317, 344, 371].flatMap(plazaLights),
 ]
 export const maxSpeed = 12
 
@@ -148,19 +159,17 @@ export function contact(car: Position & { heading: number }, prop: Prop) {
 }
 
 export function clear(x: number, z: number, heading: number) {
-  if (x < limits.west || x > limits.east || z < limits.north || z > limits.south) return false
-  if (z < -70.6 && Math.abs(x) > approachWidth / 2) return false
-  const body = footprint(heading)
-  if (z - body.halfZ < bridgeSouth) {
+  const body = heading === 0 ? northBody : footprint(heading)
+  // The hull must fit one deck as soon as its leading corner reaches the river.
+  if (z <= -70.6 && Math.abs(x) < 200) {
+    if (z < limits.north || Math.abs(x) > approachWidth / 2) return false
+    if (z - body.halfZ >= bridgeSouth) return true
     return bridges.some((bridge) => Math.abs(x - bridge.x) + body.halfX <= bridge.width / 2)
   }
-  if (Math.abs(x) + body.halfX > hallEdge) return false
-  if (
-    Math.abs(x) + body.halfX > hallSteps.start &&
-    Math.abs(z - hallSteps.z) + body.halfZ > hallSteps.length / 2
+  return (
+    cityClear(x, z, Math.max(body.halfX, body.halfZ)) &&
+    !body.touches(-x, monumentZ - z, monumentCore.width / 2, monumentCore.length / 2)
   )
-    return false
-  return !body.touches(-x, monumentZ - z, monumentCore.width / 2, monumentCore.length / 2)
 }
 
 // Stop at contact, not one step short where the next frame could accelerate again.

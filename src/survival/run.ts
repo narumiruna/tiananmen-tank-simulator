@@ -11,7 +11,7 @@ import {
   warning,
 } from "./encounters"
 import { type Ability, type Enemy, enemyAt, leader, ordinary } from "./enemies"
-import { direct, distance, Paths } from "./paths"
+import { distance, Paths } from "./paths"
 import { Progress } from "./progress"
 import { batchInterval, overheadRules, type Tuning, waveTotal } from "./rules"
 import { advanceShots, type Shot } from "./shots"
@@ -346,7 +346,7 @@ export class Run {
   }
 
   private attack(enemy: Enemy, car: Simulation, dt: number) {
-    const straight = direct(enemy, car)
+    const straight = this.paths.straight(enemy, car)
     if (enemy.boss) {
       if (enemy.encounter) {
         if (this.time + epsilon < enemy.encounter.transitionUntil) return false

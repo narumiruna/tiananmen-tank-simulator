@@ -3,6 +3,7 @@ import { get } from "./dom"
 import { setupLanguage, translate } from "./i18n"
 import { readPreference, writePreference } from "./preference-storage"
 import { type GameMode, preferences } from "./preferences"
+import { MapMigrationError } from "./save-key"
 import type { createSession } from "./session"
 import { Engine } from "./sound"
 import { setupOptions } from "./survival/options"
@@ -114,7 +115,7 @@ async function play(button: HTMLButtonElement) {
     const survival =
       button === free
         ? undefined
-        : (await import("./survival/mode")).prepareSurvival(button === overhead)
+        : await (await import("./survival/mode")).prepareSurvival(button === overhead)
     if (survival?.needsConfirmation && !(await confirmReplacement())) return
     if (!session) {
       const { createSession } = await import("./session")
@@ -135,6 +136,8 @@ async function play(button: HTMLButtonElement) {
   } catch (cause) {
     if (button !== garage) session?.stop()
     console.error(cause)
+    error.dataset.i18n = cause instanceof MapMigrationError ? "migrationError" : "loadError"
+    translate(menu)
     error.hidden = false
   } finally {
     for (const item of buttons) item.disabled = false

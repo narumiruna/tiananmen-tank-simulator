@@ -20,7 +20,7 @@ test("all nine flags carry the five stars by the pole on both sides as they wave
       const point =
         pole === 0
           ? new T.Vector3(0.83, 22.1, 34 + side)
-          : new T.Vector3(pole + 0.32, 18.87, -99.7 + side)
+          : new T.Vector3(pole + 0.32, 18.87, -142.7 + side)
       ray.set(point, new T.Vector3(0, 0, -side))
       const hit = ray.intersectObject(world.scenery)[0]
       if (!hit?.uv || !(hit.object instanceof T.Mesh)) throw new Error(`Missing flag at ${pole}`)
@@ -92,7 +92,7 @@ test("the pole and cloth fall together without moving the platform or gate flags
     const pole = sample(0, 4, 34)
     const fabric = sample(1, 22, 34)
     const gates = [-52, -46, -40, -34, 34, 40, 46, 52]
-    const flags = gates.map((x) => sample(x + 0.32, 18.87, -99.7))
+    const flags = gates.map((x) => sample(x + 0.32, 18.87, -142.7))
     if (!pole || !fabric || flags.some((flag) => !flag))
       throw new Error("Missing standing landmark")
     if (!world.flagpole.isPole(pole) || world.flagpole.isPole(fabric))
@@ -118,7 +118,7 @@ test("the pole and cloth fall together without moving the platform or gate flags
         visible: pole.parent?.visible && fabric.parent?.visible,
         attached: bounds(pole).intersectsBox(cloth),
         clear: !sample(0, 4, 34) && !sample(1, 22, 34),
-        gate: gates.every((x, i) => sample(x + 0.32, 18.87, -99.7) === flags[i]),
+        gate: gates.every((x, i) => sample(x + 0.32, 18.87, -142.7) === flags[i]),
       })
       world.flagpole.reset()
       frame()

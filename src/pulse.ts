@@ -1,5 +1,5 @@
 import * as T from "three"
-import { burstTextures } from "./burst-textures"
+import { burstTextures, muzzleTexture } from "./burst-textures"
 import { get } from "./dom"
 import { type GameMode, preferences } from "./preferences"
 import type { Surface } from "./surfaces"
@@ -54,7 +54,12 @@ const budgets = {
 }
 
 function sparks() {
-  const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false })
+  const material = new T.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    blending: T.AdditiveBlending,
+  })
   const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, budgets.high.sparks)
   mesh.frustumCulled = false
   const streak = new T.Object3D()
@@ -67,7 +72,7 @@ function sparks() {
   })
   return {
     mesh,
-    update(age: number, alpha: number, finish: Finish, count: number) {
+    update(age: number, alpha: number, finish: Finish, count: number, up: T.Vector3) {
       mesh.visible = alpha > 0
       if (!mesh.visible) return
       mesh.count = count
@@ -76,8 +81,10 @@ function sparks() {
       for (let i = 0; i < count; i++) {
         const { direction, rotation, reach } = rays[i]
         streak.position.copy(direction).multiplyScalar(0.3 + reach * spread)
+        streak.position.addScaledVector(up, -4.9 * age * age)
         streak.quaternion.copy(rotation)
-        streak.scale.set(finish.width, finish.width, reach * finish.length * alpha)
+        const width = finish.width * (0.24 + (i % 3) * 0.09)
+        streak.scale.set(width, width, reach * finish.length * alpha * (1 - spread * 0.72))
         streak.updateMatrix()
         mesh.setMatrixAt(i, streak.matrix)
       }
@@ -88,19 +95,22 @@ function sparks() {
 
 const forward = new T.Vector3(0, 0, 1)
 
-function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
+function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>, muzzle: T.Texture) {
   const launch = new T.Group()
   const impact = new T.Group()
   scene.add(launch, impact)
   function sprite(parent: T.Group, map: T.Texture, color = 0xffffff) {
     const puff = new T.Sprite(
-      new T.SpriteMaterial({ map, color, depthWrite: false, fog: map !== maps.fire }),
+      new T.SpriteMaterial({ map, color, depthWrite: false, fog: map === maps.smoke }),
     )
     parent.add(puff)
     return puff
   }
-  const flash = sprite(launch, maps.fire)
-  flash.position.z = -1.2
+  const flash = sprite(launch, muzzle)
+  flash.position.z = -0.22
+  flash.material.blending = T.AdditiveBlending
+  const plume = sprite(launch, maps.fire, 0xffb770)
+  plume.material.blending = T.AdditiveBlending
   const flare = sprite(impact, maps.fire)
   flare.position.z = 0.55
   const bloom = sprite(impact, maps.smoke, 0xff9839)
@@ -114,12 +124,11 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
   impact.add(ring, spray.mesh)
   const up = new T.Vector3()
   const clouds = Array.from({ length: budgets.high.clouds }, (_, i) => {
-    const vapor = sprite(launch, maps.smoke, i < 4 ? 0xf4f7fc : 0xffdeb0)
+    const vapor = sprite(launch, maps.smoke, i < 4 ? 0xa3afbc : 0x867c70)
     const dust = sprite(impact, maps.smoke, 0xc4af95)
     const angle = i * 2.39996
-    vapor.material.rotation = angle
     dust.material.rotation = -angle
-    return { vapor, dust, x: Math.cos(angle), y: Math.sin(angle) }
+    return { vapor, dust, angle, x: Math.cos(angle), y: Math.sin(angle) }
   })
   let finish: Finish = finishes.masonry
   let began = -Infinity
@@ -135,6 +144,7 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
       launch.visible = true
       impact.visible = false
       flash.material.rotation = Math.random() * 2 * Math.PI
+      plume.material.rotation = -flash.material.rotation
       origin.getWorldPosition(launch.position)
       origin.getWorldQuaternion(launch.quaternion)
     },
@@ -159,8 +169,14 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
       const frame = feedbackFrame(age, reduced)
       const budget = budgets[preferences.shared.effectQuality]
       flash.visible = frame.glowAlpha > 0
-      flash.scale.set(frame.glowSize * 1.32, frame.glowSize, 1)
+      // The core stays at the lip while gases move down the bore axis, not along the camera.
+      const expansion = T.MathUtils.smoothstep(age, 0, 0.15)
+      flash.scale.setScalar(frame.glowSize * (reduced ? 1 : 0.56))
       flash.material.opacity = frame.glowAlpha
+      plume.visible = flash.visible && !reduced
+      plume.position.z = -0.65 - 1.6 * expansion
+      plume.scale.setScalar(frame.glowSize * 0.37)
+      plume.material.opacity = frame.glowAlpha * 0.66
       if (impact.visible) {
         flare.visible = frame.hitAlpha > 0
         flare.scale.setScalar(frame.hitSize * (reduced ? 1 : finish.size))
@@ -170,29 +186,31 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
         bloom.material.opacity = frame.hitAlpha * 0.85
         ring.scale.setScalar(frame.ringSize)
         ring.material.opacity = frame.ringAlpha
-        spray.update(frame.contactAge, frame.sparks, finish, budget.sparks)
+        spray.update(frame.contactAge, frame.sparks, finish, budget.sparks, up)
       }
       const spread = Math.sqrt(frame.tail)
       const contactSpread = Math.sqrt(frame.contactTail)
-      clouds.forEach(({ vapor, dust, x, y }, i) => {
+      clouds.forEach(({ vapor, dust, angle, x, y }, i) => {
         vapor.visible = i < budget.clouds && frame.dustAlpha > 0
         dust.visible = impact.visible && vapor.visible
         if (!vapor.visible) return
         const side = i % 2 ? 1 : -1
         const low = i >= 4
         vapor.position.set(
-          side * (0.55 + spread * (low ? 8.8 : 5.7) + 0.5 * x),
-          low ? -1.85 + spread * 0.55 : spread * (2.3 + y),
-          -1.2 - spread * (1.5 + 2 * y),
+          side * (0.2 + spread * (low ? 6.8 : 3.5) + 0.45 * x),
+          low ? -1.95 + spread * 0.29 : spread * (1.55 + y) + frame.tail,
+          -0.65 - spread * (2.4 + 2.1 * y),
         )
-        vapor.scale.setScalar(2.8 + spread * (5 + x))
-        vapor.material.opacity = frame.dustAlpha * (low ? 0.68 : 1)
+        const size = 1.45 + spread * (4.9 + x)
+        vapor.scale.set(size, size * (low ? 0.42 : 0.93), 1)
+        vapor.material.rotation = low ? 0.08 * y : angle + side * spread
+        vapor.material.opacity = frame.dustAlpha * (low ? 0.39 : 0.75)
         if (!dust.visible) return
         dust.position.set(x, y, 0.45 + (i % 3) * 0.3).multiplyScalar(0.4 + contactSpread * 2.9)
         dust.position.addScaledVector(up, frame.contactTail * 2.2)
         dust.scale.setScalar(1.8 + contactSpread * (3.4 + y))
         dust.material.opacity =
-          frame.dustAlpha * T.MathUtils.smoothstep(frame.contactAge, 0.05, 0.22)
+          0.65 * frame.dustAlpha * T.MathUtils.smoothstep(frame.contactAge, 0.05, 0.22)
       })
       return frame
     },
@@ -202,8 +220,9 @@ function createBurst(scene: T.Scene, maps: ReturnType<typeof burstTextures>) {
 export function createPulse(scene: T.Scene, onContact: (hit: Surface) => void) {
   const reticle = get<SVGSVGElement>("#reticle")
   const maps = burstTextures()
+  const muzzle = muzzleTexture()
   // Up to three bursts overlap at the highest survival rate (1.8/s).
-  const bursts = Array.from({ length: 3 }, () => createBurst(scene, maps))
+  const bursts = Array.from({ length: 3 }, () => createBurst(scene, maps, muzzle))
   const light = new T.PointLight(0xffa445, 0, 13)
   scene.add(light)
   let current = 0

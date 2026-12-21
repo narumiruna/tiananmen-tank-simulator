@@ -43,16 +43,19 @@ function layout() {
 }
 
 export const railings = layout()
+const longestHalfPanel = Math.max(...Object.values(panels).map(({ length }) => length / 2))
 
 export function alongZ(rail: Rail) {
   return rail.kind === "garden" || rail.kind === "bridge" || rail.vertical === true
 }
 
 export function collideWithRails(car: Simulation, body: ReturnType<typeof footprint>) {
+  const reachX = body.halfX + longestHalfPanel
+  const reachZ = body.halfZ + longestHalfPanel
   for (const rail of railings) {
     const dx = rail.x - car.x
     const dz = rail.z - car.z
-    if (Math.abs(dx) > 5.1 || Math.abs(dz) > 5.1 || car.brokenRails.has(rail)) continue
+    if (Math.abs(dx) > reachX || Math.abs(dz) > reachZ || car.brokenRails.has(rail)) continue
     const { length, depth } = panels[rail.kind]
     const vertical = alongZ(rail)
     const w = (vertical ? depth : length) / 2

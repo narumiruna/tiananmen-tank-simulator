@@ -33,7 +33,7 @@ async function openMenu() {
   const options = { disabled: false }
   const itasha = { ...free, focus: vi.fn() }
   const back = { onclick() {} }
-  const error = { hidden: true }
+  const error = { hidden: true, dataset: { i18n: "loadError" } }
   const replace = Object.assign(new EventTarget(), { returnValue: "replace", showModal: vi.fn() })
   const audio = {
     pressed: "true",
@@ -231,6 +231,22 @@ test("a mismatched test run requires a fresh confirmation before starting the se
     replace.showModal.mockClear()
   }
   expect(session.start).toHaveBeenCalledExactlyOnceWith(createSurvival, null, false)
+})
+
+test("a failed map conversion keeps the menu open and distinguishes a preserved save from a load error", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const { free, game, menu, error } = await openMenu()
+  const { MapMigrationError } = await import("../src/save-key")
+  vi.mocked(createSession)
+    .mockRejectedValueOnce(new MapMigrationError())
+    .mockRejectedValueOnce(new Error("offline"))
+  await free.onclick()
+  expect(error.dataset.i18n).toBe("migrationError")
+  expect(error.hidden).toBe(false)
+  expect(menu.hidden).toBe(false)
+  expect(game.hidden).toBe(true)
+  await free.onclick()
+  expect(error.dataset.i18n).toBe("loadError")
 })
 
 test("a failed load keeps the menu usable and permits a retry", async () => {

@@ -2035,13 +2035,13 @@ test("nearby zombies remain visible around the player arrow", async ({ page }) =
   })
   await expect.poll(() => colors([0, 0])).toEqual([red])
 
-  // In the southeast corner the dot falls outside the terrain but inside the rim.
+  // The local map stays centered on the tank after leaving the starting area.
   await page.evaluate(() => {
     Object.assign(window.car, { x: 82, z: 125 })
     Object.assign(window.run.enemies[0], { x: 83, z: 126 })
   })
   const diagonal = 26 / Math.SQRT2
-  await expect.poll(() => colors([82 * 1.17 + diagonal, 112 * 1.17 + diagonal])).toEqual([red])
+  await expect.poll(() => colors([diagonal, diagonal])).toEqual([red])
 })
 
 test("map range, wave 5 mutual defeat and best score after reload", async ({ page }) => {
@@ -2065,7 +2065,12 @@ test("map range, wave 5 mutual defeat and best score after reload", async ({ pag
       const c = canvas.getContext("2d")
       if (!c) throw new Error("Missing map context")
       const rgb = (x: number, z: number) => {
-        const pixel = c.getImageData(210 + 1.17 * x, 210 + 1.17 * (z - 13), 1, 1).data
+        const pixel = c.getImageData(
+          210 + 1.17 * (x - window.car.x),
+          210 + 1.17 * (z - window.car.z),
+          1,
+          1,
+        ).data
         return Array.from(pixel.slice(0, 3))
       }
       return [rgb(45, 12), rgb(0, 60), rgb(-60, 12), rgb(55, 12)]

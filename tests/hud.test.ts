@@ -41,11 +41,26 @@ function setupHud() {
   const speed = { textContent: "0" }
   const meter = { style: { width: "5%" } }
   const arc = vi.fn<(x: number, y: number, r: number) => void>()
+  const translate = vi.fn()
+  const rotate = vi.fn()
+  const drawImage = vi.fn()
+  const fillRect = vi.fn()
   const context = new Proxy(
-    { arc, createLinearGradient: () => ({ addColorStop() {} }) },
+    {
+      arc,
+      translate,
+      rotate,
+      drawImage,
+      fillRect,
+      createLinearGradient: () => ({ addColorStop() {} }),
+    },
     { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
   )
   const canvas = { getContext: () => context }
+  const backdrop = new Proxy(
+    { moveTo: vi.fn(), lineTo: vi.fn(), translate: vi.fn() },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  )
   const elements = new Map<string, object>([
     ["#bookHud", book],
     ["#bookProgress", progress],
@@ -58,15 +73,15 @@ function setupHud() {
   ])
   vi.stubGlobal("document", {
     querySelector: (selector: string) => elements.get(selector),
-    createElement: () => canvas,
+    createElement: () => ({ getContext: () => backdrop }),
   })
   const hud = instruments()
   const labels = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-  const draw = (car: Simulation, run?: Run, cooldown?: number) => {
-    hud(car, 0, labels, run, cooldown)
+  const draw = (car: Simulation, run?: Run, cooldown?: number, angle = 0) => {
+    hud(car, angle, labels, run, cooldown)
     return [gear.textContent, speed.textContent, meter.style.width]
   }
-  return { draw, arc, book, progress, state }
+  return { draw, arc, book, progress, state, translate, rotate, drawImage, fillRect, backdrop }
 }
 
 test("the book ring refills while the countdown rounds up until the throw is ready", () => {
@@ -99,7 +114,7 @@ test("the minimap removes only the fallen streetlight and restores it on reset",
     const { x, z } = lamps[index]
     arc.mockClear()
     draw(car)
-    return arc.mock.calls.some(([px, py]) => px === x * 1.17 && py === (z - 13) * 1.17)
+    return arc.mock.calls.some(([px, py]) => px === (x - car.x) * 1.17 && py === (z - car.z) * 1.17)
   }
   expect(marked(0)).toBe(true)
   car.breakLamp(0)
@@ -132,6 +147,75 @@ test.each([3.3, 6, 10, 20, 26 / 1.17, 30, 44.99])(
     }
   },
 )
+
+test("the north-up map follows the car across districts independently of both headings", () => {
+  const { draw, translate, rotate, drawImage, backdrop } = setupHud()
+  const car = Object.assign(new Simulation(), { x: 1195.7, z: -40.4, heading: -0.7 })
+  const run = new Run()
+  draw(car, run, 0, 1.23)
+  expect(backdrop.translate).toHaveBeenCalledWith(-car.x, -car.z)
+  expect(backdrop.lineTo).toHaveBeenCalledWith(car.x, car.z)
+  expect(translate.mock.calls).toEqual([[210, 210]])
+  expect(rotate.mock.calls).toEqual([[1.23], [-0.7]])
+  drawImage.mockClear()
+  backdrop.lineTo.mockClear()
+  car.x += 9
+  car.z -= 5
+  draw(car, run)
+  expect(backdrop.lineTo).not.toHaveBeenCalled()
+  expect(drawImage.mock.calls[0].slice(1)).toEqual([-256 - 9 * 1.17, -256 + 5 * 1.17])
+  car.x = -2004.5
+  car.z = -64.7
+  draw(car, run)
+  expect(backdrop.translate).toHaveBeenCalledWith(-car.x, -car.z)
+  expect(backdrop.moveTo).toHaveBeenCalledWith(car.x, car.z)
+  expect(translate.mock.calls).toEqual(Array(3).fill([210, 210]))
+})
+
+test("the 45 m warning, close dot and overlap stay centered well outside the plaza", () => {
+  const { draw, arc } = setupHud()
+  const car = Object.assign(new Simulation(), { x: 1754, z: -40 })
+  const run = new Run()
+  run.enemies = [0, 3, -45, 45.01].map((dz) =>
+    enemyAt({ x: car.x, z: car.z + dz }, car, 1, 0, Math.random, "walker"),
+  )
+  draw(car, run)
+  const dots = arc.mock.calls.filter(([, , r]) => r === 6).map(([x, y]) => [x, y])
+  expect(dots).toEqual([
+    [0, 26],
+    [0, -45 * 1.17],
+    [0, 0],
+  ])
+})
+
+test("boss and supply markers retain their bearing at the rim and respect invisibility", () => {
+  const { draw, fillRect, translate, rotate } = setupHud()
+  const car = Object.assign(new Simulation(), { x: -1200, z: 100 })
+  const run = new Run(Math.random, true)
+  const boss = enemyAt({ x: 0, z: -400 }, car, 35, 0, Math.random, "runner", "phantom")
+  if (!boss.encounter) throw new Error("Missing encounter")
+  run.enemies.push(boss)
+  run.progress.supplies.push(
+    { kind: "repair", x: car.x - 600, z: car.z },
+    { kind: "ammo", x: car.x, z: car.z + 400 },
+    { kind: "repair", x: car.x + 40, z: car.z },
+  )
+  draw(car, run)
+  expect(fillRect).toHaveBeenCalledWith(-157 - 5, -12, 10, 24)
+  expect(fillRect).toHaveBeenCalledWith(-10, 157 - 9, 20, 18)
+  expect(fillRect).toHaveBeenCalledWith(40 * 1.17 - 5, -12, 10, 24)
+  const [x, y] = translate.mock.calls[1]
+  expect(Math.hypot(x, y)).toBeCloseTo(157)
+  expect(x).toBeCloseTo((12 / 13) * 157)
+  expect(y).toBeCloseTo((-5 / 13) * 157)
+  expect(rotate).toHaveBeenCalledWith(Math.atan2(12, 5))
+  boss.encounter.hiddenUntil = 10
+  translate.mockClear()
+  rotate.mockClear()
+  draw(car, run)
+  expect(translate.mock.calls).toEqual([[210, 210]])
+  expect(rotate).not.toHaveBeenCalledWith(Math.atan2(12, 5))
+})
 
 test.each([-1, 1])("gear changes when reversing at a displayed 1 km/h (sign %i)", (sign) => {
   const { draw: read } = setupHud()

@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises"
-import { Box3, InstancedMesh, Mesh, Texture, Vector3 } from "three"
+import { Box3, DataTexture, InstancedMesh, Mesh, Texture, Vector3 } from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { afterEach, expect, test, vi } from "vitest"
 import { Simulation } from "../src/game"
 import { verticalAim } from "../src/input"
-import { createVehicle } from "../src/vehicle"
+import { createVehicle, weather } from "../src/vehicle"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -21,6 +21,39 @@ test("vertical aim uses the full range on each side of neutral and ignores free 
     expect(verticalAim({ aiming: true, height })).toBeCloseTo(aim)
     expect(verticalAim({ aiming: false, height })).toBe(0)
   }
+})
+
+test("the welded casting keeps the stock bounds and barrel UVs and releases its maps", async () => {
+  const file = await readFile("public/models/kestrel.glb")
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "")
+  function enamel(part: string) {
+    const mesh = scene
+      .getObjectByName(part)
+      ?.children.find((node) => node instanceof Mesh && node.material.name === "Sage enamel")
+    if (!(mesh instanceof Mesh)) throw new Error(`Missing enamel on ${part}`)
+    return mesh
+  }
+  const bounds = new Box3().setFromObject(scene, true)
+  const barrel = enamel("BarrelPaint")
+  const uv = barrel.geometry.getAttribute("uv").clone()
+  const patina = new Texture()
+  weather(scene, patina)
+  expect(new Box3().setFromObject(scene, true)).toEqual(bounds)
+  expect(barrel.geometry.getAttribute("uv").array).toEqual(uv.array)
+  const hull = enamel("HullPaint").material
+  const turret = enamel("TurretPaint").material
+  expect(turret.map).not.toBe(hull.map)
+  expect(barrel.material.map).toBe(hull.map)
+  const dispose = vi.fn()
+  for (const m of [turret, hull]) {
+    expect(m.roughnessMap).toBeInstanceOf(DataTexture)
+    expect(m.roughnessMap).toBe(m.metalnessMap)
+    expect(m.bumpMap).toBe(m.roughnessMap)
+    m.map.addEventListener("dispose", dispose)
+    m.roughnessMap.addEventListener("dispose", dispose)
+  }
+  patina.dispose()
+  expect(dispose).toHaveBeenCalledTimes(4)
 })
 
 test("mud tints running gear independently and leaves the hull clean", async () => {

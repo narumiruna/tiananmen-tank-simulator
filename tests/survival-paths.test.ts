@@ -1,11 +1,11 @@
 import { expect, test } from "vitest"
-import { clear, maxSpeed, Simulation } from "../src/game"
+import { clear, maxSpeed, monumentZ, Simulation } from "../src/game"
 import { direct, distance, Paths } from "../src/survival/paths"
 import { value } from "../src/survival/rules"
 
 // An unobstructed line between rounded grid positions can still clip a corner.
 test.each([
-  [0, 50, -29.85, 117.48], // monument
+  [0, monumentZ - 35, -29.85, monumentZ + 32.48], // monument
   [-34, -46, -20.94, 16.89], // north end of the west garden
   [44, 16, -11.79, -25.13], // south end of the east garden
   [-26, -94, 32.18, -55.36], // bridge approach
@@ -61,7 +61,7 @@ test.each(frameRates)("bridge waypoints preserve two seconds of travel at %i FPS
 
 test.each([
   [38, 32, 38, -48], // east garden
-  [0, 50, 0, 120], // monument
+  [0, monumentZ - 35, 0, monumentZ + 35], // monument
   [52, -36, 13, -94], // narrow bridge
 ])("pursuit from (%i,%i) to (%i,%i) takes the same time within one frame", (x, z, px, pz) => {
   const paths = new Paths()
@@ -81,6 +81,47 @@ test.each([
     return steps / fps
   })
   expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(0.1 + 1e-9)
+})
+
+test.each([
+  [-2004, -64, 1762, 752, 5000], // Xidan to Chongwenmen
+  [1762, 752, -2012, 758, 4100], // southern ring past Qianmen
+  [-1258, -34, -958, 288, 700], // winding approach to a 12 m hutong
+  [0, 454, 0, 610, 300], // memorial hall
+  [-26, -114, 26, -114, 145], // two separate bridge decks
+])("routes from (%i,%i) to (%i,%i) without a shortcut through a block", (x, z, px, pz, budget) => {
+  const paths = new Paths()
+  const player = { x: px, z: pz }
+  paths.follow(player)
+  expect(direct({ x, z }, player)).toBe(false)
+  const times = [10, 60].map((fps) => {
+    const enemy = { x, z, heading: 0 }
+    const step = 5.8 / fps
+    let steps = 0
+    while (steps * step < budget && distance(enemy, player) > 3.3) {
+      const before = { ...enemy }
+      paths.move(enemy, player, step, paths.straight(enemy, player))
+      if (!clear(enemy.x, enemy.z, 0)) throw new Error(`Blocked at ${enemy.x}, ${enemy.z}`)
+      if (distance(enemy, before) > step + 1e-9) throw new Error("Exceeded move budget")
+      steps++
+    }
+    expect(distance(enemy, player)).toBeLessThanOrEqual(3.3)
+    return steps / fps
+  })
+  expect(Math.abs(times[1] - times[0])).toBeLessThanOrEqual(0.1 + 1e-9)
+})
+
+test("a distant survivor turns back when the player returns across districts", () => {
+  const paths = new Paths()
+  const enemy = { x: 1198, z: -186, heading: 0 }
+  const player = { x: -2004, z: -64 }
+  paths.follow(player)
+  paths.move(enemy, player, 65, paths.straight(enemy, player))
+  expect(enemy.z).toBeGreaterThan(-130)
+  Object.assign(player, { x: 1198, z: -316 })
+  paths.follow(player)
+  paths.move(enemy, player, 210, paths.straight(enemy, player))
+  expect(distance(enemy, player)).toBeLessThanOrEqual(3.3)
 })
 
 test("the speed rank changes driving speed only when supplied by survival", () => {

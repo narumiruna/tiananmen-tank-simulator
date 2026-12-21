@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { expect, test, vi } from "vitest"
 import {
   contact,
+  lamps,
   limits,
   monumentZ,
   Simulation,
@@ -12,6 +13,7 @@ import {
   trackOffset,
 } from "../src/game"
 import { createPedestrians, plazaWalks } from "../src/pedestrians"
+import { groundAt } from "../src/terrain"
 
 function drive(car: Simulation, seconds: number, forward: number, turn = 0) {
   const crushed: number[] = []
@@ -144,10 +146,13 @@ test("plaza walks stay outside the garden enclosures and hall steps", () => {
   for (const route of plazaWalks) {
     const points = route.getSpacedPoints(400)
     expect(route.getLength()).toBeGreaterThan(250)
+    expect(Math.max(...points.map((p) => p.z))).toBeGreaterThan(monumentZ + 20)
     for (const point of points) {
       const inEnclosure =
         point.z > -37.5 && point.z < 17.5 && Math.abs(point.x) > 30.2 && Math.abs(point.x) < 42.5
       expect(inEnclosure).toBe(false)
+      expect(groundAt(point.x, point.z, 0).height).toBe(0)
+      expect(lamps.some((p) => Math.hypot(p.x - point.x, p.z - point.z) < 1)).toBe(false)
       expect(Math.abs(point.x)).toBeLessThan(84)
     }
   }

@@ -13,7 +13,7 @@ export const gardenZ = -10
 export const riverBeds = [-1, 1].flatMap((side) =>
   [7.25, 19.5, 39.5].map((x) => ({ x: side * x, z: -90, width: x === 39.5 ? 14 : 4.7 })),
 )
-export const bridgeNorth = -98
+export const bridgeNorth = -119
 export const bridgeSouth = -79.5
 export const bridgeLength = bridgeSouth - bridgeNorth
 export const bridges = [-26, -13, 0, 13, 26].map((x) => ({ x, width: x === 0 ? 9.9 : 6.2 }))
@@ -22,7 +22,7 @@ export const approachWidth = 60
 export const flagZ = 34
 export const flagBaseSize = 9
 export const flagPoleRadius = 0.136
-export const monumentZ = 85
+export const monumentZ = 299
 export const monumentBaseSize = 20
 export const monumentCore = { width: 12, length: 12 * 0.77 }
 export const flagSteps = { count: 4, rise: 0.3, run: 0.3 }
@@ -31,10 +31,10 @@ export const hallSteps = {
   count: 9,
   rise: 0.33,
   run: 0.48,
-  start: 85.5,
+  start: 226,
   depth: 9,
-  z: 33,
-  length: 92,
+  z: 255,
+  length: 150,
 }
 
 export function deckHeight(z: number) {
@@ -74,7 +74,11 @@ function plazaHeight(x: number, z: number, smooth: boolean) {
     return depth < gardenBed.edge ? gardenBed.curb : gardenBed.soil
   }
   const side = Math.abs(x)
-  if (side >= hallSteps.start && Math.abs(z - hallSteps.z) <= hallSteps.length / 2)
+  if (
+    side >= hallSteps.start &&
+    side <= hallSteps.start + hallSteps.depth &&
+    Math.abs(z - hallSteps.z) <= hallSteps.length / 2
+  )
     return elevation(hallSteps, side - hallSteps.start, smooth)
   if (side > monumentBaseSize / 2) return 0
   const flag = flagBaseSize / 2 - Math.max(side, Math.abs(z - flagZ))
