@@ -11,7 +11,7 @@ import {
   startZ,
   trackOffset,
 } from "../src/game"
-import { bridgeSouth, deckHeight, monumentCore } from "../src/terrain"
+import { bridgeSouth, deckHeight, hallSteps, monumentCore } from "../src/terrain"
 
 const north = { forward: 1, turn: 0, brake: false }
 const east = { forward: 0, turn: 1, brake: false }
@@ -126,13 +126,13 @@ test.each([10, 60, 144])("a clear diagonal past the pole does not drift at %i FP
   expect(car.left).toBeCloseTo(maxSpeed, 9)
 })
 
-test("diagonal input slides along the map border and can turn away", () => {
+test("diagonal input slides along the hall wall and can turn away", () => {
   const edge = limits.east - footprint(Math.PI / 4).halfX
-  const car = Object.assign(new Simulation(), { x: edge - 0.1 })
+  const car = Object.assign(new Simulation(), { x: edge - 0.1, z: hallSteps.z })
   car.stepOverhead({ ...north, turn: 1 }, 1, vi.fn())
   expect(car.x).toBeCloseTo(edge, 5)
   expect(car.ground.height).toBeGreaterThan(0)
-  expect(car.z).toBeCloseTo(startZ - maxSpeed / Math.SQRT2)
+  expect(car.z).toBeCloseTo(hallSteps.z - maxSpeed / Math.SQRT2)
   car.stepOverhead({ ...east, turn: -1 }, 0.25, vi.fn())
   expect(car.x).toBeCloseTo(edge - maxSpeed / 4, 5)
 })
@@ -168,6 +168,22 @@ test("the avenue rails fall but the narrow bridge edge still blocks travel", () 
   car.stepOverhead({ ...north, forward: -1 }, 2, vi.fn())
   expect(car.z).toBeGreaterThan(bridgeSouth)
   expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+})
+
+test("Wangfujing turns north past the bridge latitude but stops at the street edge", () => {
+  const car = Object.assign(new Simulation(), { x: 1180, z: -40 })
+  car.stepOverhead(east, 1.5, vi.fn())
+  expect(car.x).toBeCloseTo(1198, 8)
+  car.stepOverhead(north, 8, vi.fn())
+  expect(car.z).toBeCloseTo(-136, 8)
+  expect(car.speed).toBe(maxSpeed)
+  car.stepOverhead(east, 2, vi.fn())
+  expect(car.x).toBeGreaterThan(1204)
+  expect(car.speed).toBe(0)
+  expect(clear(car.x, car.z, car.heading)).toBe(true)
+  expect(clear(car.x + 0.00001, car.z, car.heading)).toBe(false)
+  car.stepOverhead({ ...east, turn: -1 }, 0.25, vi.fn())
+  expect(car.speed).toBe(maxSpeed)
 })
 
 test("strafing across the plaza flattens flowers and knocks down a streetlight", () => {

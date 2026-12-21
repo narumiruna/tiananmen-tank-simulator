@@ -1,36 +1,26 @@
 import { Vector3 } from "three"
 import type { GameCamera } from "../camera"
-import type { Position, Simulation } from "../game"
+import type { Simulation } from "../game"
 import type { controls } from "../input"
-import { groundAt, monumentCore, monumentZ } from "../terrain"
+import { clearShot, streetClear } from "../occlusion"
+import { groundAt } from "../terrain"
 import type { Enemy } from "./enemies"
 import { size } from "./figures"
 import { shotLifetime, shotSpeed } from "./shots"
-
-// Test the segment against the solid core, not the wider pathfinding clearance.
-function crossesMonument(from: Position, to: Position) {
-  const w = monumentCore.width / 2
-  const d = monumentCore.length / 2
-  if (Math.min(from.x, to.x) > w || Math.max(from.x, to.x) < -w) return false
-  if (Math.min(from.z, to.z) > monumentZ + d || Math.max(from.z, to.z) < monumentZ - d) return false
-  // The remaining separating axis is perpendicular to the shot.
-  const dx = to.x - from.x
-  const dz = to.z - from.z
-  return Math.abs(from.x * dz - (from.z - monumentZ) * dx) <= w * Math.abs(dz) + d * Math.abs(dx)
-}
 
 type AimView = Pick<
   ReturnType<typeof controls>["view"],
   "aiming" | "overhead" | "cursor" | "aimX" | "aimY" | "aimSource" | "aimTime"
 >
 
-function eligible(car: Simulation, enemy: Enemy, overhead: boolean) {
+function eligible(car: Simulation, enemy: Enemy, overhead: boolean, camera: GameCamera) {
   const squared = (enemy.x - car.x) ** 2 + (enemy.z - car.z) ** 2
   return (
     enemy.hp > 0 &&
     squared > 0 &&
     (!overhead || squared <= (shotSpeed * shotLifetime + size(enemy)) ** 2) &&
-    !crossesMonument(car, enemy)
+    clearShot(car, enemy.x, enemy.z) &&
+    (overhead || streetClear(camera.position, enemy.x, enemy.z))
   )
 }
 
@@ -90,7 +80,7 @@ export class AimAssist {
     if (
       this.locked &&
       (!enemies.includes(this.locked) ||
-        !eligible(car, this.locked, overhead) ||
+        !eligible(car, this.locked, overhead, camera) ||
         (overhead && !Number.isFinite(offset(this.locked))))
     ) {
       this.locked = undefined
@@ -100,9 +90,9 @@ export class AimAssist {
       if (stickHeld || now - aimTime < 80) return
       let best = 1
       for (const enemy of enemies) {
-        if (enemy === this.released || !eligible(car, enemy, overhead)) continue
+        if (enemy === this.released) continue
         const score = offset(enemy)
-        if (score > best) continue
+        if (score > best || !eligible(car, enemy, overhead, camera)) continue
         this.locked = enemy
         best = score
       }

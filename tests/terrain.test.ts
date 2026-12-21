@@ -7,7 +7,7 @@ import { clear, flagZ, lamps, limits, maxSpeed, monumentZ, Simulation } from "..
 import { createGardenSoil } from "../src/garden-soil"
 import { createLampMeshes } from "../src/lamp-mesh"
 import { createRailMeshes } from "../src/rail-mesh"
-import { bridgeSouth, bridges, deckHeight, groundAt } from "../src/terrain"
+import { bridgeNorth, bridgeSouth, bridges, deckHeight, groundAt, hallSteps } from "../src/terrain"
 
 function start(x: number, z: number, heading = 0) {
   return Object.assign(new Simulation(), { x, z, heading })
@@ -26,8 +26,12 @@ test.each(bridges)("drive up and down the bridge at x=$x, then back onto the ave
   const broken = [...car.brokenRails.keys()]
   expect(broken.length).toBeGreaterThan(0)
   expect(broken.every((rail) => rail.kind === "avenue")).toBe(true)
-  drive(car, 0.5)
-  expect(car.ground.height).toBeGreaterThan(0.64)
+  const crest = (bridgeNorth + bridgeSouth) / 2
+  expect(car.speed).toBe(maxSpeed)
+  drive(car, (car.z - crest) / maxSpeed)
+  expect(car.z).toBeCloseTo(crest, 5)
+  expect(car.ground.height).toBeCloseTo(0.66, 5)
+  expect(car.ground.tilt).toBeCloseTo(0, 5)
   drive(car, 2)
   expect(car.z).toBeCloseTo(limits.north, 5)
   expect(car.speed).toBe(0)
@@ -35,11 +39,24 @@ test.each(bridges)("drive up and down the bridge at x=$x, then back onto the ave
   const camera = new T.PerspectiveCamera(47, 16 / 9)
   positionCamera(camera, car, Math.PI, { high: false, zoom: 1, height: 0 })
   expect(camera.position.toArray().every(Number.isFinite)).toBe(true)
-  expect(camera.position.z).toBeGreaterThan(-98)
-  drive(car, 6, -1)
+  expect(camera.position.z).toBeGreaterThan(-141)
+  drive(car, 9.5, -1)
   expect(car.z).toBeGreaterThan(-70)
   expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
   expect([...car.brokenRails.keys()]).toEqual(broken)
+})
+
+test.each([-1, 1])("the riverbank blocks side %i outside the bridge approaches", (side) => {
+  for (const x of [31, 99, 170]) {
+    const car = start(side * x, -60)
+    drive(car, 3)
+    expect(car.z).toBeCloseTo(-70.6, 5)
+    expect(car.speed).toBe(0)
+    expect(clear(car.x, car.z, car.heading)).toBe(true)
+    expect(clear(car.x, -70.601, car.heading)).toBe(false)
+    drive(car, 1, -1)
+    expect(car.z).toBeGreaterThan(-70)
+  }
 })
 
 test("the riverbank and deck edges still stop the vehicle after the rail falls", () => {
@@ -335,6 +352,13 @@ test.each(rates)(
   },
 )
 
+test.each([-1, 1])("the extended lamp row on side %i can fall beside the monument", (side) => {
+  const car = start(46 * side, monumentZ + 6)
+  drive(car, 3)
+  expect(car.speed).toBe(maxSpeed)
+  expect([...car.brokenLamps.keys()].map((i) => lamps[i])).toEqual([{ x: car.x, z: 290 }])
+})
+
 test("restoring a pose only breaks a lamp if the body overlaps its round base", () => {
   const car = start(48.15, 50.45)
   car.collideWithScenery()
@@ -344,6 +368,37 @@ test("restoring a pose only breaks a lamp if the body overlaps its round base", 
   expect(clear(car.x, car.z, car.heading)).toBe(true)
   car.collideWithScenery()
   expect([...car.brokenLamps.keys()]).toEqual([lamp])
+})
+
+test("blackout lamps stay dark and lit globes lose their glow and pool on impact", () => {
+  const car = start(46, 57)
+  const scenery = new T.Group()
+  const lights = createLampMeshes(scenery, car)
+  const glow = scenery.getObjectByName("Plaza lamp light")
+  if (!(glow instanceof T.InstancedMesh)) throw new Error("Missing lamp light batch")
+  const stride = glow.count / lamps.length
+  function lit(index: number) {
+    const pose = new T.Matrix4()
+    let count = 0
+    for (let i = 0; i < stride; i++) {
+      glow.getMatrixAt(index * stride + i, pose)
+      if (pose.elements[0] > 0) count++
+    }
+    return count
+  }
+  expect(lamps.some((_, index) => !lit(index))).toBe(true)
+  expect(lit(lamp)).toBe(stride)
+  const ray = new T.Raycaster(new T.Vector3(46, 13.2, 57), new T.Vector3(0, 0, -1))
+  const first = ray.intersectObject(scenery)[0]
+  expect(first.object).toBe(lights.mesh)
+  expect(first.instanceId).toBe(lamp)
+  expect(ray.intersectObject(glow)).toHaveLength(0)
+  car.breakLamp(lamp)
+  lights.update(0, false)
+  expect(lit(lamp)).toBe(0)
+  car.reset()
+  lights.reset()
+  expect(lit(lamp)).toBe(stride)
 })
 
 test.each([false, true])(
@@ -368,6 +423,17 @@ test.each([false, true])(
     expect(first()).toBe(lamp)
   },
 )
+
+test("a diagonal hull just clears the monument corner until the track side touches", () => {
+  const heading = Math.PI / 4
+  for (const gap of [0.001, -0.001]) {
+    const offset = (1.75 + gap) / Math.SQRT2
+    const x = 6 + offset
+    const z = monumentZ + 4.62 + offset
+    expect(clear(x, z, heading)).toBe(gap > 0)
+    expect(clear(x, z, -heading)).toBe(false)
+  }
+})
 
 test.each(rates)("climb the monument steps, stop at the core and reverse at %i FPS", (fps) => {
   for (const heading of [0, Math.PI / 6]) {
@@ -468,28 +534,38 @@ test("drive across the flag platform beside the pole and descend on the opposite
 test.each([-1, 1])(
   "climb hall %i to its landing and back down without crossing the colonnade",
   (side) => {
-    const car = start(78 * side, 33, (side * Math.PI) / 2)
+    const { start: foot, depth, z, length } = hallSteps
+    const car = start((foot - 7.5) * side, z, (side * Math.PI) / 2)
     drive(car, 2)
     expect(car.ground.roll * side).toBeGreaterThan(0)
     expect(car.ground.tilt).toBeCloseTo(0)
     drive(car, 1)
-    expect(car.x * side + 3.05).toBeCloseTo(94.5, 5)
+    expect(car.x * side + 3.05).toBeCloseTo(foot + depth, 5)
     expect(car.speed).toBe(0)
     expect(car.ground.height).toBeCloseTo(2.97)
     const camera = new T.PerspectiveCamera(47, 16 / 9)
     positionCamera(camera, car, -car.heading, { high: false, height: 0, zoom: 1 })
-    expect(camera.position.x * side).toBeLessThanOrEqual(94.5)
+    expect(camera.position.x * side).toBeLessThanOrEqual(foot + depth)
     drive(car, 3, -1)
     expect(car.ground.height).toBe(0)
-    expect(clear(side * 90, 80, 0)).toBe(false)
-    expect(clear(side * 90, -14, 0)).toBe(false)
+    const middle = side * (foot + depth / 2)
+    expect(clear(middle, z + length / 2 + 1, 0)).toBe(false)
+    expect(clear(middle, z - length / 2 - 1, 0)).toBe(false)
   },
 )
 
 test("track prints use individual treads, not the vehicle's smoothed incline", () => {
   expect(groundAt(0, flagZ + 4.4, 0.105).height).toBeCloseTo(0.3)
   expect(groundAt(0, monumentZ + 9.2, 0.105).height).toBeCloseTo(0.76)
-  expect(groundAt(-86.5, 33, 0.105).height).toBeCloseTo(0.99)
+  expect(groundAt(-hallSteps.start - 1, hallSteps.z, 0.105).height).toBeCloseTo(0.99)
+})
+
+test.each([-1, 1])("hall %i does not raise streets beyond the landing", (side) => {
+  for (const x of [245, 1024]) {
+    const car = start(side * x, hallSteps.z, Math.PI / 6)
+    expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+    expect(groundAt(car.x, car.z, 0.105).height).toBe(0)
+  }
 })
 
 test("an angled body can pass a garden corner when only its bounding box overlaps", () => {

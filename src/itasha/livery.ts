@@ -67,7 +67,7 @@ function shellGeometry(source: T.BufferGeometry, sheet: "body" | "upper") {
   return geometry.setAttribute("uv1", uv)
 }
 
-function wrap(mesh: PaintedMesh, texture: T.CanvasTexture, column: number) {
+function wrap(mesh: PaintedMesh, texture: T.CanvasTexture, column: number, night: boolean) {
   // Reuse the first wheel's UVs on each side. Studio meshes supply their
   // column directly, while gameplay draws a whole row of six instances.
   const material = mesh.material.clone()
@@ -105,11 +105,22 @@ function wrap(mesh: PaintedMesh, texture: T.CanvasTexture, column: number) {
         #include <map_fragment>
       `,
       )}`
+    if (night) {
+      // Diffuse bounce on the printed layer keeps decals readable in the
+      // moonlit shade. Apply it before occlusion, with the same mud tint.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <lights_fragment_end>",
+        `
+        #include <lights_fragment_end>
+        if (paintUV.x >= 0.0) reflectedLight.indirectDiffuse += 0.105 * ink.a * ink.rgb;
+      `,
+      )
+    }
   }
   mesh.material = material
 }
 
-export function createLivery(model: T.Group) {
+export function createLivery(model: T.Group, night = false) {
   const originals = new Map<
     PaintedMesh,
     { slot: number; sheet: Sheet; geometry: T.BufferGeometry; material: T.MeshStandardMaterial }
@@ -179,7 +190,7 @@ export function createLivery(model: T.Group) {
             geometries.set(key, wrapped)
           }
           mesh.geometry = wrapped
-          wrap(mesh, texture, slot % wheelsPerSide)
+          wrap(mesh, texture, slot % wheelsPerSide, night)
         }
         changed = "all"
       }

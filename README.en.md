@@ -2,7 +2,9 @@
 
 [正體中文](README.md) · **English** · [日本語](README.jp.md)
 
-[tiananmen-tank-simulator](https://github.com/narumiruna/tiananmen-tank-simulator) is a third-person driving game built with Three.js. Take the Kestrel 27, an original tracked vehicle, into Endless Survival or explore the square in Free Mode. Try crushing a crate or a traffic cone with just one track. The scene draws on photographs and maps of the square, with shorter distances between landmarks. The game does not recreate a historical vehicle or event.
+[tiananmen-tank-simulator](https://github.com/narumiruna/tiananmen-tank-simulator) is a third-person driving game built with Three.js. Drive the Kestrel 27, an original tracked vehicle, from Tiananmen Square into central Beijing during a nighttime blackout. Take on Endless Survival or try crushing a crate or a traffic cone with just one track in Free Mode. The game does not recreate a historical vehicle or event.
+
+All three modes share the same map. Drive east along Chang’an Avenue from Xidan past the Wangfujing intersection to Dongdan, about 3.76 km. Turn south to Chongwenmen, head west past Qianmen, then return to Xidan via Xuanwumen. Roads on both sides of the square connect to this loop.
 
 ## Play locally
 
@@ -16,6 +18,8 @@ npm run dev
 Open the URL that Vite prints. To preview the production build, run `npm run build`, then `npm start`.
 
 **Main menu:** **Survival Mode** and **Overhead Survival** keep separate saves and best scores. Choose either mode to resume its last run or start at wave 1 if there is no save. In **Free Mode**, you have unlimited ammo and there are no zombies or upgrades. Choose **Garage** to preview, apply, or create designs for the Kestrel 27. During play, you can return to the main menu from the pause menu.
+
+The first time you load a valid save from the old square, the game uses landmarks to place you on the new map. It saves your progress separately and keeps the original save intact.
 
 If you hold `Esc` to open the pause menu, the game stays paused. Release `Esc` and press it again to resume.
 
@@ -47,11 +51,11 @@ In either survival mode, push the right stick to aim manually. Release it to ass
 
 ## Endless Survival
 
-In both modes, you drive the Kestrel 27 with your active design through the same 3D model of Tiananmen Square. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
+In both modes, you drive the Kestrel 27 with your active design through the square and surrounding streets. The waves, bosses, experience points (XP), upgrade menu, and repairs are the same.
 
 - When they stop to attack, Walkers alternate hands to grab, Runners crouch and pounce, and Brutes slam both fists down. An Exploder’s shoulders swell before it bursts in orange and yellow. Spitters open their mouths to launch acid. Drive out of the warning circle to dodge it. Reduced motion keeps a smaller pose change to signal each attack.
 - In both survival modes, zombies killed by driving into them fall in the direction of impact. Kills count immediately. Reduced motion skips the fall.
-- Defeat the boss to clear each wave. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 game units, and a red diamond marks the boss. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
+- Defeat the boss to clear each wave. Surviving zombies keep chasing you during the six seconds between waves. On the minimap, red dots mark regular zombies within 45 m, and a red diamond marks the boss. White triangles at the edge point toward the boss or supplies when they’re far away. When zombies get close, their dots sit just outside your arrow to show their direction rather than their exact distance.
 - Armor recovers over time. Drive over a repair kit with a green cross to restore 25 armor.
 - Each book explosion deals 500 base damage within 15 m. The white cat takes half damage. Bosses are immune while invisible, reviving, or changing Red Sun phases. Aim at an enemy to target the ground at its feet. The book does not track moving enemies.
 - **Ammo is unlimited by default.** No ammo boxes spawn, no ammo upgrades are offered, and the HUD omits the ammo row. In **Game Options** → **Survival Mode**, expand **Survival rules** for a read-only summary. **Limit ammo** takes effect the next time you enter this mode from the main menu, restart, or retry. With the limit on, you spend ammo and recover it over time. A yellow-striped ammo box restores 3 rounds. Even with no ammo, you can still drive, crush zombies, and collect supplies.
@@ -143,7 +147,7 @@ When you resume in any driving mode, crates and traffic cones under the tracks a
 
 **Bridges and railings:** Face north, line up with any Golden Water Bridge, and drive through the railing on Chang’an Avenue. The vehicle follows the slope of the bridge. Near the gate tower, press **S** to back down. Along the avenue, flower beds, monument, and bridges, only the railing sections you hit fall over. You still cannot drive into the river or gate tower.
 
-**Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The monument itself and buildings still block the vehicle. Ram the central flagpole or hit it with the main cannon to bring down the pole and flag together. You can drive straight across the platform. You can also knock down streetlights by ramming or shooting them. In the flower beds, plants bend under the hull and flatten under the tracks. The tracks cut two ruts in the soil and leave fading muddy prints on the paving stones. A shot that hits flowers flattens a small patch. In Free Mode, press **R** to restore the scene.
+**Steps, streetlights, and flower beds:** Drive up the steps around the flagpole and monument or in front of the halls on either side of the square. The monument itself and buildings still block the vehicle. Ram the flagpole at the north end of the square or hit it with the main cannon to bring down the pole and flag together. You can drive straight across the platform. You can also knock down streetlights by ramming or shooting them. In the flower beds, plants bend under the hull and flatten under the tracks. The tracks cut two ruts in the soil and leave fading muddy prints on the paving stones. A shot that hits flowers flattens a small patch. In Free Mode, press **R** to restore the scene.
 
 **Aim mode:** Left-click the scene to hide the pointer and center the reticle. Holding this first click does not fire. Move the mouse horizontally to turn the turret and vertically to raise or lower the barrel with the camera. The camera tilts farther than the barrel, and the base of the turret stays flush with the hull. Aiming does not change your driving direction. Click again or press `Enter` to fire once. With **Hold to fire** on, hold the left button to keep firing at the current rate. Release it to stop. A brief flash lights the area, the camera kicks back if shake is enabled, and smoke spreads to both sides.
 
@@ -184,18 +188,30 @@ On the scene, drag with one finger to aim or two fingers to orbit. Lifting one f
 
 Press `Esc` to dismiss the regular pause menu or choose **Reset scene** in Free Mode. Focus returns to the game, so you can brake immediately with the space bar.
 
-North is always up on the minimap. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. Your browser remembers mute across visits. If storage is blocked, mute lasts only until you leave or reload the page. If the browser supports fullscreen, a fullscreen button appears when you enter Free Mode or Endless Survival.
+The minimap follows your vehicle and keeps north at the top. The arrow shows the vehicle’s heading, and the wedge shows the camera’s field of view. The lower right shows speed and drive state (D for forward, N for stopped, R for reverse). The sound button in the upper right toggles mute in the menu and during play. Your browser remembers mute across visits. If storage is blocked, mute lasts only until you leave or reload the page. If the browser supports fullscreen, a fullscreen button appears when you enter Free Mode or Endless Survival.
 
 ## Models and scene
 
-- The main menu and the design studio share a [still image from the game](public/menu.webp) as their background. The Garage uses a [static hangar background](public/garage.webp), original artwork generated for this project. The Garage and studio load the 3D vehicle model, not the 3D square. The shared 3D scene loads the first time you select **Survival Mode**, **Overhead Survival**, or **Free Mode**. Updates and rendering stop when you return to the main menu.
-- The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position.
-- [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The main flag and the eight flags on the gate share one texture. The five yellow stars move with the red cloth and are visible on both sides. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
+- The main menu and the design studio share a [still image from the game](public/menu.webp) as their background. The Garage uses a [static hangar background](public/garage.webp), original artwork generated for this project. The Garage and studio load the 3D vehicle model, not the 3D city. The shared 3D scene loads the first time you select **Survival Mode**, **Overhead Survival**, or **Free Mode**. Updates and rendering stop when you return to the main menu.
+- The [Blender source](art/kestrel.blend) keeps editable parts and shared meshes. The [in-game GLB](public/models/kestrel.glb) combines static meshes and bakes shading into the vertices. [vehicle.ts](src/vehicle.ts) updates the hull (`Hull`), turret (`Turret`), barrel (`Barrel`), tracks (`PadL` / `PadR`), and wheels (`WheelL` / `WheelR`) separately. The barrel retains its original texture coordinates. Its child node `FlashOrigin` marks the flash position. [armor-finish.ts](src/armor-finish.ts) generates welds, scratches, and chipped paint.
+- [gate.ts](src/gate.ts) builds the gate tower, Golden Water Bridges, ornamental columns, and flags. [world.ts](src/world.ts) builds the square and nearby landmarks. The [fires and searchlights](src/night-gate.ts) at the gate are scenery and deal no damage. The main flag and the eight flags on the gate share one texture. The five yellow stars move with the red cloth and are visible on both sides. The [textures](public/textures/) load with the game, so it does not need to contact reference sites during play.
 - The [portrait of Mao Zedong](public/textures/gate-portrait.png) at the center of the gate tower uses the supplied photograph without upscaling or color correction.
-- The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. Major bosses add distinctive [mutation props](art/bosses/) to these fictional zombie models. The game loads only the current boss’s [GLB](public/models/bosses/).
+- The [fictional zombies](src/survival/figures.ts) wear outfits inspired by everyday life in China from 1949 to today. Examples include Zhongshan-style work jackets, retro tracksuits, factory overalls, reflective vests, and insulated delivery backpacks. All 11 major bosses use original prototype models with [mutation props](art/bosses/). The final art assets still await approval. The game loads only the current boss’s [GLB](public/models/bosses/).
 - In Free Mode, [pedestrians](src/pedestrians.ts) walk along the riverbanks on either side of the bridges and on the paths outside the flower beds. They stay clear of bridge approaches, stop when the game pauses, and return to their starting positions on reset. They remain still when reduced motion is enabled.
 - Requirements and acceptance tests (in Traditional Chinese): [Survival Mode](docs/prd/survival-mode.md) · [Overhead Survival](docs/prd/overhead-survival.md) · [Free Mode](docs/prd/free-mode.md) · [Garage](docs/prd/itasha-mode.md)
 - [Scene and effects references](docs/visual-references.md) (in Traditional Chinese)
+
+### Beijing road data
+
+The map covers 28 named road sections, including selected side streets and hutongs. Street centerlines come from OpenStreetMap. The 1:1 scale applies to horizontal distances between major intersections (one game unit per meter). The square’s landmarks are modeled and placed by hand. Road widths, building shapes, and heights are approximate.
+
+Road data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), from the [Geofabrik Beijing extract](https://download.geofabrik.de/asia/china/beijing.html) dated `2026-12-20T21:21:20Z`. The [road network](src/beijing.json) and [river and background building data](src/beijing-landscape.json) are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and ship with the game. The game makes no requests to external map services.
+
+To rebuild the database, use the PBF snapshot with that timestamp. The [extraction script](tools/extract-beijing.py) checks its SHA-256 checksum. After `npm ci`, run this from the project root with Python 3.11 or later:
+
+```sh
+uv run --with osmium==4.4.0 tools/extract-beijing.py /path/to/beijing.osm.pbf
+```
 
 ## Development
 
@@ -236,7 +252,7 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover all three languages, all three overhead views, separate saves, locked and free pointer input, touch controls, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone.
+Playwright starts Vite on `127.0.0.1:5174`. Chromium renders at half resolution on each axis to reduce software rendering time without changing CSS layout or touch coordinates. The [browser scenarios](e2e/survival.pw.ts) use the live simulation with fixed encounters. They cover all three languages, all three overhead views, separate saves, locked and free pointer input, touch controls, both screen orientations, upgrades, results, replay, and switching to Free Mode. Touch emulation does not measure frame rate or input latency on a physical phone. Desktop and mobile hardware tests for the blackout scene and city driving are still pending.
 
 [GitHub Pages](.github/workflows/deploy.yml) serves `main` at the site root and one pull request preview at `pr-<number>/`. Only open pull requests from this repository targeting `main` qualify. The latest CI run for the current commit must pass. On a push to `main` or a manual deployment, Pages selects the most recently updated qualifying pull request.
 

@@ -2,15 +2,43 @@
 
 這些圖片用來核對[遊戲場景](prd/free-mode.md#場景比對)的布局、建築比例與視角。各圖拍攝或繪製的年代不同，不能合併視為某一天的實景。遊戲沒有使用這些圖片作為貼圖。
 
+## 停電之夜與實際間距
+
+主選單的[夜景封面](../public/menu.webp)使用遊戲中的天安門與 27 號坦克模型，另行打光並加入地面倒影，不含敵人。殭屍臉部取自原創虛構角色圖，另行校正五官位置與膚色；柏油裂紋、店面、雲煙與頭目突變由程式產生。遊戲採即時光照，保留原有視點與戰鬥尺寸。車庫仍以中性燈光顯示漆色。大型頭目目前使用試作模型，逐隻核稿與實機測試見[生存模式交接](prd/survival-mode.md#大型頭目美術與實機交接)。
+
+### 地圖資料與授權
+
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，來源為 [Geofabrik 北京擷取檔](https://download.geofabrik.de/asia/china/beijing.html)。[衍生路網](../src/beijing.json)與[水系及遠景地塊](../src/beijing-landscape.json)以 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供，不適用專案的程式碼授權。遊戲隨附這份資料，不連線取得地圖。
+
+- 以旗桿 `(0, 34)` 為定位點。1 單位為 1 公尺；東為 +X，北為 −Z。雙向幹道取道路中線，合併共用路口，依廣場中軸校正方向。
+- 28 段道路共約 21.15 公里。王府井大街只開放長安街至東單三條之間的路段。沒有資料的巷口不作為捷徑。通行寬度為設計估計，不是實際車道測量值。
+- 廣場地標與五座橋人工定位。外金水河岸線和 276 棟遠景建築的外接矩形來自地圖資料。臨街建築依路緣生成，建築高度、立面、招牌、路燈及熄燈位置是美術設計，不代表現況。小地圖上北，亮色路面連通，深色區不可駛入。
+
+重建使用資料時間 `2026-12-20T21:21:20Z`、SHA-256 `0297021689a88aa717948eee54c8200e9a84d20f59df60656f4cafb75c7dc20d` 的 PBF。`latest` 會更換版本，不能用不同快照重現同一組量測。若改用新資料，須同步校正[擷取工具](../tools/extract-beijing.py)與[距離測試](../tests/beijing.test.ts)。在專案根目錄執行：
+
+```sh
+npm ci
+uv run --with osmium==4.4.0 tools/extract-beijing.py /path/to/beijing.osm.pbf
+npx vitest run tests/beijing.test.ts
+```
+
+| 路段                           | 來源沿線長度（m） | 遊戲沿線長度（m） |
+| ------------------------------ | ----------------: | ----------------: |
+| 西單到東單                     |          3,760.67 |          3,759.27 |
+| 廣場西側路                     |            827.55 |            827.30 |
+| 廣場東側路                     |            823.74 |            823.50 |
+| 宣武門經前門到崇文門           |          3,782.65 |          3,780.80 |
+| 西單、東單、崇文門、宣武門環線 |          9,161.22 |          9,157.35 |
+
 ## 地圖與平面配置
 
 - **廣場與周邊道路**：[圖片](https://cdn.britannica.com/82/129982-004-A7FC256A.gif) · [Britannica Kids](https://kids.britannica.com/students/article/Tiananmen-Square/609275)。先辨認長安街的東西走向，以及人民大會堂在西、博物館在東的相對位置。來源頁可能要求瀏覽器驗證。
 - **北京中軸線平面示意圖**：[圖片](https://pic.cyol.com/img/20240727/img_96144edc3e94e46556ce6956da338138a1_c.jpg) · [中國青年報](https://m.cyol.com/gb/articles/2024-07/27/content_4wjPg4hWlw.html)。從北往南對照城樓、外金水橋、廣場與正陽門，確認哪些地標在同一條軸線上。這是示意圖，不用來量距。
-- **廣場衛星圖**：[圖片](https://www.gmw.cn/images/2007-07/26/xin_57070426143179055534.jpg) · [光明網](https://www.gmw.cn/02sz/2007-06/01/content_646291.htm)。看兩側建築退縮的距離、綠地的長寬和中央鋪面的留白。對照[小地圖](../src/hud.ts)時，注意遊戲縮短了地標間距。
+- **廣場衛星圖**：[圖片](https://www.gmw.cn/images/2007-07/26/xin_57070426143179055534.jpg) · [光明網](https://www.gmw.cn/02sz/2007-06/01/content_646291.htm)。看兩側建築退縮的距離、綠地的長寬和中央鋪面的留白。對照[小地圖](../src/hud.ts)時，以旗桿、紀念碑和紀念堂為定位點。
 
 ## 城樓與金水橋
 
-- **城樓正面**：[圖片](https://upload.wikimedia.org/wikipedia/commons/4/43/Front_view_of_Tiananmen_gate_from_north_end_of_Tiananmen_Square.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Front_view_of_Tiananmen_gate_from_north_end_of_Tiananmen_Square.jpg)。對照[城樓模型](../src/gate.ts)的城台寬度、五個門洞、雙層屋簷和兩側旗列。中央肖像在遊戲中改為星形花飾。
+- **城樓正面**：[圖片](https://upload.wikimedia.org/wikipedia/commons/4/43/Front_view_of_Tiananmen_gate_from_north_end_of_Tiananmen_Square.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Front_view_of_Tiananmen_gate_from_north_end_of_Tiananmen_Square.jpg)。對照[城樓模型](../src/gate.ts)的城台寬度、五個門洞、雙層屋簷和兩側旗列。城樓中央使用專案既有的肖像貼圖。
 - **城樓斜側面**：[圖片](https://upload.wikimedia.org/wikipedia/commons/5/50/Tiananmen_Square_%2854137047250%29.jpg) · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tiananmen_Square_%2854137047250%29.jpg)。從山牆和轉角觀察兩層屋簷各自伸出多遠，以及上層樓身相對於城台邊緣的位置。
 - **金水橋近景**：[圖片](https://www.chinesehistorydigest.com/images/historic-sights/tiananmen-tower/panorama-tiananmen-gate-1280.jpg) · [Chinese History Digest](https://www.chinesehistorydigest.com/historic-sights/tiananmen-gate/gate-heavenly-peace)。看中央橋面的起伏、石欄杆的分段與望柱間距。近景透視強，不宜用來估算整座城樓的寬度。
 

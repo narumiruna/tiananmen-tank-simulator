@@ -3,7 +3,7 @@ import type { GameCamera } from "../camera"
 import type { Position, Simulation } from "../game"
 import type { controls } from "../input"
 import { preferences } from "../preferences"
-import { gameSaveKey } from "../save-key"
+import { gameSaveKey, MapMigrationError } from "../save-key"
 import { AimAssist } from "./aim"
 import { createSurvivalSave } from "./checkpoint"
 import { developerSettings } from "./options"
@@ -13,7 +13,9 @@ import { createSurvivalUI } from "./ui"
 
 type Actions = Omit<Parameters<typeof createSurvivalUI>[1], "checkpoint">
 
-export function prepareSurvival(overhead = false) {
+let portrait: T.Texture | undefined
+
+export async function prepareSurvival(overhead = false) {
   const settings = overhead ? "overhead" : developerSettings
   const key = gameSaveKey(
     location.pathname,
@@ -21,6 +23,12 @@ export function prepareSurvival(overhead = false) {
   )
   const store = createSurvivalSave(key, () => localStorage, settings)
   let checkpoint = store.load()
+  if (store.loadFailed) throw new MapMigrationError()
+  portrait ??= await new T.TextureLoader().loadAsync(
+    `${import.meta.env.BASE_URL}textures/survival-undead-face.webp`,
+  )
+  const face = portrait
+  face.colorSpace = T.SRGBColorSpace
   return {
     needsConfirmation: store.needsConfirmation,
     create(scene: T.Scene, camera: GameCamera, car: Simulation, actions: Actions) {
@@ -30,12 +38,12 @@ export function prepareSurvival(overhead = false) {
         run.restore(checkpoint.run)
         checkpoint = undefined
       }
-      return attachSurvival(scene, camera, car, actions, run, store)
+      return attachSurvival(scene, camera, car, actions, run, store, face)
     },
   }
 }
 
-export type CreateSurvival = ReturnType<typeof prepareSurvival>["create"]
+export type CreateSurvival = Awaited<ReturnType<typeof prepareSurvival>>["create"]
 
 function attachSurvival(
   scene: T.Scene,
@@ -44,6 +52,7 @@ function attachSurvival(
   actions: Actions,
   run: Run,
   store: ReturnType<typeof createSurvivalSave>,
+  face: T.Texture,
 ) {
   function save() {
     if (run.over) store.clear()
@@ -51,7 +60,7 @@ function attachSurvival(
   }
 
   const ui = createSurvivalUI(run, { ...actions, checkpoint: save })
-  const horde = createHorde(scene, run.progress.tuning)
+  const horde = createHorde(scene, run.progress.tuning, face)
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
   const bounds = new T.Sphere()

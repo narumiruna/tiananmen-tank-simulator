@@ -4,6 +4,7 @@ import { approachWidth, bridgeNorth, bridgeSouth, deckHeight, groundAt } from ".
 import { coneHalfAngle } from "./encounters"
 import { drawEnemy, type Part, size } from "./figures"
 import type { Effect, Enemy, Run } from "./run"
+import type { Anatomy } from "./undead-model"
 
 export const colors: Record<Effect["kind"], number> = {
   summon: 0xb34bff,
@@ -281,7 +282,7 @@ export function createBossEffects(
   )
   const ghost = batch(
     "Decoys",
-    new T.BoxGeometry(),
+    new T.CapsuleGeometry(0.5, 1, 3, 10).scale(1, 0.5, 1),
     new T.MeshBasicMaterial({
       transparent: true,
       opacity: 0.42,
@@ -430,20 +431,26 @@ export function createBossEffects(
     if (kind === "illusion" || kind === "clones") {
       if (warning) return
       place(x, y, z, size(source), Math.PI - source.heading)
-      const silhouette: Part = (_, x, y, z, w, h, d, pitch, roll) =>
-        ghost(color, x, y, z, w, h, d, pitch, roll)
-      drawEnemy(
-        source,
-        e.active,
-        0,
-        silhouette,
-        silhouette,
-        silhouette,
-        silhouette,
-        0,
-        undefined,
-        true,
-      )
+      // Echo the visible joint pose, not the larger combat boxes. The torso
+      // pivots at the hip; hands and heads use model scale, not dimensions.
+      const silhouette: Anatomy = (shape, _, x, y, z, w, h, d, pitch = 0, roll = 0) => {
+        if (shape === source.kind) {
+          const dy = Math.cos(pitch) * h * 0.5
+          const dz = Math.sin(pitch) * h * 0.5
+          ghost(color, x, y + dy, z + dz, w, h * 1.37, d, pitch, roll)
+          ghost(color, x, y + dy * 1.88, z + dz * 1.88, w * 1.28, 0.17, d, pitch, roll)
+        } else if (shape === "face") {
+          ghost(color, x, y, z, w * 0.245, h * 0.336, d * 0.282, pitch, roll)
+        } else if (shape === "left" || shape === "right") {
+          ghost(color, x, y - h * 0.054, z + d * 0.045, w * 0.142, h * 0.235, d * 0.1, pitch, roll)
+        } else if (shape === "boot") {
+          ghost(color, x, y + 0.092, z, w, 0.19, d, pitch, roll)
+        } else if (!shape.endsWith("Cap")) {
+          ghost(color, x, y, z, w, h, d, pitch, roll)
+        }
+      }
+      const skip = () => {}
+      drawEnemy(source, e.active, 0, skip, skip, skip, skip, 0, undefined, true, silhouette)
     } else if (kind === "spotlight") {
       beam(warning ? color : 0xff9f33, 0, 7, 0, radius, 14, radius)
       ember(0xffed96, 0, 14, 0, 1, 1, 1)

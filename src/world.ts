@@ -1,4 +1,8 @@
 import * as T from "three"
+import landscapeData from "./beijing-landscape.json" with { type: "json" }
+import { cityClear } from "./city"
+import { createCurbs } from "./curbs"
+import { createDistricts } from "./districts"
 import { context2D } from "./dom"
 import {
   flagBaseSize,
@@ -11,7 +15,10 @@ import {
   type Position,
 } from "./game"
 import { createGate } from "./gate"
+import { createNight } from "./night"
 import { createPedestrians } from "./pedestrians"
+import { createQianmen } from "./qianmen"
+import { createStreets } from "./streets"
 import {
   bridges,
   flagPoleRadius,
@@ -21,33 +28,6 @@ import {
   monumentCore,
   monumentSteps,
 } from "./terrain"
-
-function skyDome(map: T.Texture) {
-  map.wrapS = T.MirroredRepeatWrapping
-  const material = new T.ShaderMaterial({
-    uniforms: { clouds: { value: map } },
-    side: T.BackSide,
-    depthWrite: false,
-    vertexShader: `varying vec3 dir;
-    void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D clouds;
-    varying vec3 dir;
-    void main(){
-      vec3 d=normalize(dir);
-      float u=atan(d.x,-d.z)/3.14159+.5;
-      float v=asin(d.y)*1.88+.045;
-      vec3 sky=texture2D(clouds,vec2(u,v)).rgb;
-      float fade=smoothstep(.76,1.0,abs(u-.5)*2.);
-      sky=mix(sky,texture2D(clouds,vec2(u+.28,v*.94)).rgb,fade*.73);
-      sky=mix(sky,vec3(.052,.225,.51),smoothstep(.82,1.35,v));
-      gl_FragColor=vec4(sky,1.);
-      #include <colorspace_fragment>
-    }`,
-  })
-  const dome = new T.Mesh(new T.SphereGeometry(380, 56, 24), material)
-  dome.renderOrder = -1
-  return dome
-}
 
 const platformHeight = flagSteps.count * flagSteps.rise
 const finialHeight = 23.55 - platformHeight
@@ -88,21 +68,22 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     }
     groups.clear()
   }
-  // The avenue separates the paved square from the bridges across the water.
-  part(box, 0, -0.14, -65, 280, 0.3, 20, 0x646263)
-  for (const z of [-65.15, -64.85]) part(box, 0, 0.024, z, 280, 0.008, 0.097, 0xe4bf76)
-  for (const z of [-71, -68, -62, -59])
-    for (let x = -135; x <= 135; x += 6) part(box, x, 0.025, z, 3.1, 0.009, 0.135, 0xe1dcca)
-  for (const z of [-74, -56]) part(box, 0, 0.026, z, 280, 0.009, 0.14, 0xe6dbcb)
-  part(box, 0, -0.15, -87.3, 196, 0.34, 12, 0x527779)
-  for (const z of [-80.9, -93.7]) {
-    let start = -98
+  const channel = new T.Shape(landscapeData.river.map(([x, z]) => new T.Vector2(x, -z)))
+  const water = new T.Mesh(
+    new T.ShapeGeometry(channel).rotateX(-Math.PI / 2),
+    new T.MeshStandardMaterial({ color: 0x213242, metalness: 0.32, roughness: 0.19 }),
+  )
+  water.position.y = 0.028
+  water.receiveShadow = true
+  scene.add(water)
+  for (const z of [-89.5, -106.9]) {
+    let start = -32
     for (const { x, width } of bridges) {
       const end = x - width / 2
       part(box, (start + end) / 2, 0.19, z, end - start, 0.38, 0.46, 0xc9bdab)
       start = x + width / 2
     }
-    part(box, (start + 98) / 2, 0.19, z, 98 - start, 0.38, 0.46, 0xc9bdab)
+    part(box, (start + 32) / 2, 0.19, z, 32 - start, 0.38, 0.46, 0xc9bdab)
   }
   for (const side of [-1, 1]) {
     part(box, side * 80, 0.42, -82.6, 62, 0.84, 6.7, 0x44532c)
@@ -119,16 +100,6 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   for (let i = 0; i < flagSteps.count; i++) {
     const size = flagBaseSize - 2 * flagSteps.run * i
     part(box, 0, (i + 0.5) * flagSteps.rise, flagZ, size, flagSteps.rise, size, 0xd5cebf)
-  }
-  for (const s of [-1, 1]) {
-    for (const [start, end] of [
-      [-90, hallSteps.z - hallSteps.length / 2],
-      [hallSteps.z + hallSteps.length / 2, 140],
-    ]) {
-      const z = (start + end) / 2
-      part(box, 90 * s, 0.205, z, 4, 0.41, end - start, 0x959380)
-      part(box, 90 * s, 0.62, z, 3.8, 0.55, end - start, 0x4e5b33)
-    }
   }
   drawParts(scene)
   const mast = new T.Group()
@@ -156,6 +127,17 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   ]) {
     part(box, 0, y, 164, w, h, 49, color)
   }
+
+  // Place the original colonnade at the memorial footprint (106 × 121 m).
+  const memorial = new T.Group()
+  memorial.scale.set(106 / 74, 1.25, 121 / 49)
+  memorial.position.z = 530.5 - 164 * memorial.scale.z
+  buildings.add(memorial)
+  drawParts(memorial)
+
+  // Zhengyangmen sits between the south end of the square and Qianmen.
+  const qianmen = createQianmen()
+  buildings.add(qianmen)
 
   // A stepped monument flanked by two colonnaded halls across the square.
   for (let i = 0; i < monumentSteps.count; i++) {
@@ -210,10 +192,35 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   text.position.set(0, 19, monumentZ - 2.36)
   tower.add(text)
   drawParts(tower)
+  const halls: T.Group[] = []
   for (const s of [-1, 1]) {
+    for (let i = 0; i < hallSteps.count; i++) {
+      const { start, depth, run, rise, z, length } = hallSteps
+      part(
+        box,
+        s * (start + depth / 2 + i * run),
+        (i + 0.5) * rise,
+        z,
+        depth,
+        rise,
+        length,
+        0xd8cabb,
+      )
+    }
+    drawParts(buildings)
+    const hall = new T.Group()
+    halls.push(hall)
+    // Preserve the architectural details around the portico, extend the volume behind it.
+    hall.scale.set(1, 1.4, 335 / 188)
+    hall.position.set(
+      s * (hallSteps.start + hallSteps.depth - 95),
+      0,
+      hallSteps.z - 33 * hall.scale.z,
+    )
+    buildings.add(hall)
     const west = s < 0
     const stone = west ? 0xd6c7b1 : 0xd3bf9c
-    part(box, 126 * s, 11, 33, 43, 22, 188, stone)
+    part(box, 204.5 * s, 11, 33, 200, 22, 188, stone)
     part(box, 103 * s, 11, 33, 5, 22, 95, 0x977e65)
     for (let i = 0; i < 57; i++) {
       const z = -57 + i * 3.2
@@ -250,19 +257,6 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
         i ? 0.157 : 0.34,
         0xf3b62c,
       )
-    for (let i = 0; i < hallSteps.count; i++) {
-      const { start, depth, run, rise, z, length } = hallSteps
-      part(
-        box,
-        s * (start + depth / 2 + i * run),
-        (i + 0.5) * rise,
-        z,
-        depth,
-        rise,
-        length,
-        0xd8cabb,
-      )
-    }
     for (const [y, h, w, color] of [
       [22.5, 2, 9, 0xdbbf9e],
       [24, 1.1, 10, 0xefcf9d],
@@ -270,16 +264,8 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
       [25.75, 1, 8, 0x976b3e],
     ])
       part(box, 100 * s, y, 33, w, h, 99, color)
-    for (const z of [-72, 142]) part(box, 103 * s, 1, z, 28, 2, 6, 0xb2a798)
+    drawParts(hall)
   }
-  for (let i = 0; i < 36; i++) {
-    const x = -190 + i * 11
-    const h = 15 + 8 * Math.sin(i * 36) + Math.cos(i * 172) * 5
-    part(box, x, h / 2, 199 + Math.cos(i * 44) * 12, 14, h, 16, 0xb2a499)
-    for (let y = 2; y < h; y += 3)
-      part(box, x, y, 190.9 + Math.cos(i * 44) * 12, 13, 1.54, 0.3, 0x6d7478)
-  }
-  drawParts(buildings)
   // Keep the atlas on the CPU so a hit between branches doesn't stall on a GPU readback.
   const image = elms.image as HTMLImageElement
   const mask = document.createElement("canvas")
@@ -305,7 +291,7 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     map.offset.x = index / 2
     map.repeat.x = 0.5
     map.updateMatrix()
-    return new T.SpriteMaterial({ map, transparent: false, alphaTest: 0.44, color: 0xc7beb0 })
+    return new T.SpriteMaterial({ map, transparent: false, alphaTest: 0.44, color: 0x384050 })
   })
   function addTree(x: number, z: number, size: number) {
     const tree = new Tree(leaves[treeIndex++ % 2])
@@ -315,16 +301,34 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
   }
   for (let i = 0; i < 44; i++) {
     const h = 11 + Math.cos(i * 17) * 2
-    if (Math.abs(i * 6.4 - 140) > 36) addTree(i * 6.4 - 140, 149 + Math.sin(i) * 3, h)
-    if (Math.abs(i * 6.4 - 142) > 36) addTree(i * 6.4 - 142, 162, h * 1.42)
+    if (Math.abs(i * 6.4 - 140) > 60) addTree(i * 6.4 - 140, 476 + Math.sin(i) * 3, h)
+    if (Math.abs(i * 6.4 - 142) > 60) addTree(i * 6.4 - 142, 594, h * 1.42)
     for (const s of [-1, 1]) {
-      const z = i * 7.25 - 71
-      if (i < 30 && Math.abs(z - hallSteps.z) > hallSteps.length / 2 + 4) addTree(s * 91, z, h)
+      const z = i * 15 + 8
+      if (!cityClear(s * 231, z, -3) && Math.abs(z - hallSteps.z) > hallSteps.length / 2 + 4)
+        addTree(s * 231, z, h)
       addTree(s * (59 + i * 3.2), -88 + Math.cos(i) * 3, h)
-      addTree(s * (55 + i * 3.6), -107, h * 1.3)
+      addTree(s * (55 + i * 3.6), -128, h * 1.3)
     }
   }
-  return { tower, mast }
+  function cutaway(car: Position, reach: number) {
+    // Keep the surface meshes pickable when a near roof would hide the tank.
+    function roof(group: T.Group, blocked: boolean) {
+      for (const child of group.children) {
+        if (child instanceof T.Mesh) {
+          child.material.visible = !blocked
+          child.userData.cutaway = blocked
+        }
+      }
+    }
+    roof(memorial, reach > 0 && Math.abs(car.x) < 54 && car.z < 470 && car.z + 33 * reach > 470)
+    roof(qianmen, reach > 0 && Math.abs(car.x) < 57 && car.z < 733 && car.z + 36 * reach > 733)
+    for (const h of halls) {
+      const x = car.x * Math.sign(h.position.x)
+      roof(h, reach > 0 && x > 235 && x < 445 && car.z < 88 && car.z + 37 * reach > 87)
+    }
+  }
+  return { tower, mast, cutaway }
 }
 
 function flagMaterial() {
@@ -412,16 +416,17 @@ function pavementShade() {
   ctx.fillStyle = "white"
   ctx.fillRect(0, 0, 2048, 2048)
   ctx.translate(1024, 1024)
-  ctx.scale(2048 / 360, 2048 / 360)
+  ctx.scale(2048 / 600, 2048 / 1200)
+  ctx.translate(0, -360)
   ctx.filter = "blur(5px)"
   ctx.fillStyle = "#777777"
   for (const s of [-1, 1]) {
-    ctx.fillRect(s * 90 - 3, -78, 6, 220)
-    ctx.fillRect(s * 122 - 33, -70, 66, 192)
+    ctx.fillRect(s * 340 - 108, 88, 216, 335)
     ctx.fillRect(s * 80 - 39, -99, 78, 20)
   }
-  ctx.fillRect(-39, 138, 78, 60)
-  ctx.fillRect(-58, -101, 116, 4)
+  ctx.fillRect(-53, 470, 106, 121)
+  ctx.fillRect(-56, 733, 112, 24)
+  ctx.fillRect(-58, -145, 116, 4)
   ctx.fillRect(-11, monumentZ - 11, 22, 22)
   ctx.fillRect(-5, flagZ - 5, 10, 10)
   for (const x of gardens) ctx.fillRect(x - 4.25, gardenZ - 28, 8.7, 56)
@@ -431,58 +436,50 @@ function pavementShade() {
     ctx.ellipse(p.x + 0.36, p.z - 0.2, 1, 0.74, -0.5, 0, 2 * Math.PI)
     ctx.fill()
   }
-  return new T.CanvasTexture(canvas)
+  const shade = new T.CanvasTexture(canvas)
+  shade.repeat.set(4800 / 600, 1800 / 1200)
+  shade.offset.set((1 - shade.repeat.x) / 2, (1 - shade.repeat.y) / 2)
+  return shade
 }
 
 export async function createWorld(scene: T.Scene) {
   const loader = new T.TextureLoader()
-  const [sky, stone, trees, wood, patina, portrait, earth, blossom, leaves] = await Promise.all(
-    [
-      "sky.webp",
-      "stone.webp",
-      "elms.webp",
-      "timber.webp",
-      "patina.webp",
-      "gate-portrait.png",
-      "soil.webp",
-      "blossom.webp",
-      "leaves.webp",
-    ].map((name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`)),
-  )
-  for (const map of [sky, stone, trees, earth, blossom, leaves]) map.colorSpace = T.SRGBColorSpace
-  scene.fog = new T.FogExp2(0xe3d7cc, 0.0026)
-  const dome = skyDome(sky)
-  const sun = new T.DirectionalLight(0xffedcd, 2.25)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(1536, 1536)
-  Object.assign(sun.shadow.camera, {
-    left: -21,
-    right: 21,
-    bottom: -21,
-    top: 21,
-    near: 50,
-    far: 156,
-  })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.025
-  sun.shadow.bias = -0.00016
-  sun.shadow.radius = 2.5
-  scene.add(dome, sun, sun.target, new T.HemisphereLight(0xe2eeff, 0xbba28b, 1.65))
+  const [sky, stone, trees, wood, patina, portrait, earth, blossom, leaves, asphalt] =
+    await Promise.all(
+      [
+        "sky.webp",
+        "stone.webp",
+        "elms.webp",
+        "timber.webp",
+        "patina.webp",
+        "gate-portrait.png",
+        "soil.webp",
+        "blossom.webp",
+        "leaves.webp",
+        "asphalt.webp",
+      ].map((name) => loader.loadAsync(`${import.meta.env.BASE_URL}textures/${name}`)),
+    )
+  for (const map of [sky, stone, trees, earth, blossom, leaves, asphalt])
+    map.colorSpace = T.SRGBColorSpace
+  const night = createNight(scene, sky)
+  const { sun, dome } = night
   stone.wrapS = stone.wrapT = T.RepeatWrapping
-  stone.repeat.set(30, 30)
+  stone.repeat.set(400, 150)
   stone.anisotropy = 12
   const ground = new T.Mesh(
-    new T.PlaneGeometry(360, 360),
+    new T.PlaneGeometry(4800, 1800),
     new T.MeshStandardMaterial({
       map: stone,
       aoMap: pavementShade(),
-      color: 0xfff3ea,
-      roughness: 0.88,
+      color: 0xb8b9bc,
+      roughness: 0.48,
+      roughnessMap: stone,
       bumpMap: stone,
       bumpScale: 0.021,
     }),
   )
   ground.rotation.x = -Math.PI / 2
+  ground.position.z = 360
   ground.receiveShadow = true
   ground.userData.pavement = true
   // Only scenery and practice props can receive surface effects, not the sky or walkers.
@@ -490,7 +487,15 @@ export async function createWorld(scene: T.Scene) {
   scene.add(scenery)
   const buildings = new T.Group()
   scenery.add(ground, buildings)
-  const { tower, mast } = landscape(scenery, buildings, trees)
+  const paint = createStreets(scenery, asphalt)
+  const curbs = createCurbs(scenery)
+  const blocks = createDistricts(buildings)
+  function districts(car: Position, overhead: boolean) {
+    paint(car)
+    curbs(car)
+    blocks(car, overhead)
+  }
+  const { tower, mast, cutaway } = landscape(scenery, buildings, trees)
   const fabric = flagMaterial()
   const flags = createGate(scenery, buildings, portrait, fabric)
   const flagpole = createFlagpole(mast, fabric)
@@ -508,6 +513,7 @@ export async function createWorld(scene: T.Scene) {
     leaves,
     scenery,
     buildings,
+    districts,
     flagpole,
     pedestrians,
     react(time: number) {
@@ -517,9 +523,10 @@ export async function createWorld(scene: T.Scene) {
       walkClock = lastWalk = holdUntil = 0
       walk(0)
     },
-    update(car: Position, camera: T.Camera, time: number, overhead = false) {
+    update(car: Position, camera: T.Camera, time: number, overhead = false, reduced = false) {
       // Hide only standing landmarks that would obscure the vehicle.
       const reach = overhead ? Math.tan(Math.PI / 2 + camera.rotation.x) : 0
+      cutaway(car, reach)
       const column = monumentZ - car.z
       const pole = flagZ - car.z
       tower.visible = !(overhead && Math.abs(car.x) < 7 && column > 0 && column < 34 * reach + 6)
@@ -531,7 +538,8 @@ export async function createWorld(scene: T.Scene) {
         (Math.abs(car.x) < 3.5 || (car.x > 0 && car.x < 9 && pole > 16 * reach - 3))
       )
       sun.target.position.set(car.x, 0, car.z)
-      sun.position.set(car.x - 65, 60, car.z + 40)
+      sun.position.set(car.x + 38, 38, car.z - 82)
+      night.update(time, reduced)
       dome.position.copy(camera.position)
       flags(time)
       flagpole.wave(time)

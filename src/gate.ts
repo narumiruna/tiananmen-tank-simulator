@@ -579,13 +579,17 @@ export function createGate(
   portrait: THREE.Texture,
   flagMaterial: THREE.Material,
 ) {
-  const builder = build(buildings)
   const wall = new THREE.Group()
   wall.scale.set(1.26, 0.84, 1)
   const upper = new THREE.Group()
   upper.scale.set(0.91, 1.12, 1)
   upper.position.y = 14.5 * (wall.scale.y - upper.scale.y)
-  buildings.add(wall, upper)
+  // The model's front was authored at z=-98; the surveyed wall is at -141.
+  const gate = new THREE.Group()
+  gate.position.z = -43
+  buildings.add(gate)
+  gate.add(wall, upper)
+  const builder = build(gate)
   const walls = build(wall)
   const tower = build(upper)
   portrait.colorSpace = THREE.SRGBColorSpace
@@ -593,7 +597,9 @@ export function createGate(
   rampart(walls, portrait)
   hall(tower)
   roofs(tower, walls)
-  buildBridges(builder, walls)
+  const decks = build(buildings)
+  buildBridges(decks, walls)
+  decks.draw()
   for (const side of sides) {
     const x = side * 40
     builder.box(x, 13.43, -115, 12, 2.45, 7, timber)
@@ -603,11 +609,16 @@ export function createGate(
   }
   walls.draw()
   tower.draw()
-  huabiao(builder)
   builder.draw()
-  const decorations = build(scene)
-  flowerbeds(decorations)
-  const update = flags(scene, decorations, flagMaterial)
+  const bank = build(scene)
+  huabiao(bank)
+  flowerbeds(bank)
+  bank.draw()
+  const poles = new THREE.Group()
+  poles.position.z = gate.position.z
+  scene.add(poles)
+  const decorations = build(poles)
+  const update = flags(poles, decorations, flagMaterial)
   decorations.draw()
   return update
 }

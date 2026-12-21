@@ -1,5 +1,16 @@
-import { type BookPoint, bookCooldown, flightTime, releaseTime } from "../book"
+import {
+  type BookPoint,
+  bookCooldown,
+  flightTime,
+  maxFlightTime,
+  minFlightTime,
+  releaseTime,
+} from "../book"
+import { cityBounds } from "../city"
 import { type DrivePose, validPose } from "../drive-save"
+import { clear } from "../game"
+import { legacySaveKey, readSave } from "../save-key"
+import { legacyClear, migrateGround, migratePoint } from "../save-migration"
 import { isAbility, isBoss, isKind, isMajor, majorAbilities } from "./enemies"
 import {
   overheadRules,
@@ -13,7 +24,7 @@ import {
   waveTotal,
 } from "./rules"
 import type { Run } from "./run"
-import { maxShots, shotLifetime } from "./shots"
+import { maxShots, shotLifetime, shotSpeed } from "./shots"
 
 type State = ReturnType<Run["checkpoint"]>
 type Checkpoint = { pose: DrivePose; run: State }
@@ -31,35 +42,62 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
   return number(value, min, max) && Number.isSafeInteger(value)
 }
 
-function point(value: unknown) {
-  return record(value) && number(value.x, -1000, 1000) && number(value.z, -1000, 1000)
+type Bounds = typeof cityBounds
+const legacyBounds = { west: -1000, east: 1000, north: -1000, south: 1000 }
+
+function point(value: unknown, bounds: Bounds, reach = 0) {
+  // A projectile or warning can cross the playable edge. v1 used a fixed
+  // envelope for everything, including airborne objects.
+  const margin = bounds === legacyBounds ? 0 : reach
+  return (
+    record(value) &&
+    number(value.x, bounds.west - margin, bounds.east + margin) &&
+    number(value.z, bounds.north - margin, bounds.south + margin)
+  )
 }
 
 function vector(value: unknown): value is BookPoint {
-  return record(value) && point(value) && number(value.y, -1000, 1000)
+  return (
+    record(value) &&
+    Number.isFinite(value.x) &&
+    Number.isFinite(value.z) &&
+    number(value.y, -1000, 1000)
+  )
 }
 
-function validBook(value: unknown) {
+function validBook(value: unknown, bounds: Bounds) {
   if (!record(value) || !number(value.cooldown, Number.MIN_VALUE, bookCooldown)) return false
-  const { target, origin, normal } = value
+  const { target, origin, normal, duration } = value
+  if (
+    duration !== undefined &&
+    (bounds === legacyBounds ||
+      origin === undefined ||
+      !number(duration, minFlightTime, maxFlightTime))
+  )
+    return false
   const age = bookCooldown - value.cooldown + 1e-9
   if (target === undefined)
-    return age >= releaseTime + 0.45 && origin === undefined && normal === undefined
-  if (!vector(target)) return false
+    return age >= releaseTime + minFlightTime && origin === undefined && normal === undefined
+  // The aim ray can hit scenery beyond the last driveable street.
+  if (!vector(target) || !point(target, bounds, 500)) return false
   if (
     normal !== undefined &&
     (!vector(normal) || Math.abs(Math.hypot(normal.x, normal.y, normal.z) - 1) > 1e-5)
   )
     return false
   if (age < releaseTime) return origin === undefined
-  return vector(origin) && age < releaseTime + flightTime(origin, target)
+  return (
+    vector(origin) &&
+    point(origin, bounds, 4) &&
+    age < releaseTime + (duration ?? flightTime(origin, target))
+  )
 }
 
 function deadline(value: unknown) {
   return value === null || number(value)
 }
 
-function progress(value_: unknown, tuning: Tuning): value_ is State["progress"] {
+function progress(value_: unknown, tuning: Tuning, bounds: Bounds): value_ is State["progress"] {
   if (!record(value_) || !record(value_.ranks) || !integer(value_.level, 1)) return false
   const { ranks, level, choices, supplies } = value_
   if (
@@ -86,7 +124,7 @@ function progress(value_: unknown, tuning: Tuning): value_ is State["progress"] 
     Array.isArray(supplies) &&
     supplies.length <= tuning.maxSupplies &&
     supplies.every(
-      (box) => record(box) && point(box) && (box.kind === "repair" || box.kind === "ammo"),
+      (box) => record(box) && point(box, bounds) && (box.kind === "repair" || box.kind === "ammo"),
     )
   )
 }
@@ -112,10 +150,10 @@ function validEncounter({ boss, major, abilities, encounter, buffUntil }: Record
   )
 }
 
-function enemy(value: unknown): value is State["sources"][number] {
+function enemy(value: unknown, bounds: Bounds): value is State["sources"][number] {
   return (
     record(value) &&
-    point(value) &&
+    point(value, bounds) &&
     isKind(value.kind) &&
     (value.boss === null || isBoss(value.boss)) &&
     typeof value.major === "boolean" &&
@@ -135,10 +173,10 @@ function enemy(value: unknown): value is State["sources"][number] {
   )
 }
 
-function validSources(sources: unknown[], living: number, maxEnemies: number) {
+function validSources(sources: unknown[], living: number, maxEnemies: number, bounds: Bounds) {
   let bosses = 0
   for (const [index, source] of sources.entries()) {
-    if (!enemy(source)) return false
+    if (!enemy(source, bounds)) return false
     if (index < living) {
       if (source.hp === 0) return false
       if (source.boss) bosses++
@@ -147,7 +185,7 @@ function validSources(sources: unknown[], living: number, maxEnemies: number) {
   return bosses <= 1 && living - bosses <= maxEnemies
 }
 
-function isRun(value: unknown, tuning: Tuning): value is State {
+function isRun(value: unknown, tuning: Tuning, bounds: Bounds): value is State {
   if (!record(value)) return false
   const { time, wave, cleared, kills, spawned, due, arrivalUntil, sources, effects, living } = value
   return (
@@ -162,14 +200,14 @@ function isRun(value: unknown, tuning: Tuning): value is State {
     Array.isArray(sources) &&
     sources.length >= living &&
     sources.length <= living + 1024 &&
-    validSources(sources, living, tuning.maxEnemies) &&
+    validSources(sources, living, tuning.maxEnemies, bounds) &&
     Array.isArray(effects) &&
     effects.length <= 1024 &&
     effects.every(
       (effect) =>
         record(effect) &&
-        point(effect) &&
-        point(effect.origin) &&
+        point(effect, bounds, 32) &&
+        point(effect.origin, bounds) &&
         (isAbility(effect.kind) || effect.kind === "spit") &&
         integer(effect.source, 0, sources.length - 1) &&
         number(effect.radius, Number.MIN_VALUE, 30) &&
@@ -180,21 +218,69 @@ function isRun(value: unknown, tuning: Tuning): value is State {
         effect.end > effect.active &&
         deadline(effect.next),
     ) &&
-    (value.book === undefined || validBook(value.book)) &&
+    (value.book === undefined || validBook(value.book, bounds)) &&
     (value.shots === undefined ||
       (Array.isArray(value.shots) &&
         value.shots.length <= maxShots &&
         value.shots.every(
           (shot) =>
             record(shot) &&
-            point(shot) &&
+            point(shot, bounds, shotSpeed * shotLifetime) &&
             // Auto-aim can turn through ±π before it reaches the target bearing.
             Number.isFinite(shot.angle) &&
             number(shot.age, 0, shotLifetime),
         ))) &&
-    progress(value.progress, tuning)
+    progress(value.progress, tuning, bounds)
   )
 }
+
+function migrate({ pose, run }: Checkpoint) {
+  if (!migrateGround(pose, pose.heading)) return false
+  const positioned = new Set<number>()
+  for (const effect of run.effects) {
+    migratePoint(effect.origin)
+    // A leap or teleport will set the enemy's position to its landing point.
+    if (effect.kind === "leap" || effect.kind === "vanish") {
+      if (!migrateGround(effect)) return false
+    } else migratePoint(effect)
+
+    // The map projection is nonlinear. Match Run.attack's interpolation on
+    // the new path instead of projecting the old intermediate position.
+    const { kind, origin, source, start, active, end } = effect
+    if (kind !== "leap" && kind !== "dash") continue
+    if (source >= run.living || run.time >= end) continue
+    const from = kind === "leap" ? start : active
+    const to = kind === "leap" ? active : end
+    const t = Math.min(1, Math.max(0, (run.time - from) / (to - from)))
+    const x = origin.x + (effect.x - origin.x) * t
+    const z = origin.z + (effect.z - origin.z) * t
+    // A blocked dash keeps its last standing position; a leap can cross obstacles.
+    if (kind === "dash" && !clear(x, z, 0)) continue
+    run.sources[source].x = x
+    run.sources[source].z = z
+    positioned.add(source)
+  }
+  for (const [i, source] of run.sources.entries()) {
+    if (positioned.has(i)) continue
+    if (i >= run.living) migratePoint(source)
+    else if (!migrateGround(source)) return false
+  }
+  for (const box of run.progress.supplies) if (!migrateGround(box)) return false
+  for (const shot of run.shots ?? []) migratePoint(shot)
+  if (run.book?.target) {
+    const { origin, target } = run.book
+    const duration = origin && flightTime(origin, target)
+    migratePoint(target)
+    if (origin) {
+      migratePoint(origin)
+      if (duration !== flightTime(origin, target)) run.book.duration = duration
+    }
+  }
+  return true
+}
+
+// Atomically retire a v2 checkpoint without deleting the original v1 run.
+const ended = '{"ended":true}'
 
 export function createSurvivalSave(
   key: string,
@@ -203,57 +289,90 @@ export function createSurvivalSave(
 ) {
   const developerSettings = typeof settings === "object" ? settings : undefined
   const defaults = settings === "overhead" ? overheadRules : rules
+  const oldKey = legacySaveKey(key)
   let previous: string | null = null
+  let pendingLegacy: string | null = null
   let replacing = false
+  let unavailable = false
+  let failed = false
+
+  function persist(checkpoint: Checkpoint) {
+    if (unavailable || failed) return
+    const raw = JSON.stringify({ ...checkpoint, tuning: developerSettings })
+    if (raw === previous) return
+    try {
+      storage().setItem(key, raw)
+      previous = raw
+      pendingLegacy = null
+      replacing = false
+    } catch {
+      // Leave the last good checkpoint in place and retry on the next save.
+    }
+  }
+
   return {
     get needsConfirmation() {
       return replacing
     },
+    get loadFailed() {
+      return failed
+    },
     load(): Checkpoint | undefined {
-      previous = null
-      replacing = false
+      previous = pendingLegacy = null
+      replacing = failed = false
+      unavailable = true
       try {
-        const raw = storage().getItem(key)
-        if (raw === null || raw.length > 1_000_000) return
-        const value: unknown = JSON.parse(raw)
-        if (!record(value) || !validPose(value.pose)) return
+        const saved = readSave(key, storage())
+        unavailable = false
+        if (!saved || saved.raw === ended || saved.raw.length > 1_000_000) return
+        const value: unknown = JSON.parse(saved.raw)
+        if (!record(value) || !validPose(value.pose, saved.legacy ? legacyClear : clear)) return
         const tuning = developerSettings ? parseTuning(value.tuning) : defaults
-        if (!tuning || (!developerSettings && "tuning" in value) || !isRun(value.run, tuning))
+        const bounds = saved.legacy ? legacyBounds : cityBounds
+        if (
+          !tuning ||
+          (!developerSettings && "tuning" in value) ||
+          !isRun(value.run, tuning, bounds)
+        )
           return
         if (developerSettings && !sameTuning(tuning, developerSettings)) {
           replacing = true
           return
         }
-        previous = raw
         const { x, z, heading } = value.pose
-        return { pose: { x, z, heading }, run: value.run }
+        const checkpoint = { pose: { x, z, heading }, run: value.run }
+        if (saved.legacy) {
+          failed = true
+          if (
+            !migrate(checkpoint) ||
+            !validPose(checkpoint.pose) ||
+            !isRun(checkpoint.run, tuning, cityBounds)
+          )
+            return
+          failed = false
+          pendingLegacy = saved.raw
+          persist(checkpoint)
+        } else previous = saved.raw
+        return checkpoint
       } catch {
         // Invalid saves and unavailable local storage must not block play.
       }
     },
     write({ x, z, heading }: DrivePose, run: Run) {
-      const raw = JSON.stringify({
-        pose: { x, z, heading },
-        run: run.checkpoint(),
-        tuning: developerSettings,
-      })
-      if (raw === previous) return
-      try {
-        storage().setItem(key, raw)
-        previous = raw
-        replacing = false
-      } catch {
-        // Leave the last good checkpoint in place if browser storage is full.
-      }
+      persist({ pose: { x, z, heading }, run: run.checkpoint() })
     },
     clear() {
       // Only clear a checkpoint this run loaded or saved. Leaving results can
       // call clear again after another tab has already saved a new run.
-      if (previous === null) return
+      if (previous === null && pendingLegacy === null) return
       try {
         const slot = storage()
-        if (slot.getItem(key) === previous) slot.removeItem(key)
-        previous = null
+        if (slot.getItem(key) === previous) {
+          const old = oldKey ? slot.getItem(oldKey) : null
+          if (old === null) slot.removeItem(key)
+          else if (pendingLegacy === null || pendingLegacy === old) slot.setItem(key, ended)
+        }
+        previous = pendingLegacy = null
       } catch {
         // The best score and results remain available in memory.
       }

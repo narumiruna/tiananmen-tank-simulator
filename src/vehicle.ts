@@ -1,31 +1,9 @@
 import * as T from "three"
+import { weather } from "./armor-finish"
 import { context2D } from "./dom"
 import type { Simulation } from "./game"
 
-export function weather(model: T.Object3D, patina: T.Texture) {
-  patina.wrapS = patina.wrapT = T.RepeatWrapping
-  patina.colorSpace = T.SRGBColorSpace
-  patina.anisotropy = 4
-  model.traverse((mesh) => {
-    if (!(mesh instanceof T.Mesh)) return
-    mesh.castShadow = mesh.receiveShadow = true
-    const g = mesh.geometry
-    // The barrel keeps its original UVs and shares the turret's weathered materials.
-    if (g.hasAttribute("uv")) return
-    const p = g.getAttribute("position")
-    const uv = []
-    for (let i = 0; i < p.count; i++) {
-      uv.push((p.getX(i) + p.getZ(i) * 0.53) * 0.78, (p.getY(i) + p.getZ(i) * 0.84) * 0.78)
-    }
-    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2))
-    const m = mesh.material
-    m.map = patina
-    m.bumpMap = patina
-    m.bumpScale = 0.006
-    m.color.multiplyScalar(1.23)
-    if (m.name === "Ruby" || m.name === "Amber") m.emissive.copy(m.color).multiplyScalar(0.45)
-  })
-}
+export { weather }
 
 // Reuse the Blender poses as a closed path. Each material needs a single draw per side.
 function runningGear(hull: T.Object3D, prefix: string, rolling: boolean) {
@@ -98,14 +76,19 @@ export function createVehicle(model: T.Group, patina: T.Texture) {
   shade.width = 128
   shade.height = 256
   const ctx = context2D(shade)
+  // The belly floats above the paving; the two tread runs sit directly on it.
   ctx.filter = "blur(8px)"
+  ctx.globalAlpha = 0.72
   ctx.fillRect(16, 24, 96, 208)
+  ctx.filter = "blur(2px)"
+  ctx.globalAlpha = 1
+  for (const x of [15, 93]) ctx.fillRect(x, 39, 20, 178)
   const shadow = new T.Mesh(
     new T.PlaneGeometry(4.35, 6.85),
     new T.MeshBasicMaterial({
       map: new T.CanvasTexture(shade),
       transparent: true,
-      opacity: 0.67,
+      opacity: 0.91,
       depthWrite: false,
     }),
   )

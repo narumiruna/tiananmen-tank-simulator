@@ -65,6 +65,30 @@ for (const [index, distance] of [14, 20].entries()) {
   })
 }
 
+test("migrates the old bridge stop once and resumes on a distant street", async ({ page }) => {
+  const oldKey = "tiananmen-tank-simulator.drive.v1:/"
+  const old = JSON.stringify({ x: 13, z: -88.75, heading: 0.1 })
+  await page.goto("/")
+  await observeDrive(page)
+  await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [oldKey, old])
+  await freeDrive(page)
+  const bridge = { x: 13, z: -99.25, heading: 0.1 }
+  expect(await pose(page)).toEqual(bridge)
+  expect(await saved(page)).toEqual(bridge)
+  const street = { x: 1754, z: -41, heading: Math.PI / 2 }
+  await page.evaluate((street) => {
+    Object.assign((window as DriveWindow).driveCar as Simulation, street)
+  }, street)
+  await page.keyboard.press("Escape")
+  await page.locator("#backToMenu").click()
+  expect(await saved(page)).toEqual(street)
+  await page.reload()
+  await observeDrive(page)
+  await freeDrive(page)
+  expect(await pose(page)).toEqual(street)
+  expect(await page.evaluate((key) => localStorage.getItem(key), oldKey)).toBe(old)
+})
+
 test("a cannon hit knocks down the central pole again after R", async ({ page }) => {
   await page.goto("/")
   await observeDrive(page)

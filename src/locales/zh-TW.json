@@ -157,6 +157,7 @@
     "previewHint": "拖曳旋轉 · 滾輪或雙指縮放",
     "closeStudioDialog": "關閉",
     "loading": "載入中…",
+    "migrationError": "無法將進度轉到新地圖。原存檔已保留，請用上一版繼續遊戲。",
     "loadError": "載入失敗。請檢查網路與 WebGL 2 支援後重試。",
     "contextLost": "畫面中斷，遊戲已暫停。正在等待顯示裝置恢復…",
     "pointerLockError": "無法鎖定游標。可按住左鍵拖曳或用方向鍵瞄準，按 Enter 開砲。",

@@ -29,6 +29,38 @@ test.each([30, 60, 144])("straight travel and braking at %i FPS include partial 
   expect(before - car.z).toBeCloseTo(9.4 ** 2 / (2 * 10), 9)
 })
 
+test.each([10, 60, 144])("cruising crosses plaza and street seams at %i FPS", (fps) => {
+  for (const side of [-1, 1]) {
+    const car = Object.assign(new Simulation(), {
+      x: side * 210,
+      z: -35,
+      heading: (side * Math.PI) / 2,
+      speed: maxSpeed,
+    })
+    const crush = vi.fn()
+    for (let i = 0; i < 5 * fps; i++) car.step(forward, 1 / fps, crush)
+    expect(car.x).toBeCloseTo(side * 270, 8)
+    expect(car.z).toBeCloseTo(-35, 8)
+    expect(car.speed).toBe(maxSpeed)
+    expect(car.left).toBeCloseTo(60, 8)
+    expect(car.right).toBeCloseTo(60, 8)
+    expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+  }
+})
+
+test.each([-1, 1])("the avenue stays open beyond a kilometre on side %i", (side) => {
+  const car = Object.assign(new Simulation(), {
+    x: side * 960,
+    z: -35,
+    heading: (side * Math.PI) / 2,
+    speed: maxSpeed,
+  })
+  car.step(forward, 10, vi.fn())
+  expect(car.x).toBeCloseTo(side * 1080, 8)
+  expect(car.speed).toBe(maxSpeed)
+  expect(car.ground).toEqual({ height: 0, tilt: 0, roll: 0 })
+})
+
 test.each([-1, 1])("changing direction from %i uses only the time left after stopping", (sign) => {
   const car = new Simulation()
   car.heading = 0

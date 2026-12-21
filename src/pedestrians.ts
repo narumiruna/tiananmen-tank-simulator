@@ -1,5 +1,5 @@
 import * as T from "three"
-import { approachWidth } from "./terrain"
+import { approachWidth, monumentZ } from "./terrain"
 
 // The broad plaza routes skirt the outside of the garden railings and hall steps.
 export const plazaWalks = [-1, 1].map(
@@ -12,10 +12,12 @@ export const plazaWalks = [-1, 1].map(
         [27, 15],
         [23, 35],
         [25, 67],
-        [26, 99],
-        [36, 115],
-        [61, 114],
-        [74, 94],
+        [25, monumentZ - 32],
+        [26, monumentZ + 14],
+        [36, monumentZ + 30],
+        [61, monumentZ + 29],
+        [74, monumentZ + 9],
+        [75, monumentZ - 39],
         [75, 46],
         [74, -18],
         [67, -41],
@@ -53,7 +55,7 @@ const walkers = [
     })),
   ),
   ...plazaWalks.flatMap((route, index) =>
-    [4, 5.5, 24, 47, 69, 71, 100, 126, 148, 150, 179, 207, 240, 269].map((start) => ({
+    [4, 5.5, 24, 47, 69, 71, 155, 235, 344, 346, 414, 495, 615, 720].map((start) => ({
       route: route as T.Curve<T.Vector3>,
       length: route.getLength(),
       start: start + 8 * index,

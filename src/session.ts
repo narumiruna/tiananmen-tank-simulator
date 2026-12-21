@@ -23,6 +23,7 @@ import { type GameMode, preferences } from "./preferences"
 import { createProps } from "./props"
 import { createPulse } from "./pulse"
 import { createRailMeshes } from "./rail-mesh"
+import { MapMigrationError } from "./save-key"
 import type { Engine } from "./sound"
 import type { Surface } from "./surfaces"
 import type { CreateSurvival } from "./survival/mode"
@@ -56,7 +57,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     new T.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/quotations.webp`),
   ])
   const vehicle = createVehicle(model.scene, world.patina)
-  const livery = createLivery(model.scene)
+  const livery = createLivery(model.scene, true)
   scene.add(model.scene)
   const turret = model.scene.getObjectByName("Turret")
   if (!turret) throw new Error("Missing turret")
@@ -223,6 +224,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     const broken = car.brokenRails.size
     const lamps = car.brokenLamps.size
     const pole = car.flagFallAngle
+    const movingEnemies = !!survival?.run.enemies.length
     const progress = survival?.run.progress
     const drive = input.drive(dt)
     const speedScale = survival?.run.speedScale(car) ?? 1
@@ -249,6 +251,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     rails.update(dt, reduced.matches)
     const acceleration = dt ? (car.speed - before) / dt : 0
     pitch = T.MathUtils.damp(pitch, T.MathUtils.clamp(-acceleration * 0.0017, -0.02, 0.02), 9, dt)
+    world.districts(car, !!overhead)
     const activeCamera = overhead?.camera ?? camera
     if (overhead) overhead.follow(car, view.zoom, view.cursor)
     let angle = overhead ? car.azimuth : follow(dt)
@@ -304,12 +307,13 @@ export async function createSession(sound: Engine, menu: () => void) {
     damage.update(time, reduced.matches)
     props.update(dt, time, reduced.matches)
     const poleMoving = world.flagpole.update(car.flagFallAngle, dt, reduced.matches)
-    world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead)
+    world.update(car, activeCamera, reduced.matches ? 0 : time, !!overhead, reduced.matches)
     const playing = !input.paused()
     fps(playing ? now : undefined)
     if (playing) sound.update(Math.abs(car.speed) + Math.abs(car.turnRate) * 2)
     renderer.shadowMap.needsUpdate =
       dirty ||
+      (!paused && (movingEnemies || !!survival?.run.enemies.length)) ||
       lampsMoving ||
       poleMoving ||
       book.age <= 1 + dt ||
@@ -374,8 +378,10 @@ export async function createSession(sound: Engine, menu: () => void) {
       if (create) begin(create)
       else {
         const pose = driveSave.load()
+        if (driveSave.loadFailed) throw new MapMigrationError()
         if (pose) Object.assign(car, pose)
       }
+      world.districts(car, !!overhead)
       // Restore contacts without replaying the impact under a saved pose.
       car.collideWithScenery()
       car.collideWithProps((index) => props.crush(index, true))

@@ -8,7 +8,7 @@ const forward = new T.Vector3(0, 0, 1)
 
 // Cache the static parts once. A mark can span adjacent panels, but must not fill
 // gaps between columns or extend beyond a roof or doorway.
-function buildingParts(buildings: T.Group) {
+function buildingParts(buildings: T.Object3D) {
   const parts: { geometry: T.BufferGeometry; matrix: T.Matrix4; bounds: T.Box3 }[] = []
   buildings.updateWorldMatrix(true, true)
   buildings.traverse((mesh) => {
@@ -118,7 +118,9 @@ export function createBuildingDamage(scene: T.Scene, buildings: T.Group, map: T.
       const orientation = new T.Euler().setFromQuaternion(rotation)
       const extent = new T.Vector3(size, size, 1.2)
       const pieces = []
-      for (const part of parts) {
+      // Street blocks are loaded after this cache, and can leave it again.
+      const nearby = hit.object.userData.facade ? buildingParts(hit.object) : parts
+      for (const part of nearby) {
         if (part.bounds.distanceToPoint(point) > size) continue
         proxy.geometry = part.geometry
         proxy.matrixWorld.copy(part.matrix)

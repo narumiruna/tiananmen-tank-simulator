@@ -10,6 +10,8 @@ import { drawEnemy, type Part, reducedStrike, size, spitMouth } from "./figures"
 import { rules, value } from "./rules"
 import { burstDuration, type Effect, type Enemy, type Run } from "./run"
 import { maxShots, shotSpeed } from "./shots"
+import { undeadHead } from "./undead-head"
+import { type Anatomy, undeadModel } from "./undead-model"
 
 const amber = 0xffd06e
 const mint = 0x52f3b3
@@ -107,7 +109,7 @@ function bridgeLayers(root: T.Group, fill: boolean, large: boolean) {
   }
 }
 
-export function createHorde(scene: T.Scene, tuning = rules) {
+export function createHorde(scene: T.Scene, tuning = rules, face?: T.Texture) {
   const crowd = tuning.maxEnemies + 1
   const { maxSupplies } = tuning
   const shots = Math.ceil(value("rate", tuning.maxRank, tuning))
@@ -123,6 +125,32 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   let still = false
   let skipFallsThrough = -1
 
+  function tint(color: number) {
+    let cached = palette.get(color)
+    if (!cached) {
+      cached = new T.Color(color)
+      palette.set(color, cached)
+    }
+    return cached
+  }
+
+  function transform(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    pitch = 0,
+    roll = 0,
+  ) {
+    piece.position.set(x, y, z)
+    piece.scale.set(w, h, d)
+    piece.rotation.set(pitch, 0, roll)
+    piece.updateMatrix()
+    return piece.matrix.premultiply(frame.matrix)
+  }
+
   function batch(name: string, geometry: T.BufferGeometry, material: T.Material, capacity: number) {
     const mesh = new T.InstancedMesh(geometry, material, capacity)
     mesh.name = name
@@ -133,17 +161,8 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     root.add(mesh)
     const draw: Part = (color, x, y, z, w, h, d, pitch = 0, roll = 0) => {
       if (mesh.count === capacity) return
-      piece.position.set(x, y, z)
-      piece.scale.set(w, h, d)
-      piece.rotation.set(pitch, 0, roll)
-      piece.updateMatrix()
-      let tint = palette.get(color)
-      if (!tint) {
-        tint = new T.Color(color)
-        palette.set(color, tint)
-      }
-      mesh.setColorAt(mesh.count, tint)
-      mesh.setMatrixAt(mesh.count++, piece.matrix.premultiply(frame.matrix))
+      mesh.setColorAt(mesh.count, tint(color))
+      mesh.setMatrixAt(mesh.count++, transform(x, y, z, w, h, d, pitch, roll))
     }
     return draw
   }
@@ -159,18 +178,14 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     ],
     8,
   )
-  // Leave room for the largest falling models without taking live slots.
-  const solid = batch(
-    "Figures",
-    profile,
-    new T.MeshLambertMaterial({ flatShading: true }),
-    crowd * 32 + maxFalls * 48,
-  )
+  // CPU-only combat rig. Raycasts never touch cloth folds, fingers or the
+  // high-resolution head, even if input arrives before the first render.
+  const solid = batch("Figures", profile, new T.MeshBasicMaterial(), (crowd + maxFalls) * 29)
   const panel = batch(
     "Uniforms",
     new T.BoxGeometry(),
     new T.MeshLambertMaterial(),
-    (crowd + maxFalls) * 16,
+    (crowd + maxFalls) * 3,
   )
   const spike = batch(
     "Fangs & crests",
@@ -178,13 +193,38 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     new T.MeshLambertMaterial(),
     crowd * 2 + 12 + maxFalls * 12,
   )
+  const targets = batches.slice()
+  for (const mesh of targets) mesh.visible = false
+  const model = undeadModel(root, crowd + maxFalls)
+  function portraits(detailed: boolean) {
+    const draw = batch(
+      detailed ? "Undead faces" : "Distant faces",
+      undeadHead(!!face, detailed),
+      new T.MeshStandardMaterial({ vertexColors: true, map: face ?? null, roughness: 0.69 }),
+      crowd + maxFalls + 1,
+    )
+    const faces = batches[batches.length - 1]
+    faces.castShadow = faces.receiveShadow = true
+    return draw
+  }
+  const head = portraits(true)
+  const distantHead = portraits(false)
+  let fine = false
+  const anatomy: Anatomy = (shape, dye, x, y, z, w, h, d, pitch, roll) => {
+    if (shape === "face") {
+      const portrait = fine ? head : distantHead
+      portrait(dye, x, y, z, w, h, d, pitch, roll)
+      return
+    }
+    model.draw(shape, fine, tint(dye), transform(x, y, z, w, h, d, pitch, roll))
+  }
   const light = batch(
     "Eyes & markings",
-    new T.BoxGeometry(),
-    new T.MeshBasicMaterial(),
-    crowd * 4 + 4 + maxFalls * 6,
+    new T.IcosahedronGeometry(0.5, 1),
+    new T.MeshStandardMaterial({ roughness: 0.29, emissive: 0x524e3c }),
+    (crowd + maxFalls) * 4 + 1,
   )
-  const targets = batches.slice()
+  const skip: Part = () => {}
 
   const shade = batch(
     "Contact shadows",
@@ -237,6 +277,8 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   const projection = new T.Matrix4()
   const bounds = new T.Sphere()
   const local = new T.Vector3()
+  const aimRay = new T.Raycaster()
+  const centre = new T.Vector2()
 
   function place(x: number, y: number, z: number, scale = 1, yaw = 0, tilt = 0) {
     frame.position.set(x, y, z)
@@ -246,10 +288,23 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     return frame
   }
 
-  function figures(run: Run, camera: GameCamera, feet?: Map<T.Object3D, T.Vector3[]>) {
+  // Switch below ~74 pixels of body height at 720p, in either projection.
+  function close(camera: GameCamera, scale: number) {
+    const depth =
+      camera instanceof T.OrthographicCamera ? 1 : camera.position.distanceTo(bounds.center)
+    return camera.projectionMatrix.elements[5] * scale > 0.103 * depth
+  }
+
+  function figures(
+    run: Run,
+    camera: GameCamera,
+    aim?: T.Vector2,
+    feet?: Map<T.Object3D, T.Vector3[]>,
+  ) {
     camera.updateMatrixWorld()
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(projection)
+    if (aim) aimRay.setFromCamera(aim, camera)
     for (const mesh of targets) mesh.count = 0
     for (const enemy of run.enemies) {
       if (hidden(enemy, run.time)) continue
@@ -265,7 +320,11 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         offset = serial++ * 2.4
         offsets.set(enemy, offset)
       }
+      // Assign offsets in render order, even on pre-render input. Only pose
+      // actors whose whole-body bounds intersect the shot or book ray.
+      if (aim && !aimRay.ray.intersectsSphere(bounds)) continue
       place(x, height + lift, z, scale, Math.PI - enemy.heading)
+      fine = !aim && close(camera, scale)
       drawEnemy(
         enemy,
         run.time,
@@ -273,10 +332,11 @@ export function createHorde(scene: T.Scene, tuning = rules) {
         solid,
         panel,
         spike,
-        light,
+        aim ? skip : light,
         0,
         run.stances.get(enemy),
         still,
+        aim ? undefined : anatomy,
       )
       if (feet) {
         // A ray can hit any limb. Map each batch's instance IDs to the same fixed landing point.
@@ -291,7 +351,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
   }
 
   // Append only for rendering. Picking rebuilds the batches from living enemies.
-  function falls(run: Run) {
+  function falls(run: Run, camera: GameCamera) {
     let count = 0
     for (let i = run.hits.length - 1; i >= 0 && count < maxFalls; i--) {
       const { enemy, time, crushHeading, x, z } = run.hits[i]
@@ -318,7 +378,20 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       if (!frustum.intersectsSphere(bounds)) continue
       count++
       place(px, height - sink * scale * 1.4, pz, scale, yaw, tilt * fall)
-      drawEnemy(enemy, time, offsets.get(enemy) ?? 0, solid, panel, spike, light, fall)
+      fine = close(camera, scale)
+      drawEnemy(
+        enemy,
+        time,
+        offsets.get(enemy) ?? 0,
+        solid,
+        panel,
+        spike,
+        light,
+        fall,
+        undefined,
+        false,
+        anatomy,
+      )
       place(px, height + 0.017, pz, scale * (1 - sink), yaw, tilt)
       shade(0x2a2025, 0, 0, -0.12, 1.11, 1, 0.9 + 0.85 * fall)
     }
@@ -517,7 +590,14 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       for (const mesh of batches) mesh.count = 0
       figures(run, camera)
       const boss = run.boss
-      props.update(boss, run.time, boss ? leapHeight(boss, run, reduced) : 0)
+      props.update(
+        boss,
+        run.time,
+        boss ? leapHeight(boss, run, reduced) : 0,
+        boss ? offsets.get(boss) : undefined,
+        boss ? run.stances.get(boss) : undefined,
+        reduced,
+      )
       bossEffects.environment(run, camera, reduced)
       for (const enemy of run.enemies) {
         if (hidden(enemy, run.time)) continue
@@ -545,10 +625,11 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       bursts(run)
       // Fallen figures can use spare shadow slots after all live actors and supplies.
       if (reduced) skipFallsThrough = run.time
-      else falls(run)
+      else falls(run, camera)
+      model.finish()
       labels(run, camera)
       for (const mesh of batches) {
-        mesh.visible = mesh.count > 0
+        mesh.visible = mesh.count > 0 && !targets.includes(mesh)
         if (!mesh.visible) continue
         for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
           if (!attribute) continue
@@ -562,12 +643,13 @@ export function createHorde(scene: T.Scene, tuning = rules) {
       // Input can precede the first render. Raycast only live, currently posed
       // bodies, not labels, floor markings, pickups or airborne effects.
       const feet = bookAim && new Map<T.Object3D, T.Vector3[]>()
-      figures(run, camera, feet)
+      figures(run, camera, bookAim ?? centre, feet)
       for (const mesh of targets) {
         mesh.visible = mesh.count > 0
         mesh.computeBoundingSphere()
       }
       const body = pickSurface(camera, targets, bookAim)
+      for (const mesh of targets) mesh.visible = false
       if (!body || (hit && hit.distance <= body.distance)) return hit
       const point =
         body.instanceId === undefined ? undefined : feet?.get(body.object)?.[body.instanceId]
@@ -576,6 +658,7 @@ export function createHorde(scene: T.Scene, tuning = rules) {
     dispose() {
       root.removeFromParent()
       props.dispose()
+      model.dispose()
       bossEffects.dispose()
       for (const { pools, rims } of bridges) {
         pools.dispose()
