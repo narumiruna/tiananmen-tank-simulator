@@ -38,6 +38,7 @@ export const coneHalfWidth = 0.26
 export const shedWalls = { width: 3.35, depth: 2.08 }
 const brakeRate = 10
 const stepsPerSecond = 90
+const contactReach = 13
 const hallEdge = hallSteps.start + hallSteps.depth
 const northBody = footprint(0)
 // Local plaza contacts only: the hall faces and the stops on the central axis.
@@ -109,7 +110,7 @@ export function createProps() {
 export function contact(car: Position & { heading: number }, prop: Prop) {
   const dx = prop.x - car.x
   const dz = prop.z - car.z
-  if (Math.abs(dx) > 13 || Math.abs(dz) > 13) return false
+  if (Math.abs(dx) > contactReach || Math.abs(dz) > contactReach) return false
   if (prop.kind !== "crate" && prop.kind !== "cone") {
     // Rotate the hull into the object's frame, including for diagonal street barriers.
     const [w, d] = campSize[prop.kind]
@@ -420,9 +421,36 @@ export class Simulation {
     this.updateContacts(distance, rotation, crush)
   }
 
+  private nearby?: Position & { props: Prop[]; count: number; indices: number[] }
+
+  // Keep one extra contact radius around the hull so we can reuse the list
+  // across substeps. Buses can move, so always check their current positions.
+  private contactCandidates() {
+    const cached = this.nearby
+    const { props, x, z } = this
+    if (
+      cached?.props === props &&
+      cached.count === props.length &&
+      Math.abs(x - cached.x) <= contactReach &&
+      Math.abs(z - cached.z) <= contactReach
+    )
+      return cached.indices
+
+    const indices: number[] = []
+    props.forEach((prop, i) => {
+      if (
+        isBus(prop.kind) ||
+        (Math.abs(prop.x - x) <= 2 * contactReach && Math.abs(prop.z - z) <= 2 * contactReach)
+      )
+        indices.push(i)
+    })
+    this.nearby = { props, count: props.length, x, z, indices }
+    return indices
+  }
+
   private pushBuses(crush: (index: number) => void, restoring = false) {
     this.pushNormal = undefined
-    for (let i = 0; i < this.props.length; i++) {
+    for (const i of this.contactCandidates()) {
       const prop = this.props[i]
       if (!isBus(prop.kind)) continue
       if (!contact(this, prop)) {
@@ -456,9 +484,10 @@ export class Simulation {
 
   collideWithProps(crush: (index: number) => void, restoring = true) {
     if (restoring) this.pushBuses(crush, true)
-    this.props.forEach((prop, index) => {
+    for (const index of this.contactCandidates()) {
+      const prop = this.props[index]
       if (!prop.crushed && !isBus(prop.kind) && contact(this, prop) && this.breakProp(index))
         crush(index)
-    })
+    }
   }
 }
