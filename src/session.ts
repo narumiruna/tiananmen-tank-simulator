@@ -57,7 +57,7 @@ export async function createSession(sound: Engine, menu: () => void) {
     new T.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/quotations.webp`),
   ])
   const vehicle = createVehicle(model.scene, world.patina)
-  const livery = createLivery(model.scene)
+  const livery = createLivery(model.scene, true)
   scene.add(model.scene)
   const turret = model.scene.getObjectByName("Turret")
   if (!turret) throw new Error("Missing turret")

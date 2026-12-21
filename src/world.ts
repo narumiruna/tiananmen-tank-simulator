@@ -315,7 +315,10 @@ function landscape(scene: T.Group, buildings: T.Group, elms: T.Texture) {
     // Keep the surface meshes pickable when a near roof would hide the tank.
     function roof(group: T.Group, blocked: boolean) {
       for (const child of group.children) {
-        if (child instanceof T.Mesh) child.material.visible = !blocked
+        if (child instanceof T.Mesh) {
+          child.material.visible = !blocked
+          child.userData.cutaway = blocked
+        }
       }
     }
     roof(memorial, reach > 0 && Math.abs(car.x) < 54 && car.z < 470 && car.z + 33 * reach > 470)

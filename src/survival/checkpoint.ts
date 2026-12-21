@@ -1,4 +1,11 @@
-import { type BookPoint, bookCooldown, flightTime, releaseTime } from "../book"
+import {
+  type BookPoint,
+  bookCooldown,
+  flightTime,
+  maxFlightTime,
+  minFlightTime,
+  releaseTime,
+} from "../book"
 import { cityBounds } from "../city"
 import { type DrivePose, validPose } from "../drive-save"
 import { clear } from "../game"
@@ -60,10 +67,17 @@ function vector(value: unknown): value is BookPoint {
 
 function validBook(value: unknown, bounds: Bounds) {
   if (!record(value) || !number(value.cooldown, Number.MIN_VALUE, bookCooldown)) return false
-  const { target, origin, normal } = value
+  const { target, origin, normal, duration } = value
+  if (
+    duration !== undefined &&
+    (bounds === legacyBounds ||
+      origin === undefined ||
+      !number(duration, minFlightTime, maxFlightTime))
+  )
+    return false
   const age = bookCooldown - value.cooldown + 1e-9
   if (target === undefined)
-    return age >= releaseTime + 0.45 && origin === undefined && normal === undefined
+    return age >= releaseTime + minFlightTime && origin === undefined && normal === undefined
   // The aim ray can hit scenery beyond the last driveable street.
   if (!vector(target) || !point(target, bounds, 500)) return false
   if (
@@ -73,7 +87,9 @@ function validBook(value: unknown, bounds: Bounds) {
     return false
   if (age < releaseTime) return origin === undefined
   return (
-    vector(origin) && point(origin, bounds, 4) && age < releaseTime + flightTime(origin, target)
+    vector(origin) &&
+    point(origin, bounds, 4) &&
+    age < releaseTime + (duration ?? flightTime(origin, target))
   )
 }
 
@@ -220,38 +236,45 @@ function isRun(value: unknown, tuning: Tuning, bounds: Bounds): value is State {
 
 function migrate({ pose, run }: Checkpoint) {
   if (!migrateGround(pose, pose.heading)) return false
-  const airborne = new Set<number>()
+  const positioned = new Set<number>()
   for (const effect of run.effects) {
     migratePoint(effect.origin)
     // A leap or teleport will set the enemy's position to its landing point.
     if (effect.kind === "leap" || effect.kind === "vanish") {
       if (!migrateGround(effect)) return false
-      if (effect.kind === "leap" && run.time < effect.active) airborne.add(effect.source)
     } else migratePoint(effect)
+
+    // The map projection is nonlinear. Match Run.attack's interpolation on
+    // the new path instead of projecting the old intermediate position.
+    const { kind, origin, source, start, active, end } = effect
+    if (kind !== "leap" && kind !== "dash") continue
+    if (source >= run.living || run.time >= end) continue
+    const from = kind === "leap" ? start : active
+    const to = kind === "leap" ? active : end
+    const t = Math.min(1, Math.max(0, (run.time - from) / (to - from)))
+    const x = origin.x + (effect.x - origin.x) * t
+    const z = origin.z + (effect.z - origin.z) * t
+    // A blocked dash keeps its last standing position; a leap can cross obstacles.
+    if (kind === "dash" && !clear(x, z, 0)) continue
+    run.sources[source].x = x
+    run.sources[source].z = z
+    positioned.add(source)
   }
   for (const [i, source] of run.sources.entries()) {
-    if (i >= run.living || airborne.has(i)) migratePoint(source)
+    if (positioned.has(i)) continue
+    if (i >= run.living) migratePoint(source)
     else if (!migrateGround(source)) return false
   }
   for (const box of run.progress.supplies) if (!migrateGround(box)) return false
   for (const shot of run.shots ?? []) migratePoint(shot)
   if (run.book?.target) {
-    const { origin, target, cooldown } = run.book
-    const impact = { ...target }
-    migratePoint(impact)
+    const { origin, target } = run.book
+    const duration = origin && flightTime(origin, target)
+    migratePoint(target)
     if (origin) {
-      const release = { ...origin }
-      migratePoint(release)
-      // The hall and central axis moved by different amounts. If that shortens
-      // a flight past its current age, keep the original launch offset from
-      // the mapped target rather than expiring or replaying the throw.
-      if (bookCooldown - cooldown + 1e-9 >= releaseTime + flightTime(release, impact)) {
-        release.x = impact.x + (origin.x - target.x)
-        release.z = impact.z + (origin.z - target.z)
-      }
-      run.book.origin = release
+      migratePoint(origin)
+      if (duration !== flightTime(origin, target)) run.book.duration = duration
     }
-    run.book.target = impact
   }
   return true
 }

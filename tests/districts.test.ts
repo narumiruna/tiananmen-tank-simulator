@@ -1,7 +1,53 @@
-import { Group, InstancedMesh, Matrix4, Raycaster, ShaderMaterial, Vector3 } from "three"
+import {
+  BoxGeometry,
+  Color,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  MeshBasicMaterial,
+  Raycaster,
+  ShaderMaterial,
+  Vector3,
+} from "three"
 import { expect, test, vi } from "vitest"
 import { cityClear } from "../src/city"
-import { createDistricts, frontage } from "../src/districts"
+import { createDistricts, frontage, nearbyInstances } from "../src/districts"
+
+test("street furniture retains color, ray hits and matrix ranges after a distant return", () => {
+  const batch = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 3)
+  const poses = [-1900, 0, 192].map((x) => new Matrix4().makeTranslation(x, 1, 0))
+  const update = nearbyInstances(batch, poses, [0xff0000, 0x00ff00, 0x0000ff])
+  function pick(x: number) {
+    const ray = new Raycaster(new Vector3(x, 5, 0), new Vector3(0, -1, 0))
+    return ray.intersectObject(batch)[0]?.instanceId
+  }
+  function color(index: number) {
+    const result = new Color()
+    batch.getColorAt(index, result)
+    return result.getHex()
+  }
+  update({ x: 0, z: 0 })
+  expect(batch.count).toBe(2)
+  expect(color(0)).toBe(0x00ff00)
+  expect(pick(192)).toBe(1)
+  const version = batch.instanceMatrix.version
+  update({ x: 191, z: 0 })
+  expect(batch.instanceMatrix.version).toBe(version)
+  update({ x: -1900, z: 0 })
+  expect(batch.count).toBe(1)
+  expect(color(0)).toBe(0xff0000)
+  expect(pick(-1900)).toBe(0)
+  expect(pick(0)).toBeUndefined()
+  expect(batch.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }])
+  expect(batch.instanceColor?.updateRanges).toEqual([{ start: 0, count: 3 }])
+  update({ x: 1600, z: 0 })
+  expect(batch.count).toBe(0)
+  expect(batch.visible).toBe(false)
+  update({ x: 0, z: 0 })
+  expect(batch.visible).toBe(true)
+  expect(pick(192)).toBe(1)
+  expect(color(1)).toBe(0x0000ff)
+})
 
 test("street frontage never covers the plaza, a lane or an intersecting side street", () => {
   const point = new Vector3()

@@ -1,8 +1,18 @@
-import { BoxGeometry, Mesh, PerspectiveCamera, Vector2, Vector3 } from "three"
+import {
+  BoxGeometry,
+  Group,
+  Mesh,
+  PerspectiveCamera,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+} from "three"
 import { afterEach, expect, test, vi } from "vitest"
 import { createOverheadView, positionCamera } from "../src/camera"
 import { cityClear } from "../src/city"
+import { createDistricts } from "../src/districts"
 import { clear, Simulation } from "../src/game"
+import { streetClear } from "../src/occlusion"
 import { pickSurface } from "../src/surfaces"
 import { AimAssist } from "../src/survival/aim"
 import { enemyAt } from "../src/survival/enemies"
@@ -125,6 +135,49 @@ test.each([10, 60, 144])("at %i FPS the wall stops a shell but not an earlier ta
   }
   expect(fire([behind])).toEqual([])
   expect(fire([behind, before])).toEqual([{ x: before.x, z: before.z }])
+})
+
+test("the actual corner intercepts a shell, but its open pavement does not", () => {
+  const buildings = new Group()
+  const facade = new ShaderMaterial({ uniforms: { cutaway: { value: false } } })
+  const update = createDistricts(buildings, facade)
+  const eye = new PerspectiveCamera(47, 16 / 9)
+  for (const shift of [0, 2]) {
+    const start = { x: west.x + shift, z: west.z }
+    const end = { x: north.x + shift, z: north.z }
+    update(start, false)
+    eye.position.set(start.x, 1, start.z)
+    eye.lookAt(end.x, 1, end.z)
+    const first = pickSurface(eye, [buildings])
+    const visible = !first || first.distance > Math.hypot(end.x - start.x, end.z - start.z)
+    expect(visible).toBe(shift === 2)
+    expect(streetClear(start, end.x, end.z)).toBe(visible)
+    expect(streetClear(end, start.x, start.z)).toBe(visible)
+    expect(cityClear(start.x + 6, start.z - 6, 0)).toBe(false)
+  }
+})
+
+test("overhead cursor picks a visible body instead of the invisible upper stories in front", () => {
+  const car = Object.assign(new Simulation(), { x: 529.4, z: -37.2 })
+  const buildings = new Group()
+  const update = createDistricts(
+    buildings,
+    new ShaderMaterial({ uniforms: { cutaway: { value: false } } }),
+  )
+  const { camera, resize, follow } = createOverheadView(45)
+  resize(16 / 9)
+  follow(car, 1)
+  camera.updateMatrixWorld()
+  const body = new Mesh(new BoxGeometry())
+  body.position.set(car.x - 5, 1, car.z)
+  const { x, y } = body.position.clone().project(camera)
+  const cursor = new Vector2(x, y)
+  update(car, false)
+  expect(pickSurface(camera, [buildings, body], cursor)?.object.userData.facade).toBe(true)
+  update(car, true)
+  expect(pickSurface(camera, [buildings, body], cursor)?.object).toBe(body)
+  update(car, false)
+  expect(pickSurface(camera, [buildings, body], cursor)?.object.userData.facade).toBe(true)
 })
 
 test("the camera swings over water but stays south of the north bridge stop", () => {

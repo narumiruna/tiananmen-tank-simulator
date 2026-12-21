@@ -5,6 +5,7 @@ import { cityBounds } from "../src/city"
 import { driveSaveKey, gameSaveKey } from "../src/drive-save"
 import { clear, flagZ, monumentZ, Simulation } from "../src/game"
 import { createSurvivalSave } from "../src/survival/checkpoint"
+import { warning } from "../src/survival/encounters"
 import { enemyAt, leader } from "../src/survival/enemies"
 import { rules } from "../src/survival/rules"
 import { Run } from "../src/survival/run"
@@ -100,6 +101,12 @@ describe("survival checkpoints", () => {
         { ...state.book, target: { x: 5, y: null, z: 1 } },
         { ...state.book, normal: { x: 0, y: 0, z: 0 } },
         { ...state.book, cooldown: 8 },
+        { ...state.book, duration: null },
+        { ...state.book, duration: 0.44 },
+        { ...state.book, duration: 1.51 },
+        { ...state.book, duration: 0.5, cooldown: 9 },
+        { ...state.book, duration: 1, origin: undefined, cooldown: 10 },
+        { cooldown: 7, duration: 1 },
       ]) {
         records.set(key, JSON.stringify({ pose: car, run: { ...state, book } }))
         expect(store.load()).toBeUndefined()
@@ -794,6 +801,33 @@ describe("v1 checkpoint migration", () => {
     expect(records.get(oldKey)).toBe(raw)
   })
 
+  it("keeps the original impact deadline when migration stretches a throw", () => {
+    const { records, run, store, access } = fixture()
+    run.book.start(new Vector3(20, 0, 44))
+    run.book.advance(0.9, () => new Vector3(20, 3, 60))
+    const raw = JSON.stringify({ pose, run: run.checkpoint() })
+    records.set(oldKey, raw)
+    const saved = store.load()
+    if (!saved) throw new Error("Lost throw")
+    const resumed = new Run()
+    resumed.restore(saved.run)
+    const flight = resumed.book.flight(new Vector3())
+    expect(flight?.origin.z).toBeCloseTo(170.451613)
+    expect(flight?.target.z).toBe(44)
+    expect(flight?.progress).toBeCloseTo(0.875)
+    const release = vi.fn()
+    const remaining = 16 / 35 - 0.4
+    expect(resumed.book.advance(remaining - 0.001, release)).toBeUndefined()
+    store.write(saved.pose, resumed)
+    const reloaded = createSurvivalSave(key, access).load()
+    if (!reloaded) throw new Error("Lost migrated throw")
+    resumed.restore(reloaded.run)
+    expect(resumed.book.advance(0.001, release)?.point).toEqual(new Vector3(20, 0, 44))
+    expect(resumed.book.advance(1, release)).toBeUndefined()
+    expect(release).not.toHaveBeenCalled()
+    expect(records.get(oldKey)).toBe(raw)
+  })
+
   it("does not lose an airborne book when the new landmarks shorten its flight", () => {
     const { records, run, store } = fixture()
     run.book.start(new Vector3(51, 0, -1))
@@ -804,11 +838,76 @@ describe("v1 checkpoint migration", () => {
     if (!saved) throw new Error("Lost throw")
     expect(saved.run.book?.cooldown).toBe(8.5)
     expect(saved.run.book?.target?.x).toBeGreaterThan(51)
+    expect(saved.run.book?.origin).toEqual({ x: 46, y: 3, z: 44 })
     const resumed = new Run()
     resumed.restore(saved.run)
     expect(resumed.book.advance(0.1, vi.fn())).toBeUndefined()
     expect(resumed.book.advance(0.2, vi.fn())?.point).toEqual(saved.run.book?.target)
     expect(resumed.book.advance(1, vi.fn())).toBeUndefined()
+  })
+
+  it.each([
+    ["leap", 40, 28, 60, 1.6, 0.35],
+    ["dash", 10, 30, 58, 1.2, 0.9],
+  ] as const)(
+    "resumes a %s halfway along its mapped path without a jump",
+    (kind, wave, from, to, delay, duration) => {
+      const { car, records, run, source, store } = majorFixture(wave)
+      Object.assign(source, { x: 20, z: from })
+      const effect = warning(
+        source,
+        { x: 20, z: to },
+        kind,
+        kind === "leap" ? 8 : 4,
+        run.time,
+        delay,
+        duration,
+      )
+      run.effects.push(effect)
+      run.time = kind === "leap" ? effect.start + delay / 2 : effect.active + duration / 2
+      source.z = 44
+      records.set(oldKey, JSON.stringify({ pose, run: run.checkpoint() }))
+      const saved = store.load()
+      if (!saved) throw new Error("Lost boss")
+      const resumed = new Run()
+      resumed.restore(saved.run)
+      const mapped = resumed.effects[0]
+      expect(mapped.source).toBe(resumed.boss)
+      expect(mapped.origin.z).toBe(from)
+      expect(mapped.z).toBeGreaterThan(to)
+      expect(mapped.source.z).toBeCloseTo((from + mapped.z) / 2)
+      const z = mapped.source.z
+      Object.assign(car, saved.pose)
+      resumed.step(0, car, neverVisible)
+      expect(mapped.source.z).toBe(z)
+      resumed.step(0.1, car, neverVisible)
+      const travel = kind === "leap" ? delay : duration
+      expect(mapped.source.z).toBeCloseTo(z + ((mapped.z - from) * 0.1) / travel)
+    },
+  )
+
+  it.each(["leap", "dash"] as const)("respects the bridge edge during a %s", (kind) => {
+    const leap = kind === "leap"
+    const { car, records, run, source, store } = majorFixture(leap ? 40 : 10)
+    Object.assign(source, { x: 13, z: -90 })
+    const target = { x: 15.5, z: -64 }
+    const effect = warning(source, target, kind, leap ? 8 : 4, run.time, leap ? 1.6 : 1.2, 0.9)
+    run.effects.push(effect)
+    run.time = leap ? effect.start + 1.6 * 0.6 : effect.active + 0.9 * 0.6
+    // At 60%, the old path had left the bridge but the mapped path is over water.
+    Object.assign(source, { x: 14.5, z: -74.4 })
+    records.set(oldKey, JSON.stringify({ pose, run: run.checkpoint() }))
+    const saved = store.load()
+    if (!saved) throw new Error("Lost boss at bridge")
+    const resumed = new Run()
+    resumed.restore(saved.run)
+    const { origin, source: boss } = resumed.effects[0]
+    const z = origin.z + (target.z - origin.z) * 0.6
+    expect(clear(14.5, z, 0)).toBe(false)
+    expect(boss.z).toBeCloseTo(leap ? z : source.z)
+    const before = { x: boss.x, z: boss.z }
+    resumed.step(0, Object.assign(car, saved.pose), neverVisible)
+    expect(boss).toMatchObject(before)
   })
 
   it("validates v1 bounds before moving overhead rounds, not their age or angle", () => {

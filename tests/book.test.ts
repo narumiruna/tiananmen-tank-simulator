@@ -42,6 +42,20 @@ test.each([
   },
 )
 
+test("a restored flight duration applies only to the throw already in the air", () => {
+  const book = new BookThrow()
+  const target = new Vector3(0, 0, 35)
+  book.restore({ cooldown: 9.25, origin: hand(), target, duration: 0.5 })
+  expect(book.flight(new Vector3())?.progress).toBeCloseTo(0.5)
+  expect(book.advance(0.25, hand)?.point).toEqual(target)
+  expect(book.checkpoint()?.duration).toBeUndefined()
+  book.advance(9, hand)
+  book.start(target)
+  expect(book.advance(1, hand)).toBeUndefined()
+  expect(book.flight(new Vector3())?.progress).toBeCloseTo(0.5)
+  expect(book.advance(0.5, hand)?.point).toEqual(target)
+})
+
 test.each([10, 60, 144])(
   "cooldown expires exactly at 10 seconds at %i FPS without buffering clicks",
   (fps) => {
