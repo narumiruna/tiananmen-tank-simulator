@@ -26,7 +26,7 @@
     "@biomejs/biome": "^2.6.11",
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tank-simulator/pi-game-bridge": "file:packages/pi-game-bridge",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
