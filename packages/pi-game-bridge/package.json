@@ -12,7 +12,7 @@
     "./endpoint": "./endpoint.ts"
   },
   "dependencies": {
-    "ws": "^8.23.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
